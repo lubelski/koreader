@@ -47,8 +47,8 @@ local function widthOf(text, text_face)
 end
 
 local D = { -- the design, as drawn at 536 x 724
-    top_h = 112, top_shadow = 2,
-    bottom_h = 96, bottom_shadow = 2,
+    top_h = 112, top_shadow = 5,
+    bottom_h = 96, bottom_shadow = 5,
     chevron = { x = 17, y = 48, w = 9, h = 16 },
     back_cell_w = 46,
     cover = { x = 46, y = 10, w = 64, h = 92, border = 2 },
@@ -366,7 +366,7 @@ function ReadingBars:paintBottom(bb)
     local sw, sh = self.dimen.w, self.dimen.h
     local y = self.bottom_y
     local bar_top = sh - self.bottom_h
-    paintShadow(bb, 0, self.bottom_region.y, sw, px(D.bottom_shadow))
+    paintShadow(bb, 0, self.bottom_region.y, sw, px(D.bottom_shadow), true)
     bb:paintRect(0, bar_top - self.bottom_line, sw, self.bottom_line, INK)
     bb:paintRect(0, bar_top, sw, self.bottom_h, PAPER)
 
