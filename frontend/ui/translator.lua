@@ -362,6 +362,39 @@ function Translator:genSettingsMenu()
         end
         return items_table
     end
+    -- With the new interface, a language list opens as a long pick with search
+    -- (ui/widget/modallist); the old menu keeps its pages of ten.
+    local function pickLanguage(setting_name, title, default_checked_item)
+        return function(touchmenu_instance)
+            local items = {}
+            for lang_key, lang_name in pairs(SUPPORTED_LANGUAGES) do
+                table.insert(items, { id = lang_key, text = T("%1 (%2)", lang_name, lang_key) })
+            end
+            table.sort(items, function(a, b) return a.text < b.text end)
+            local UnifiedInterface = require("ui/unifiedinterface")
+            UnifiedInterface.try("the language pick", function()
+                if require("ui/widget/modaltakeovers").fail_for_test then error("made to fail by a test") end
+                UIManager:show(require("ui/widget/modallist").pick{
+                    title = title,
+                    items = items,
+                    current = G_reader_settings:readSetting(setting_name) or default_checked_item,
+                    search_hint = _("Search languages"),
+                    on_set = function(lang_key)
+                        G_reader_settings:saveSetting(setting_name, lang_key)
+                        if touchmenu_instance and touchmenu_instance.updateItems then touchmenu_instance:updateItems() end
+                    end,
+                })
+            end, function()
+                -- The old way: the list as the next layer of the menu.
+                local layer = touchmenu_instance
+                if layer and layer.menu and layer.menu.openSubLayer then
+                    for i, item in ipairs(layer.item_table) do
+                        if item.pick_setting == setting_name then layer.menu:openSubLayer(layer, i, item) end
+                    end
+                end
+            end)
+        end
+    end
     return {
         text = _("Translation settings"),
         sub_item_table = {
@@ -420,6 +453,9 @@ This is useful:
                         and not (G_reader_settings:isTrue("translator_from_doc_lang") and self:getDocumentLanguage() ~= nil)
                 end,
                 sub_item_table = genLanguagesItems("translator_from_language"),
+                -- The new interface opens a long pick; the old menu goes deeper as before.
+                row_kind = "dialog", keep_menu_open = true, pick_setting = "translator_from_language",
+                callback = pickLanguage("translator_from_language", _("Translate from")),
                 separator = true,
             },
             {
@@ -428,6 +464,8 @@ This is useful:
                     return T(_("Translate to: %1"), self:getLanguageName(lang, ""))
                 end,
                 sub_item_table = genLanguagesItems("translator_to_language", self:getTargetLanguage()),
+                row_kind = "dialog", keep_menu_open = true, pick_setting = "translator_to_language",
+                callback = pickLanguage("translator_to_language", _("Translate to"), self:getTargetLanguage()),
             },
         },
     }

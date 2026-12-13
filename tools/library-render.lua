@@ -284,6 +284,167 @@ sets.opening = {
     end,
 }
 
+-- Modals: each kind over a reading page, one over the home, and the stock screen
+-- with the new interface off, for comparison.
+local SpinWidget = require("ui/widget/spinwidget")
+local SortWidget = require("ui/widget/sortwidget")
+local function numberPicker()
+    return SpinWidget:new{
+        title_text = "Dictionary font size", info_text = "Applies to dictionary pop-ups",
+        value = 20, value_min = 8, value_max = 32, default_value = 20,
+        callback = function(spin) G_reader_settings:saveSetting("render_number", spin.value) end,
+    }
+end
+local function arrangeList()
+    return SortWidget:new{
+        title = "Arrange collections",
+        item_table = { { text = "Favorites" }, { text = "Gothic" }, { text = "Holiday reading" } },
+        callback = function() end,
+    }
+end
+local function valuesPage()
+    local KeyValuePage = require("ui/widget/keyvaluepage")
+    return KeyValuePage:new{
+        title = "System statistics",
+        kv_pairs = {
+            { "KOReader version", "v2026.07.2-411" }, { "Up time", "2 h 14 min" },
+            { "Time spent awake", "48 min" }, { "Battery", "77%" }, { "Memory in use", "41 MB" },
+            { "Storage free", "11.7 GB of 12.5 GB" }, { "Wi-Fi", "Connected" },
+        },
+    }
+end
+local function languagePick()
+    local menu = require("ui/translator"):genSettingsMenu()
+    for _, item in ipairs(menu.sub_item_table) do
+        if item.pick_setting == "translator_to_language" then return item end
+    end
+end
+local current_modal
+local function showModal(widget)
+    current_modal = widget
+    UIManager:show(widget)
+end
+
+sets.modals = {
+    function()
+        shoot("00-home", false)
+        showModal(SpinWidget:new{ title_text = "Items per page", value = 14, value_min = 6, value_max = 30,
+            default_value = 14, callback = function() end })
+    end,
+    function()
+        shoot("01-number-over-the-home")
+        say("opening the modal over the home changes nothing outside it (pixels changed, want 0):",
+            diff(grabs["00-home"], grabs["01-number-over-the-home"], { current_modal:outerRegion() }))
+        UIManager:close(current_modal)
+    end,
+    function() tapIn(homeScreen():nowRegion()) end,
+    function() end,
+    function()
+        shoot("10-page", false)
+        showModal(numberPicker())
+    end,
+    function()
+        shoot("11-set-a-number")
+        say("opening changes nothing outside the modal and its shadow (pixels changed, want 0):",
+            diff(grabs["10-page"], grabs["11-set-a-number"], { current_modal:outerRegion() }))
+        tap(px(14), px(14)) -- outside the box
+    end,
+    function()
+        shoot("12-after-a-tap-outside", false)
+        say("a tap outside changes nothing (pixels changed, want 0):", diff(grabs["11-set-a-number"], grabs["12-after-a-tap-outside"]))
+        say("...and the modal is still open (want true):", UIManager:isWidgetShown(current_modal))
+        local area = current_modal:contentArea()
+        tapIn(Geom:new{ x = area.x + px(394), y = area.y + px(20), w = px(64), h = px(50) }) -- plus
+    end,
+    function()
+        shoot("13-after-plus", false)
+        local area = current_modal:contentArea()
+        say("a stepper tap changes only the value (pixels changed elsewhere, want 0):",
+            diff(grabs["12-after-a-tap-outside"], grabs["13-after-plus"], { current_modal.content:valueRegion(1, area) }))
+        say("the value went up by one (want 21):", current_modal.content.numbers[1].value)
+        tapIn(current_modal.buttons[2].rect) -- Cancel
+    end,
+    function()
+        shoot("14-closed", false)
+        say("closing restores the page exactly (pixels changed, want 0):", diff(grabs["10-page"], grabs["14-closed"]))
+        say("Cancel left the setting alone (want nil):", G_reader_settings:readSetting("render_number"))
+        showModal(valuesPage())
+    end,
+    function() shoot("15-read-values"); current_modal:onClose() end,
+    function() showModal(arrangeList()) end,
+    function()
+        shoot("16-arrange-items", false)
+        local area = current_modal:contentArea()
+        local rect = current_modal.content:rowRect(2, area)
+        tap(area.x + px(376) + px(10), rect.y + math.floor(rect.h / 2)) -- Gothic up
+    end,
+    function()
+        shoot("17-arrange-after-a-move")
+        say("the move applied at once (want Gothic first):", current_modal.content.items[1].text)
+        current_modal:onClose()
+    end,
+    function()
+        local item = languagePick()
+        item.callback(nil)
+        current_modal = UIManager._window_stack[#UIManager._window_stack].widget
+    end,
+    function()
+        shoot("18-pick-from-a-long-list")
+        tapIn(current_modal.content:fieldRect(current_modal:contentArea()))
+    end,
+    function()
+        local input = current_modal.content.input
+        for c in ("fre"):gmatch(".") do input:addChars(c) end
+    end,
+    function()
+        shoot("19-pick-searching-with-the-keyboard")
+        if current_modal.content.input then current_modal.content.input:onCloseKeyboard() end
+        current_modal:onClose()
+    end,
+    function()
+        local DoubleSpinWidget = require("ui/widget/doublespinwidget")
+        showModal(DoubleSpinWidget:new{
+            title_text = "Read page duration limits",
+            info_text = "Pages read faster or slower than these are not counted.",
+            left_text = "Min", left_value = 5, left_min = 0, left_max = 120, left_default = 5,
+            right_text = "Max", right_value = 90, right_min = 10, right_max = 7200, right_default = 90,
+            unit = "s", callback = function() end,
+        })
+    end,
+    function() shoot("20-set-two-numbers"); current_modal:onClose() end,
+    -- The stock screens, with the new interface off.
+    function()
+        G_reader_settings:saveSetting("unified_interface", false)
+        G_reader_settings:saveSetting("reading_bars_on_tap", false)
+        showModal(numberPicker())
+    end,
+    function() shoot("21-stock-number-picker"); UIManager:close(current_modal) end,
+    function() showModal(valuesPage()) end,
+    function() shoot("22-stock-key-value-page"); UIManager:close(current_modal) end,
+    function() showModal(arrangeList()) end,
+    function() shoot("23-stock-sort-screen"); UIManager:close(current_modal) end,
+    function()
+        -- The stock language list: a level of the old top menu, ten to a page.
+        RD().menu:onShowMenu(5) -- the search tab
+        local function select(text)
+            local menu = RD().menu.menu_container[1]
+            for _, item in ipairs(menu.item_table) do
+                local label = item.text or (item.text_func and item.text_func()) or ""
+                if label:find(text, 1, true) == 1 then menu:onMenuSelect(item) return end
+            end
+            error("no menu item " .. text)
+        end
+        select("Settings")
+        select("Translation settings")
+        select("Translate to")
+    end,
+    function() shoot("24-stock-language-list"); RD().menu:onCloseReaderMenu() end,
+    function()
+        say("with the new interface off, the stock number picker is built (want true):",
+            getmetatable(numberPicker()) == SpinWidget)
+    end,
+}
+
 local function run(steps, i)
     local step = steps[i]
     if not step then
