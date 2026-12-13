@@ -88,15 +88,22 @@ function DesignTokens.clockText(seconds)
 end
 
 --[[--
-A bar's shadow over what is under it: rows of black dots, with no grey levels.
+A bar's shadow over what is under it: rows of dots, with no grey levels.
+
+Each dot flips the pixel under it: black on paper, white on a letter. So the shadow
+lies over the text too, where plain black dots vanished into the letters and left
+them looking in front of it.
 
 The row touching the bar's ink line is the lightest, one dot in eight, so the line
 stays a line. The rows beyond it are an even lattice, one dot in four, deep enough
 to read as a region. Pass `line_below` when the bar's line is under the shadow (the
 bottom bar), so the light row is still the one touching it.
 
-Black dots on purpose. An e-ink panel reaches any real grey in several steps, which
+No real grey on purpose. An e-ink panel reaches any grey in several steps, which
 shows as the shadow flashing black first, even for one flat light grey.
+
+Flipping twice undoes it, so what is under the shadow has to be painted again
+before the shadow is: the same rule a darkening shadow needed.
 ]]
 function DesignTokens.paintBarShadow(bb, x, y, w, h, line_below)
     for i = 0, h - 1 do
@@ -104,7 +111,7 @@ function DesignTokens.paintBarShadow(bb, x, y, w, h, line_below)
         local first, step = (2 * from_line) % 4, 4
         if from_line == 0 then first, step = 0, 8 end
         for col = x + first, x + w - 1, step do
-            bb:paintRect(col, y + i, 1, 1, DesignTokens.colour.ink)
+            bb:invertRect(col, y + i, 1, 1)
         end
     end
 end

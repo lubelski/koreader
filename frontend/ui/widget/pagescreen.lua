@@ -41,7 +41,7 @@ local font = DesignTokens.font
 -- The bar, as drawn at 536 x 724 (design units).
 local D = {
     bar_h = 64,
-    shadow = { h = 2 },                      -- under the line: DesignTokens.paintBarShadow
+    shadow = { h = 5 },                      -- under the line: DesignTokens.paintBarShadow
     chevron = { x = 17, w = 9, h = 16 },
     back = { x = 44, size = 14, after = 12 }, -- the name of the place it goes back to
     title = { size = 18, gap = 16 },          -- centred; kept this far from the back name
