@@ -212,14 +212,19 @@ local function paintShadow(bb, x, y, w, h, r, offset, strength)
     end
 end
 
-function MenuLayer:paintTo(bb)
-    local x, y, w, h = self.x, self.y, self.w, self.h
-    local r, bw = px(D.corner), line(D.border)
+--- Paint the layers' shadow under a rounded box (also used by the modal).
+function MenuLayer.paintBoxShadow(bb, x, y, w, h, r)
     local shadow = DesignTokens.layer_shadow
     for pass = 0, shadow.passes - 1 do
         local offset = px(shadow.near + (shadow.far - shadow.near) * pass / (shadow.passes - 1))
         paintShadow(bb, x, y, w, h, r, offset, shadow.step)
     end
+end
+
+function MenuLayer:paintTo(bb)
+    local x, y, w, h = self.x, self.y, self.w, self.h
+    local r, bw = px(D.corner), line(D.border)
+    MenuLayer.paintBoxShadow(bb, x, y, w, h, r)
     bb:paintRoundedRect(x, y, w, h, colour.paper, r)
     bb:paintBorder(x, y, w, h, bw, colour.ink, r)
     if self.caret then self:paintCaret(bb, bw) end
