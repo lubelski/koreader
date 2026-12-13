@@ -50,7 +50,7 @@ commands to the background, wait for the notification instead of polling.
 ## Renders of the library screens
 
 ```
-tools/library-render.sh <home|list|opening> <library template>
+tools/library-render.sh <home|list|opening|modals|reader-taps|developer-mode> <library template>
 ```
 
 The library screens need a lived-in library: a template folder holding `Books/`
@@ -70,6 +70,12 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
 
 - Reading bars: `frontend/apps/reader/modules/readerreadingbars.lua` (a reader
   module, registered in `readerui.lua`) and `frontend/ui/widget/readingbarswidget.lua`.
+  The module also owns taps on the page while the switch is on: one touch zone,
+  `readingbars_rails`, runs before the stock tap zones (links, highlights, the status
+  bar's strip, the menu strips, the page-turn zones, the gesture corners). A rail down
+  each side turns the page; in the middle it asks `ReaderLink:onTap` and
+  `ReaderHighlight:onTap` itself, then shows the bars. The way back after a jump reads
+  `ReaderLink`'s location history on every page update.
 - Library home: `frontend/apps/filemanager/filemanagerlibraryhome.lua` (a file
   browser module, registered in `filemanager.lua`) shows
   `frontend/ui/widget/libraryhomescreen.lua` over the file browser when the file
@@ -97,7 +103,17 @@ stock screens with the new interface off.
 
 `tools/library-render.sh opening` forces the slow path (a threshold of 0) and grabs
 the wait screen from the `BookWait.on_painted` hook, since the emulator opens books in
-a tenth of a second.
+a tenth of a second. It then paints the wait's mark at three fills and checks that
+nothing outside the mark changes.
+
+`tools/library-render.sh reader-taps` opens the "reading now" book, finds its page of
+contents links, draws the rails over it as a diagram (`02-the-rails-...`, made for the
+pull request, not a screen), follows a link and checks the way back. Specs with links
+under the rails are in `spec/unit/readertaps_spec.lua` (they write a small HTML book).
+
+`tools/readingbars-render.sh` also writes `13-contents-mark-after-2x.png`, and a
+`before` crop if `renders/bars-before-this-change/02-l1-after-tap.png` exists (copy an
+earlier render there by hand), and prints the left edges of the bars' parts in pixels.
 
 ## Checks
 
