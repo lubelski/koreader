@@ -508,7 +508,7 @@ sets.modals = {
         say("a stepper tap changes only the value (pixels changed elsewhere, want 0):",
             diff(grabs["12-after-a-tap-outside"], grabs["13-after-plus"], { current_modal.content:valueRegion(1, area) }))
         say("the value went up by one (want 21):", current_modal.content.numbers[1].value)
-        tapIn(current_modal.buttons[2].rect) -- Cancel
+        tapIn(current_modal.close_rect) -- the close mark: cancel
     end,
     function()
         shoot("14-closed", false)
