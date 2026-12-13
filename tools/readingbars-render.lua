@@ -22,7 +22,7 @@ end
 -- Render stand-ins: a fixed battery level (the emulator has none) and clock, and no
 -- keyboard shortcut column in lists (the Clara BW has no keys).
 Device:getPowerDevice().getCapacity = function() return 77 end
-require("datetime").secondsToHour = function() return "9:41" end -- a still clock, so frames compare
+require("datetime").secondsToHour = function(_, twelve) return twelve and "9:41 PM" or "9:41" end -- a still clock, so frames compare
 require("ui/widget/menu").is_enable_shortcut = false
 
 local function UI() return require("apps/reader/readerui").instance end
