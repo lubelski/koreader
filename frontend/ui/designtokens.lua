@@ -88,30 +88,33 @@ function DesignTokens.clockText(seconds)
 end
 
 --[[--
-A bar's shadow over what is under it: rows of dots, with no grey levels.
+A bar's shadow over what is under it: it only ever darkens, and uses no grey levels.
 
-Each dot flips the pixel under it: black on paper, white on a letter. So the shadow
-lies over the text too, where plain black dots vanished into the letters and left
-them looking in front of it.
+On paper it is rows of black dots. The row touching the bar's ink line is the
+lightest, one dot in eight, so the line stays a line. The rows beyond it are an even
+lattice, one dot in four, deep enough to read as a region. Pass `line_below` when
+the bar's line is under the shadow (the bottom bar), so the light row is still the
+one touching it.
 
-The row touching the bar's ink line is the lightest, one dot in eight, so the line
-stays a line. The rows beyond it are an even lattice, one dot in four, deep enough
-to read as a region. Pass `line_below` when the bar's line is under the shadow (the
-bottom bar), so the light row is still the one touching it.
+On a letter there is nothing darker than black to go to, so the letter's soft grey
+edge is what darkens: every grey pixel in the band goes to black. The letters come
+out a touch heavier, which is how they read as lying in the shadow too.
 
 No real grey on purpose. An e-ink panel reaches any grey in several steps, which
 shows as the shadow flashing black first, even for one flat light grey.
-
-Flipping twice undoes it, so what is under the shadow has to be painted again
-before the shadow is: the same rule a darkening shadow needed.
 ]]
 function DesignTokens.paintBarShadow(bb, x, y, w, h, line_below)
+    local ink = DesignTokens.colour.ink
     for i = 0, h - 1 do
         local from_line = line_below and (h - 1 - i) or i
         local first, step = (2 * from_line) % 4, 4
         if from_line == 0 then first, step = 0, 8 end
-        for col = x + first, x + w - 1, step do
-            bb:invertRect(col, y + i, 1, 1)
+        local row = y + i
+        for col = x, x + w - 1 do
+            local dot = (col - x - first) % step == 0
+            if dot or bb:getPixel(col, row):getColor8().a < 0xF0 then
+                bb:paintRect(col, row, 1, 1, ink)
+            end
         end
     end
 end
