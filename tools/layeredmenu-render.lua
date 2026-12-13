@@ -176,7 +176,7 @@ end
 local function openRowKinds()
     local bars = plugin().bars
     local m = LayeredMenu:new{
-        title = "Row kinds", item_table = rowKindsMenu(), design_width = 308,
+        title = "Row kinds", item_table = rowKindsMenu(), design_w = 308,
         anchor = bars.cells.menu, bounds = bars:layerBounds(),
         close_callback = function() plugin().layered_menu = nil end,
     }

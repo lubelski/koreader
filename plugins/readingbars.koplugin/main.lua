@@ -180,7 +180,7 @@ function ReadingBars:showLayeredMenu()
     self.layered_menu = LayeredMenu:new{
         title = _("Menu"),
         item_table = LayeredMenu.itemsFromTabs(menu.tab_item_table),
-        design_width = 274,
+        design_w = 274,
         anchor = bars.cells.menu,
         bounds = bars:layerBounds(),
         close_callback = function() self.layered_menu = nil end,

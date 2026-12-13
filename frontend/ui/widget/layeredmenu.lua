@@ -22,7 +22,7 @@ so it can be changed in one line: see `REFRESH_MODE`, `SUB_LAYER_STEP_LEFT`,
     local menu = LayeredMenu:new{
         title = _("Menu"),
         item_table = items,
-        design_width = 274,    -- design units (px() is applied)
+        design_w = 274,    -- design units (px() is applied)
         anchor = control_rect, -- screen rect of the control that opened it
         bounds = area,         -- screen rect the layers must stay inside
         close_callback = function() end,
@@ -50,7 +50,7 @@ local LayeredMenu = InputContainer:extend{
     name = "layeredmenu",
     title = nil,
     item_table = nil,
-    design_width = 274,   -- design units
+    design_w = 274,   -- design units
     anchor = nil,         -- Geom, screen px
     bounds = nil,         -- Geom, screen px
     close_callback = nil,
@@ -151,7 +151,7 @@ end
 function LayeredMenu:openFirstLayer()
     local layer = MenuLayer.new{
         menu = self, item_table = self.item_table, title = self.title,
-        width = px(self.design_width), item_table_stack = {},
+        width = px(self.design_w), item_table_stack = {},
     }
     local anchor = self.anchor or Geom:new{ x = self.dimen.w / 2, y = 0, w = 0, h = 0 }
     local x, y, max_h, caret = LayeredMenu.placeFirstLayer(anchor, layer.w, layer:naturalHeight(), self.bounds)

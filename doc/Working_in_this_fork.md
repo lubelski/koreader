@@ -80,7 +80,7 @@ the fork. What it checks, and how to pass locally:
   units (drawn at 536 x 724, see `frontend/ui/designtokens.lua`), kept in a table `D` at
   the top of each file and turned into pixels with `px()`. Their keys never use the
   words the grep reserves for pixel sizes: write `w`, `h`, `corner` (for a radius),
-  `inset`, `pad_x`, and `design_width` for a widget's width parameter.
+  `inset`, `pad_x`, and `design_w` for a widget's width parameter.
 - **gettext**: `make -o po pot` must give no xgettext warnings.
 
 ## Plugins and the device's KOReader
