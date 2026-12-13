@@ -132,7 +132,7 @@ local scenes = {
         end)
     end },
     { "05-l1-dots-open-the-layered-menu", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(3)) end },
-    { "06-l1-contents-opens-old-toc", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(contentsAt()) end },
+    { "06-l1-contents-opens-the-contents-page", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(contentsAt()) end },
     { "07-l1-tap-on-page-hides-it", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(PAGE[1], PAGE[2]) end },
     { "08-bottom-tap-shows-l1", function() tap(BOTTOM_ZONE[1], BOTTOM_ZONE[2]) end },
     { "09-l1-after-light-dialog-closes", function()
