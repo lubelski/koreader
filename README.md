@@ -62,6 +62,8 @@ Please follow the model specific steps for your device:
 [Porting](doc/Porting.md) •
 [Developer docs](http://koreader.rocks/doc/)
 
+This fork: [Working in this repo](doc/Working_in_this_fork.md).
+
 ## Support
 
 KOReader is developed and supported by volunteers all around the world. There are many ways you can help:
