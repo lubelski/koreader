@@ -261,13 +261,21 @@ function ReadingBars:showAfterWait()
         x = 0, y = top, w = bars.dimen.w, h = bars.bottom_region.y - top })
 end
 
--- Hide the bars, refreshing only where they were.
+-- Hide the bars, refreshing only where they were. After a menu has been open the
+-- whole screen gets one full, flashing refresh instead: menus and their dots leave
+-- more behind on the panel than the bars alone, and this is the moment the reader
+-- goes back to reading.
 function ReadingBars:dismiss(no_refresh)
     local bars = self.bars
     if not bars then return end
     self.bars = nil
     UIManager:close(bars)
-    if not no_refresh then
+    local menu_was_open = self.menu_was_open
+    self.menu_was_open = nil
+    if no_refresh then return end
+    if menu_was_open then
+        UIManager:setDirty("all", "full")
+    else
         bars:refreshBars(nil)
     end
 end
@@ -295,6 +303,7 @@ function ReadingBars:openOver(name, open)
     local before = {}
     for i = 1, #UIManager._window_stack do before[UIManager._window_stack[i].widget] = true end
     if bars then bars:press(name) end
+    self.menu_was_open = true
     open()
     if not bars or self.bars ~= bars then return end
     for i = #UIManager._window_stack, 1, -1 do
