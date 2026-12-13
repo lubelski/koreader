@@ -12,6 +12,8 @@ before.
 ]]
 
 local LayeredMenu = require("ui/widget/layeredmenu")
+local LibraryBookActions = require("apps/filemanager/librarybookactions")
+local LibraryBookListScreen = require("ui/widget/librarybooklistscreen")
 local LibraryBooks = require("apps/filemanager/librarybooks")
 local LibraryHomeScreen = require("ui/widget/libraryhomescreen")
 local LibraryTopBar = require("ui/widget/librarytopbar")
@@ -21,7 +23,10 @@ local UIManager = require("ui/uimanager")
 local UnifiedInterface = require("ui/unifiedinterface")
 local WaysOut = require("ui/waysout")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
+local ReadHistory = require("readhistory")
 local filemanagerutil = require("apps/filemanager/filemanagerutil")
+local logger = require("logger")
+local time = require("ui/time")
 local _ = require("gettext")
 
 local px = DesignTokens.px
@@ -33,6 +38,14 @@ local RECENT_COUNT = 4
 -- bottom of the dots' cell to the popover, and the margin it keeps from the edges.
 local MENU = { design_w = 280, anchor_gap = 22, edge = 12 }
 
+-- A book's actions popover, as drawn (design units): its width, and the gap from the
+-- bottom of the row's dots to the popover.
+local BOOK_MENU = { design_w = 290, anchor_gap = 16 }
+
+-- The book list's filter when there is none saved yet, as drawn.
+local DEFAULT_FILTER = "reading"
+local FILTER_SETTING = "library_book_list_filter"
+
 local FileManagerLibraryHome = WidgetContainer:extend{
     name = "libraryhome",
     screen = nil, -- the home, while shown
@@ -40,6 +53,8 @@ local FileManagerLibraryHome = WidgetContainer:extend{
 
 function FileManagerLibraryHome:init()
     self.ui.menu:registerToMainMenu(self)
+    -- A new file browser (at start, or after a book closes): read books afresh.
+    LibraryBooks.forget()
 end
 
 function FileManagerLibraryHome:addToMainMenu(menu_items)
@@ -112,7 +127,8 @@ function FileManagerLibraryHome:gatherContent()
     self:freeCovers()
     self.covers = {}
     local function book(file)
-        local b = LibraryBooks.describe(file, self.ui)
+        local b = {}
+        for k, v in pairs(LibraryBooks.describe(file, self.ui)) do b[k] = v end
         b.cover_bb = LibraryBooks.cover(file)
         if b.cover_bb then table.insert(self.covers, b.cover_bb) end
         return b
@@ -177,8 +193,10 @@ function FileManagerLibraryHome:showSearch()
 end
 
 function FileManagerLibraryHome:openRow(id)
-    if id == "all_books" or id == "folders" then
-        -- Until the book list is built, both are the file browser at the Home folder.
+    if id == "all_books" then
+        self:openOver(function() self:showBookList() end)
+    elseif id == "folders" then
+        -- Folders is the file browser, at the Home folder; its house icon comes back.
         self.ui.file_chooser:changeToPath(LibraryBooks.homeDir())
         self:close()
     elseif id == "collections" then
@@ -204,8 +222,8 @@ function FileManagerLibraryHome:menuItems()
     return WaysOut.appendTo(LayeredMenu.itemsFromTabs(menu.tab_item_table, titles))
 end
 
-function FileManagerLibraryHome:showMenu(anchor)
-    local screen = self.screen
+function FileManagerLibraryHome:showMenu(anchor, screen)
+    screen = screen or self.screen
     if not screen or self.layered_menu then return end
     local top = LibraryTopBar.height() + px(MENU.edge)
     local margin = px(MENU.edge)
@@ -218,7 +236,7 @@ function FileManagerLibraryHome:showMenu(anchor)
         bounds = Geom:new{ x = margin, y = top, w = screen.dimen.w - 2 * margin, h = screen.dimen.h - margin - top },
         close_callback = function()
             self.layered_menu = nil
-            if self.screen then self.screen:setBarActive("dots", false) end
+            if UIManager:isWidgetShown(screen) then screen:setBarActive("dots", false) end
         end,
     }
     screen:setBarActive("dots", true)
@@ -233,6 +251,144 @@ function FileManagerLibraryHome:showMenu(anchor)
             return onClose(this, ...)
         end
     end
+end
+
+-- The book list ---------------------------------------------------------------
+
+--[[--
+Every book under the Home folder, described for the list, sorted by title. Logs how
+long finding and describing them took (`self.last_load` keeps the numbers).
+]]
+function FileManagerLibraryHome:loadBooks()
+    local start = time.now()
+    local files, folders, stopped = LibraryBooks.scan(LibraryBooks.homeDir())
+    local scanned = time.now()
+    local recency = {}
+    for i, entry in ipairs(ReadHistory.hist) do
+        if entry.file and not recency[entry.file] then recency[entry.file] = i end
+    end
+    local books = {}
+    for _, file in ipairs(files) do
+        local book = {}
+        for k, v in pairs(LibraryBooks.describe(file, self.ui)) do book[k] = v end
+        book.recency = recency[file]
+        book.sort_title = book.title:lower()
+        table.insert(books, book)
+    end
+    table.sort(books, function(a, b) return a.sort_title < b.sort_title end)
+    local done = time.now()
+    self.last_load = {
+        books = #books, folders = folders, stopped = stopped,
+        scan_s = time.to_s(scanned - start), describe_s = time.to_s(done - scanned),
+    }
+    logger.info("Library: found", #books, "books in", folders, "folders:",
+        self.last_load.scan_s, "s to find,", self.last_load.describe_s, "s to describe",
+        stopped and "(stopped at the limits)" or "")
+    return books
+end
+
+-- The list's order for a filter: books being read most recent first, else by title.
+local function orderFor(books, filter)
+    if filter ~= "reading" then return books end
+    local ordered = {}
+    for _, b in ipairs(books) do table.insert(ordered, b) end
+    table.sort(ordered, function(a, b)
+        if a.recency and b.recency then return a.recency < b.recency end
+        if a.recency or b.recency then return a.recency ~= nil end
+        return a.sort_title < b.sort_title
+    end)
+    return ordered
+end
+
+function FileManagerLibraryHome:showBookList()
+    if self.list then return end
+    UnifiedInterface.try("showing the book list", function()
+        if FileManagerLibraryHome.fail_list_for_test then error("made to fail by a test") end
+        local books = self:loadBooks()
+        local filter = G_reader_settings:readSetting(FILTER_SETTING) or DEFAULT_FILTER
+        if #LibraryBookListScreen.matching(books, filter) == 0 then filter = "all" end
+        self.list_books = books
+        self.list = LibraryBookListScreen:new{
+            title = _("All books"),
+            books = orderFor(books, filter),
+            filter = filter,
+            actions = self:listActions(),
+        }
+        self.list.on_close = function() self.list = nil end
+        self.list.on_before_paint = function()
+            if self.list_stale then
+                self.list_stale = nil
+                self.list_books = self:loadBooks()
+                self.list:setBooks(orderFor(self.list_books, self.list.filter))
+            end
+        end
+        UIManager:show(self.list)
+    end, function()
+        -- The old way: the file browser at the Home folder.
+        self.list = nil
+        self.ui.file_chooser:changeToPath(LibraryBooks.homeDir())
+        self:close()
+    end)
+end
+
+function FileManagerLibraryHome:listActions()
+    return {
+        cover = function(file) return LibraryBooks.cover(file) end,
+        back = function()
+            self.stale = true
+            if self.list then UIManager:close(self.list) end
+        end,
+        search = function() self:showSearch() end,
+        menu = function(anchor) self:showMenu(anchor, self.list) end,
+        filterChanged = function(filter)
+            G_reader_settings:saveSetting(FILTER_SETTING, filter)
+            self.list:setBooks(orderFor(self.list_books, filter))
+        end,
+        open = function(book, slot)
+            if self.list then self.list:showOpening(book, slot) end
+            UIManager:nextTick(function() filemanagerutil.openFile(self.ui, book.file) end)
+        end,
+        actions = function(book, anchor, slot) self:showBookActions(book, anchor, slot) end,
+    }
+end
+
+--- A book's actions, as a popover with a caret pointing at the row's dots.
+function FileManagerLibraryHome:showBookActions(book, anchor, slot)
+    local list = self.list
+    if not list or self.layered_menu then return end
+    local margin = px(MENU.edge)
+    local top = LibraryTopBar.height() + margin
+    local changed = false
+    self.layered_menu = LayeredMenu:new{
+        title = book.title,
+        item_table = LibraryBookActions.items(self.ui, book, {
+            open = function()
+                self.layered_menu:closeAll()
+                list.actions.open(book, slot)
+            end,
+            changed = function()
+                changed = true
+                LibraryBooks.forget(book.file)
+            end,
+        }),
+        design_w = BOOK_MENU.design_w,
+        anchor = anchor,
+        anchor_gap = BOOK_MENU.anchor_gap,
+        bounds = Geom:new{ x = margin, y = top, w = list.dimen.w - 2 * margin, h = list.dimen.h - margin - top },
+        close_callback = function()
+            self.layered_menu = nil
+            if not UIManager:isWidgetShown(list) then return end
+            list:setActive(nil, slot)
+            if changed then
+                -- Status, collections or the book itself changed: read the list again.
+                self.list_stale = true
+                self.stale = true
+                UIManager:setDirty(list, "ui")
+            end
+        end,
+    }
+    list:setActive(book.file, slot)
+    UIManager:show(self.layered_menu)
 end
 
 return FileManagerLibraryHome
