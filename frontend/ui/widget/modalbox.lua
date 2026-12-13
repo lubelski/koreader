@@ -3,18 +3,22 @@ The modal: a focused box for a task that needs more than a menu row, with the pa
 still showing around it. 28 in from each side of the screen (design units), as tall as
 its content, centred; white, a 1 px border, rounded corners, the layers' shadow.
 
-A title (Bold 19, sentence case, left-aligned), an optional line under it (Regular 13,
-grey), a rule, the content, a hairline, and a footer.
+A title (Bold 19, sentence case, centred) with a close mark at the top right, an
+optional line under it (Regular 13, grey), a rule, the content, a matching rule, and a
+footer with one button.
 
-One closing rule (`closing`):
+One closing motif: the close mark is always there and always cancels (leaves with
+nothing changed; for a modal that only shows things, or applies each change at once,
+it simply closes). The footer's one button is the way out that keeps the work, at the
+right in a rounded box with the active grey fill (`closing`):
 
-* `"done"`: the modal only shows things, or applies each change at once. One button,
-  "Done".
-* `"commit"`: the modal commits a change. "Cancel" and one plainly named action
-  ("Set" for a number).
+* `"done"`: the modal only shows things, or applies each change at once: "Done".
+* `"commit"`: the modal commits a change: one plainly named action, `action_text`
+  ("Set" for a number, "Apply" for several changes that take effect together).
 
-The action sits at the right in a rounded box with the active grey fill. There is no
-close mark, and a tap outside the box does nothing, so a stray tap cannot lose work.
+Other things a caller offers (`extra_buttons`, such as "Use default") are rows at the
+end of the content, above the footer's rule. A tap outside the box does nothing, so a
+stray tap cannot lose work.
 
 The content is an object with `height(box_w)`, `paintTo(bb, x, y, w)`, and optionally
 `onTap(pos, area)`, `onHold(pos, area)`, `onSwipe(ges, area)` and `free()`; `area` is
@@ -31,6 +35,7 @@ local Device = require("device")
 local DesignTokens = require("ui/designtokens")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
+local IconWidget = require("ui/widget/iconwidget")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local LibraryPieces = require("ui/widget/librarypieces")
 local MenuLayer = require("ui/widget/menulayer")
@@ -48,10 +53,12 @@ local D = {
     side = 28, edge = 28, corner = 6, border = 1,
     inset = 22,                                       -- text and rules inside the box
     title = { size = 19, baseline = baselineOf(18, 19) },
+    close = { size = 16, right = 28, top = 21, tap = 48 },       -- the close mark, top right
+    extra = { h = 40, size = 15, baseline = baselineOf(10.5, 15) }, -- a row per extra button
     subtitle = { size = 13, top = 44, after = 13 },   -- the rule sits 13 under the line
     header_h = 56,                                    -- to the rule, with no line under the title
     footer = { h = 57, button_top = 11, button_h = 36, button_min_w = 63, button_pad = 18,
-               corner = 8, size = 15, baseline = baselineOf(8, 15), cancel_gap = 21, extra_gap = 24 },
+               corner = 8, size = 15, baseline = baselineOf(8, 15) },
 }
 local MODAL_REFRESH = "ui"
 
@@ -61,9 +68,8 @@ local ModalBox = InputContainer:extend{
     subtitle = nil,
     closing = "done",               -- "done" or "commit"
     action_text = _("Set"),
-    cancel_text = _("Cancel"),
     done_text = _("Done"),
-    extra_buttons = nil,            -- { { text = , callback = function(box) end }, ... } at the footer's left
+    extra_buttons = nil,            -- { { text = , callback = function(box) end }, ... }: rows above the footer
     content = nil,
     placement = "centre",           -- or "top", leaving room under it (for the keyboard)
     room_below = 0,                 -- screen px kept free under the box when placed at the top
@@ -88,7 +94,11 @@ end
 
 --- The most height a content may take, given where the box goes.
 function ModalBox:maxContentHeight()
-    return self:availableHeight() - self:headerHeight() - 2 * line(1) - px(D.footer.h)
+    return self:availableHeight() - self:headerHeight() - 2 * line(1) - px(D.footer.h) - self:extraRowsHeight()
+end
+
+function ModalBox:extraRowsHeight()
+    return #(self.extra_buttons or {}) * px(D.extra.h)
 end
 
 function ModalBox:availableHeight()
@@ -108,26 +118,33 @@ function ModalBox:layout()
     self:freeHeader()
     self.w = self.dimen.w - 2 * px(D.side)
     self.x = px(D.side)
-    local inner_w = self.w - 2 * px(D.inset)
-    self.title_widget = LibraryPieces.text(self.title or "", face(font.bold, D.title.size), colour.ink, inner_w)
+    -- The title is centred on the box, clear of the close mark on either side.
+    local title_w = self.w - 2 * (px(D.close.right) + px(D.close.size) + px(D.inset) / 2)
+    self.title_widget = LibraryPieces.text(self.title or "", face(font.bold, D.title.size), colour.ink, title_w)
     if self.subtitle and self.subtitle ~= "" then
         self.subtitle_widget = TextBoxWidget:new{
             text = self.subtitle, face = face(font.regular, D.subtitle.size), fgcolor = colour.value,
-            width = inner_w,
+            width = title_w, alignment = "center",
         }
     end
+    self.close_icon = self.close_icon or IconWidget:new{ file = "resources/icons/modal/close.svg",
+        width = px(D.close.size), height = px(D.close.size), alpha = true }
     self.header_h = self:headerHeight()
     self.content_h = self.content and self.content:height(self.w, self:maxContentHeight()) or 0
-    self.h = self.header_h + line(1) + self.content_h + line(1) + px(D.footer.h)
+    self.h = self.header_h + line(1) + self.content_h + self:extraRowsHeight() + line(1) + px(D.footer.h)
     if self.placement == "top" then
         self.y = px(D.edge)
     else
         self.y = math.floor((self.dimen.h - self.h) / 2)
     end
+    local tap = px(D.close.tap)
+    local cx = self.x + self.w - px(D.close.right) - math.floor(px(D.close.size) / 2)
+    local cy = self.y + px(D.close.top) + math.floor(px(D.close.size) / 2)
+    self.close_rect = Geom:new{ x = cx - math.floor(tap / 2), y = cy - math.floor(tap / 2), w = tap, h = tap }
     self:layoutFooter()
 end
 
--- Where the footer's buttons are, and what they say.
+-- Where the footer's one button is, and where the extra rows are.
 function ModalBox:layoutFooter()
     local f = D.footer
     local footer_top = self.y + self.h - px(f.h)
@@ -140,20 +157,11 @@ function ModalBox:layoutFooter()
         { id = "main", text = main_text, face = main_face,
           rect = Geom:new{ x = right - main_w, y = by, w = main_w, h = bh }, boxed = true },
     }
-    if self.closing == "commit" then
-        local cancel_face = face(font.regular, f.size)
-        local cancel_w = LibraryPieces.widthOf(self.cancel_text, cancel_face)
-        local cancel_right = right - main_w - px(f.cancel_gap)
-        table.insert(self.buttons, { id = "cancel", text = self.cancel_text, face = cancel_face,
-            rect = Geom:new{ x = cancel_right - cancel_w, y = by, w = cancel_w, h = bh } })
-    end
-    local x = self.x + px(D.inset)
+    local row_top = self.y + self.header_h + line(1) + self.content_h
     for i, extra in ipairs(self.extra_buttons or {}) do
-        local extra_face = face(font.regular, f.size)
-        local w = LibraryPieces.widthOf(extra.text, extra_face)
-        table.insert(self.buttons, { id = "extra" .. i, text = extra.text, face = extra_face, extra = extra,
-            rect = Geom:new{ x = x, y = by, w = w, h = bh } })
-        x = x + w + px(f.extra_gap)
+        table.insert(self.buttons, { id = "extra" .. i, text = extra.text, face = face(font.regular, D.extra.size),
+            extra = extra, row = true,
+            rect = Geom:new{ x = self.x, y = row_top + (i - 1) * px(D.extra.h), w = self.w, h = px(D.extra.h) } })
     end
 end
 
@@ -177,15 +185,18 @@ function ModalBox:paintTo(bb)
     MenuLayer.paintBoxShadow(bb, x, y, w, h, r)
     bb:paintRoundedRect(x, y, w, h, colour.paper, r)
     bb:paintBorder(x, y, w, h, line(D.border), colour.ink, r)
-    local inset = px(D.inset)
-    LibraryPieces.paintAtBaseline(bb, self.title_widget, x + inset, y + px(D.title.baseline))
+    local title = self.title_widget
+    LibraryPieces.paintAtBaseline(bb, title, x + math.floor((w - title:getWidth()) / 2), y + px(D.title.baseline))
     if self.subtitle_widget then
-        self.subtitle_widget:paintTo(bb, x + inset, y + px(D.subtitle.top))
+        local sub = self.subtitle_widget
+        sub:paintTo(bb, x + math.floor((w - sub:getSize().w) / 2), y + px(D.subtitle.top))
     end
+    self.close_icon:paintTo(bb, x + w - px(D.close.right) - px(D.close.size), y + px(D.close.top))
+    -- The rule under the title and the rule over the footer match: 1 px of ink.
     bb:paintRect(x, y + self.header_h, w, line(1), colour.ink)
     local area = self:contentArea()
     if self.content then self.content:paintTo(bb, area.x, area.y, area.w) end
-    bb:paintRect(x, area.y + area.h, w, line(1), colour.rule)
+    bb:paintRect(x, y + h - px(D.footer.h) - line(1), w, line(1), colour.ink)
     self:paintFooter(bb)
 end
 
@@ -194,7 +205,11 @@ function ModalBox:paintFooter(bb)
     for _, button in ipairs(self.buttons) do
         local rect = button.rect
         local label = LibraryPieces.text(button.text, button.face)
-        if button.boxed then
+        if button.row then
+            -- An extra button: a row with a hairline above it, the label at the left.
+            bb:paintRect(rect.x + px(D.inset), rect.y, rect.w - 2 * px(D.inset), line(0.5), colour.rule)
+            LibraryPieces.paintAtBaseline(bb, label, rect.x + px(D.inset), rect.y + px(D.extra.baseline))
+        elseif button.boxed then
             local corner = px(f.corner)
             bb:paintRoundedRect(rect.x, rect.y, rect.w, rect.h, colour.active, corner)
             bb:paintBorder(rect.x, rect.y, rect.w, rect.h, line(1), colour.ink, corner)
@@ -237,9 +252,6 @@ function ModalBox:pressButton(button)
             self.on_done(self)
         end
         self:close()
-    elseif button.id == "cancel" then
-        if self.on_cancel then self.on_cancel(self) end
-        self:close()
     elseif button.extra then
         button.extra.callback(self)
     end
@@ -256,8 +268,11 @@ function ModalBox:onTap(_, ges)
     if not self:box():contains(pos) then
         return true -- a tap outside does nothing
     end
+    if self.close_rect:contains(pos) then
+        return self:onClose()
+    end
     for _, button in ipairs(self.buttons) do
-        if hits(button.rect, pos) then
+        if (button.row and button.rect:contains(pos)) or (not button.row and hits(button.rect, pos)) then
             self:pressButton(button)
             return true
         end
@@ -285,6 +300,7 @@ function ModalBox:onSwipe(_, ges)
     return true
 end
 
+--- The close mark (and the Back key): always cancel, leaving with nothing changed.
 function ModalBox:onClose()
     if self.closing == "commit" then
         if self.on_cancel then self.on_cancel(self) end
@@ -296,6 +312,8 @@ function ModalBox:onClose()
 end
 
 function ModalBox:freeHeader()
+    if self.close_icon then self.close_icon:free() end
+    self.close_icon = nil
     if self.title_widget then self.title_widget:free() end
     if self.subtitle_widget then self.subtitle_widget:free() end
     self.title_widget, self.subtitle_widget = nil, nil

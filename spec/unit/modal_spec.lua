@@ -26,6 +26,10 @@ describe("Modals", function()
         widget:onTap(nil, { pos = Geom:new{ x = x, y = y, w = 0, h = 0 } })
     end
     local function press(box, id)
+        if id == "close" then
+            tapAt(box, box.close_rect.x + math.floor(box.close_rect.w / 2), box.close_rect.y + math.floor(box.close_rect.h / 2))
+            return
+        end
         for _, button in ipairs(box.buttons) do
             if button.id == id then
                 tapAt(box, button.rect.x + 1, button.rect.y + 1)
@@ -42,12 +46,38 @@ describe("Modals", function()
             assert.are.equal("Done", box.buttons[1].text)
             box:onCloseWidget()
         end)
-        it("gives a modal that commits Cancel and one plainly named action", function()
+        it("gives a modal that commits one plainly named action, and no Cancel", function()
             local box = ModalBox:new{ title = "A number", closing = "commit" }
-            local texts = {}
-            for _, button in ipairs(box.buttons) do texts[button.id] = button.text end
-            assert.are.equal("Set", texts.main)
-            assert.are.equal("Cancel", texts.cancel)
+            assert.are.equal(1, #box.buttons)
+            assert.are.equal("Set", box.buttons[1].text)
+            box = ModalBox:new{ title = "Margins", closing = "commit", action_text = "Apply" }
+            assert.are.equal("Apply", box.buttons[1].text)
+        end)
+        it("always has a close mark at the top right, which cancels", function()
+            local cancelled, acted = false, false
+            local box = ModalBox:new{ title = "A number", closing = "commit",
+                on_cancel = function() cancelled = true end, on_action = function() acted = true end }
+            UIManager:show(box)
+            assert.is_true(box.close_rect.x > box.x + box.w / 2)
+            assert.is_true(box.close_rect.y < box.y + box.header_h)
+            press(box, "close")
+            assert.is_true(cancelled)
+            assert.is_false(acted)
+            assert.is_false(UIManager:isWidgetShown(box))
+        end)
+        it("puts extra buttons in rows above the footer, not beside its button", function()
+            local used = false
+            local box = ModalBox:new{ title = "x", closing = "commit",
+                extra_buttons = { { text = "Use default", callback = function() used = true end } } }
+            assert.are.equal(2, #box.buttons)
+            local row = box.buttons[2]
+            assert.is_true(row.row)
+            assert.is_true(row.rect.y + row.rect.h <= box.buttons[1].rect.y)
+            UIManager:show(box)
+            tapAt(box, row.rect.x + 10, row.rect.y + 10)
+            assert.is_true(used)
+            assert.is_true(UIManager:isWidgetShown(box))
+            box:close()
         end)
         it("does nothing on a tap outside the box", function()
             local done = false
@@ -108,7 +138,7 @@ describe("Modals", function()
             assert.are.equal(ModalBox, getmetatable(spin))
             UIManager:show(spin)
             spin.content:step(1, 1)
-            press(spin, "cancel")
+            press(spin, "close")
             assert.is_nil(G_reader_settings:readSetting("modal_spec_value"))
             assert.is_false(UIManager:isWidgetShown(spin))
         end)
@@ -167,7 +197,7 @@ describe("Modals", function()
                 current = "a", on_set = function(id) chosen = id end }
             UIManager:show(box)
             box.content.chosen = "b"
-            press(box, "cancel")
+            press(box, "close")
             assert.is_nil(chosen)
             box = ModalList.pick{ title = "Pick", items = { { id = "a", text = "A" }, { id = "b", text = "B" } },
                 current = "a", on_set = function(id) chosen = id end }
