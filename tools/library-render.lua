@@ -430,6 +430,52 @@ sets["reader-taps"] = {
     end,
 }
 
+-- The contents as a page, with the scroll bar.
+local function contentsPage() local top = topWidget() return top.name == "pagescreen" and top or nil end
+sets.contents = {
+    function() tapIn(homeScreen():nowRegion()) end,
+    function() end,
+    function()
+        readingBars():show()
+    end,
+    function() tapIn(readingBars().bars.cells.contents) end,
+    function()
+        local page = contentsPage()
+        say("the contents mark opened the contents page (want true):", page ~= nil)
+        shoot("01-contents-opens-on-the-chapter-being-read")
+        local list = page.body
+        while list:turn(-1) do end
+    end,
+    function()
+        shoot("02-contents-at-rest")
+        tap(W - 3, math.floor(H / 2))
+    end,
+    function()
+        local page = contentsPage()
+        local list = page.body
+        shoot("03-the-scroll-control-in-use")
+        say("showing the control changes nothing outside it and its shadow (pixels changed, want 0):",
+            diff(grabs["02-contents-at-rest"], grabs["03-the-scroll-control-in-use"], { list:controlRegion() }))
+        local box = list:controlBox()
+        tap(box.x + math.floor(box.w / 2), box.y + box.h - px(10)) -- the down arrow
+    end,
+    function()
+        local page = contentsPage()
+        local list = page.body
+        shoot("04-a-page-down")
+        say("a page down changes nothing above the list (pixels changed, want 0):",
+            diff(grabs["03-the-scroll-control-in-use"], grabs["04-a-page-down"], { page.body_rect }))
+        saveCrop("05-the-control-meets-the-bar-2x", grabs["04-a-page-down"],
+            Geom:new{ x = W - px(90), y = page.bar_bottom - px(30), w = px(90), h = px(90) }, 2)
+        local rect = list:rowRect(list.first)
+        tap(px(100), rect.y + math.floor(rect.h / 2))
+    end,
+    function()
+        shoot("06-back-in-the-book-at-that-entry")
+        say("a tapped entry closed the page (want true):", contentsPage() == nil)
+    end,
+}
+
 -- Modals: each kind over a reading page, one over the home, and the stock screen
 -- with the new interface off, for comparison.
 local SpinWidget = require("ui/widget/spinwidget")
