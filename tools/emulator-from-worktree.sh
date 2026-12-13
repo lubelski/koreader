@@ -14,7 +14,13 @@ set -euo pipefail
 
 worktree="$(git rev-parse --show-toplevel)"
 main_checkout="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
-built="$(ls -d "${main_checkout}"/koreader-emulator-*/koreader 2>/dev/null | head -n 1 || true)"
+built=""
+for candidate in "${main_checkout}"/koreader-emulator-*/koreader; do
+    if [ -d "${candidate}" ]; then
+        built="${candidate}"
+        break
+    fi
+done
 if [ -z "${built}" ]; then
     echo "No built emulator in ${main_checkout}. Build it there first (./kodev build)." >&2
     exit 1
@@ -32,7 +38,10 @@ mkdir -p "${out}/cache" "${out}/settings" "${out}/ota" "${out}/screenshots" "${o
 for entry in "${built}"/*; do
     name="$(basename "${entry}")"
     case " ${from_worktree} " in
-        *" ${name} "*) ln -s "${worktree}/${name}" "${out}/${name}"; continue ;;
+        *" ${name} "*)
+            ln -s "${worktree}/${name}" "${out}/${name}"
+            continue
+            ;;
     esac
     if [ "${name}" = "spec" ]; then
         # The test runner and its rocks from the build, the specs from the worktree.

@@ -27,7 +27,7 @@ require("ui/widget/menu").is_enable_shortcut = false
 local function UI() return require("apps/reader/readerui").instance end
 local function plugin() return UI().readingbars end
 local W, H = Screen:getWidth(), Screen:getHeight()
-local px = function(v) return require("readingbarswidget").px(v) end
+local px = require("ui/designtokens").px
 
 local function tap(x, y)
     UIManager:sendEvent(Event:new("Gesture", {
@@ -82,6 +82,7 @@ local function diff(a, b, skip)
 end
 
 local function reset()
+    pcall(function() plugin():closeLayeredMenu() end)
     for _ = 1, 12 do
         local stack = UIManager._window_stack
         local top = stack[#stack].widget
@@ -103,7 +104,7 @@ local scenes = {
     { "02-l1-after-tap", function() tap(TOP_ZONE[1], TOP_ZONE[2]) end },
     { "03-l1-aa-opens-old-panel", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(1)) end },
     { "04-l1-sun-opens-old-light-dialog", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(2)) end },
-    { "05-l1-dots-open-old-menu", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(3)) end },
+    { "05-l1-dots-open-the-layered-menu", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(3)) end },
     { "06-l1-contents-opens-old-toc", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(contentsAt()) end },
     { "07-l1-tap-on-page-hides-it", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(PAGE[1], PAGE[2]) end },
     { "08-bottom-tap-shows-l1", function() tap(BOTTOM_ZONE[1], BOTTOM_ZONE[2]) end },
