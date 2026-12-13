@@ -384,12 +384,9 @@ function DeveloperMode:init()
             self.ui.menu:registerToMainMenu(self)
         end
     end)
-    if DeveloperMode.isEnabled() then
-        -- After the first paint, so starting the server does not hold up the screen.
-        UIManager:nextTick(DeveloperMode.update)
-    else
-        DeveloperMode.update()
-    end
+    -- Now, before the plugins load: if the SSH plugin is set to start its server with
+    -- KOReader, ours is already running with key login only, and the plugin leaves it.
+    DeveloperMode.update()
 end
 
 function DeveloperMode:addToMainMenu(menu_items)

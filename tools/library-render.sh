@@ -2,7 +2,8 @@
 # Windowless renders of the new interface's library screens, at the Kobo Clara BW's size.
 #
 # Usage: tools/library-render.sh <scene set> <library template>
-#   scene set: a set of scenes in tools/library-render.lua (home, list, opening or modals).
+#   scene set: a set of scenes in tools/library-render.lua (home, list, opening or modals),
+#     or developer-mode, whose scenes are in tools/developermode-render.lua.
 #   library template: a folder holding `Books/` (public-domain books) and `home/` (a
 #     KOReader home with history, collections and the cover cache). It is copied, and
 #     the paths inside the copy are rewritten, so the template is never written to.
@@ -11,7 +12,7 @@
 # Needs a built emulator (see tools/emulator-from-worktree.sh for worktrees) and sqlite3.
 set -euo pipefail
 
-set_name="${1:?scene set: home, list, opening or modals}"
+set_name="${1:?scene set: home, list, opening, modals or developer-mode}"
 template="${2:-${LIBRARY_TEMPLATE:-}}"
 [ -d "${template}/Books" ] && [ -d "${template}/home" ] || {
     echo "Pass a library template folder holding Books/ and home/." >&2
@@ -52,7 +53,11 @@ done
 sqlite3 "${work}/home/settings/bookinfo_cache.sqlite3" \
     "UPDATE bookinfo SET directory = replace(directory, '${orig}', '${work}');"
 
-cp "${root}/tools/library-render.lua" "${work}/home/patches/2-library-render.lua"
+patch="${root}/tools/library-render.lua"
+if [ "${set_name}" = "developer-mode" ]; then
+    patch="${root}/tools/developermode-render.lua"
+fi
+cp "${patch}" "${work}/home/patches/2-library-render.lua"
 
 cd "${emulator}"
 SDL_VIDEODRIVER=dummy KO_HOME="${work}/home" \

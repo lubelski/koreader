@@ -142,3 +142,71 @@ than this fork's `master`. Check each core API a plugin calls against the releas
 for example `git show v2026.07.2:frontend/ui/uimanager.lua`. To run a plugin against a
 release's Lua, add a detached worktree at the tag, copy the plugin in, and run
 `tools/emulator-from-worktree.sh` there (the compiled parts stay those of the main build).
+
+## Developer mode
+
+One switch, "Developer mode" (setting `developer_mode`, off by default), sits after the
+new interface's switch at the end of the Settings tab, in the old menus and the new
+dots. It is for working on the device from a computer; leave it off for reading. The
+code is `frontend/ui/developermode.lua`, registered as a module in the file browser and
+the reader. When it is on:
+
+- **SSH starts with KOReader**, key login only (dropbear `-s`), on the SSH plugin's
+  port (2222 unless changed) and pid file, so the plugin's menu shows it and can stop
+  it. A server already running (started by hand) is left alone, with a warning in
+  `crash.log` in case it allows passwords. Developer mode starts its server before the
+  plugins load, so the plugin's own "Start SSH server with KOReader" finds it running.
+- **On power, the device stays awake**: `UIManager:preventStandby()` and
+  `PluginShare.pause_auto_suspend` (which the autosuspend plugin reads), taken on the
+  `Charging` event and given back on `NotCharging`, so Wi-Fi is not dropped by a
+  suspend. If Wi-Fi was left on but is down 15 seconds after going on power, it is
+  restored in the background. On battery the device sleeps as normal.
+- **On power, requests from an SSH session**: KOReader looks once a second in
+  `/tmp/koreader-developer-mode/` for `restart` (restarts the way the menu's Restart
+  does: closes the book, exits with code 85, and `koreader.sh` starts it again; the SSH
+  server is a separate process and stays up) and `shot` (writes the screen to
+  `screen.png` there). It removes a request before acting on it, drops requests made
+  while it was not looking, and writes `status` (`pid=`, `watching=`) there. No network
+  listener: the HTTP inspector plugin has no password and binds every interface, and
+  Kobos have no firewall to keep it to the device, so it is not used.
+- **A "DEV" mark** in grey, left of the search icon in the library's top bar and at the
+  left of the reading bars' second row. Nothing else moves when it shows.
+
+When it is off none of this runs, and an SSH server developer mode started is stopped.
+Every step is guarded: an error is logged and KOReader still starts
+(`spec/unit/developermode_spec.lua`).
+
+### First time on a device
+
+KOReader writes its settings file when it exits, so do not edit `settings.reader.lua`
+while it runs: use the switch, which saves at once.
+
+1. Put your public key (the `.pub` file, never the private one) in
+   `.adds/koreader/settings/SSH/authorized_keys` on the device: over USB storage, or
+   from an SSH session if one already works.
+2. Copy the build over (USB, or `tools/kobo-dev.sh push` if SSH already works), then
+   restart KOReader from its menu.
+3. Turn on Settings > Developer mode. If you had started the SSH server by hand, check
+   "Login with key only" in its menu, or restart KOReader so developer mode starts its own.
+4. With the device on power, check from the computer: `tools/kobo-dev.sh status`.
+
+### From the computer: `tools/kobo-dev.sh`
+
+Give the device's address with `--host <address>` or `KOBO_HOST` (also `KOBO_PORT`,
+default 2222, `KOBO_USER`, default root, `KOBO_KOREADER_DIR`). It uses your own ssh
+setup and never reads or prints a key; accept the device's host key once by hand first.
+
+```
+tools/kobo-dev.sh status          # reachable, installed git-rev, developer mode, power
+tools/kobo-dev.sh push [base]     # copy what differs from the device's build (default 0fddd7f56), checksum each
+tools/kobo-dev.sh restart         # restart KOReader and wait for it to come back
+tools/kobo-dev.sh shot screen.png # the device's screen, as a PNG here
+tools/kobo-dev.sh log [lines]     # the end of crash.log
+```
+
+`push` also removes `plugins/readingbars.koplugin` on the device (it moved into core
+and would load twice), and lists files deleted here that stay there. `restart` and
+`shot` need developer mode on and the device on power.
+
+Renders of the mark: `tools/library-render.sh developer-mode <library template>`
+(scenes in `tools/developermode-render.lua`).
