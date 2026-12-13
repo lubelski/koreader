@@ -85,6 +85,16 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   window open while the file browser closes, or the event loop finds no window and
   quits.
 
+- Modals: `frontend/ui/widget/modalbox.lua` (the box, its header, footer and closing
+  rule), `modalnumber.lua` (numbers), `modallist.lua` (values, arranging, long picks).
+  `modaltakeovers.lua` turns a stock `SpinWidget`, `DoubleSpinWidget`, short
+  `KeyValuePage` or short `SortWidget` into a modal from inside the stock widget's
+  `init`, so none of their callers change; the widget object stays the one its
+  callbacks receive. `translator.lua` opens its language lists as a long pick.
+
+`tools/library-render.sh modals` renders each modal over a page and the home, and the
+stock screens with the new interface off.
+
 `tools/library-render.sh opening` forces the slow path (a threshold of 0) and grabs
 the wait screen from the `BookWait.on_painted` hook, since the emulator opens books in
 a tenth of a second.
