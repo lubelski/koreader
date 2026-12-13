@@ -244,7 +244,7 @@ function ReadingBars:show()
             text = function(name) self:openOver(name, function() self.ui.config:onShowConfigMenu() end) end,
             light = function(name) self:openOver(name, function() self:showLightPopover() end) end,
             menu = function(name) self:openOver(name, function() self:showLayeredMenu() end) end,
-            contents = function(name) self:openOver(name, function() self.ui.toc:onShowToc() end) end,
+            contents = function(name) self:openOver(name, function() self:showContents() end) end,
         },
     }
     UIManager:show(self.bars)
@@ -306,6 +306,14 @@ function ReadingBars:openOver(name, open)
             return
         end
     end
+end
+
+-- The contents mark opens the contents as a page (ui/contentspage); with no contents,
+-- or if that fails, the stock contents list.
+function ReadingBars:showContents()
+    UnifiedInterface.try("the contents page", function()
+        if not require("ui/contentspage").show(self.ui) then self.ui.toc:onShowToc() end
+    end, function() self.ui.toc:onShowToc() end)
 end
 
 -- The sun opens the light popover (ui/lightpopover); if that fails, the stock dialog.
