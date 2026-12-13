@@ -65,7 +65,7 @@ DesignTokens.colour = {
 -- The shadow under popovers and layers: the layer's own shape, drawn `passes` times
 -- at offsets from `near` to `far` (design units, down and right), each pass darkening
 -- by `step`. The passes overlap, so the shadow is darkest by the box and fades out.
-DesignTokens.layer_shadow = { near = 2, far = 8, passes = 7, step = 0.045 }
+DesignTokens.layer_shadow = { depth = 5 } -- a box's drop shadow: see paintBoxShadow
 
 --[[--
 The clock as the bars show it: "2:23pm" on a 12-hour clock, "14:23" on a 24-hour one.
@@ -103,20 +103,57 @@ out a touch heavier, which is how they read as lying in the shadow too.
 No real grey on purpose. An e-ink panel reaches any grey in several steps, which
 shows as the shadow flashing black first, even for one flat light grey.
 ]]
+-- One pixel of shadow, `from_edge` pixels away from the edge that casts it.
+local function shadowPixel(bb, col, row, from_edge, ink)
+    local dot
+    if from_edge == 0 then
+        dot = (col + row) % 8 == 0
+    else
+        dot = (col + row) % 3 == 0
+    end
+    -- Only the darker greys go to black: a letter's edge does, a light grey fill or
+    -- rule under the shadow (an active row, a list's hairline) keeps its tone.
+    if dot or bb:getPixel(col, row):getColor8().a < 0xC0 then
+        bb:paintRect(col, row, 1, 1, ink)
+    end
+end
+
 function DesignTokens.paintBarShadow(bb, x, y, w, h, line_below)
     local ink = DesignTokens.colour.ink
     for i = 0, h - 1 do
         local from_line = line_below and (h - 1 - i) or i
-        local first, step = from_line % 3, 3
-        if from_line == 0 then first, step = 0, 8 end
-        local row = y + i
         for col = x, x + w - 1 do
-            local dot = (col - x - first) % step == 0
-            if dot or bb:getPixel(col, row):getColor8().a < 0xF0 then
-                bb:paintRect(col, row, 1, 1, ink)
-            end
+            shadowPixel(bb, col, y + i, from_line, ink)
         end
     end
+end
+
+--[[--
+A box's drop shadow, down and to the right: the bars' shadow, bent round a corner.
+
+The same rules as @{paintBarShadow}: dots on paper, a letter's grey edge to black,
+the lightest row against the box, no grey levels. It is `layer_shadow.depth` deep
+and starts that far along each side, so the box reads as lifted off the page.
+Square corners only.
+
+@return the shadow's depth in screen px
+]]
+function DesignTokens.paintBoxShadow(bb, x, y, w, h)
+    local ink = DesignTokens.colour.ink
+    local depth = DesignTokens.px(DesignTokens.layer_shadow.depth)
+    -- Down the right side, and round the corner.
+    for row = y + depth, y + h + depth - 1 do
+        for col = x + w, x + w + depth - 1 do
+            shadowPixel(bb, col, row, math.max(col - (x + w), row - (y + h)), ink)
+        end
+    end
+    -- Along the bottom.
+    for row = y + h, y + h + depth - 1 do
+        for col = x + depth, x + w - 1 do
+            shadowPixel(bb, col, row, row - (y + h), ink)
+        end
+    end
+    return depth
 end
 
 return DesignTokens

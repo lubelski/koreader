@@ -14,7 +14,7 @@ local px, face = DesignTokens.px, DesignTokens.face
 local colour = DesignTokens.colour
 
 -- The tooltip, as drawn (design units).
-local D = { w = 250, corner = 6, pad_x = 12, pad_y = 10, size = 12, caret_w = 16, caret_h = 8, overlap = 1, gap = 1 }
+local D = { w = 250, corner = 0, pad_x = 12, pad_y = 10, size = 12, caret_w = 16, caret_h = 8, overlap = 1, gap = 1 }
 
 local MenuTooltip = {}
 MenuTooltip.__index = MenuTooltip

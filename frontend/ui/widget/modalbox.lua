@@ -1,7 +1,7 @@
 --[[--
 The modal: a focused box for a task that needs more than a menu row, with the page
 still showing around it. 28 in from each side of the screen (design units), as tall as
-its content, centred; white, a 1 px border, rounded corners, the layers' shadow.
+its content, centred; white, a 1 px border, square corners, the layers' shadow.
 
 A title (Bold 19, sentence case, centred) with a close mark at the top right, an
 optional line under it (Regular 13, grey), a rule, the content, a matching rule, and a
@@ -50,7 +50,7 @@ local font = DesignTokens.font
 
 -- The box, as drawn at 536 x 724 (design units).
 local D = {
-    side = 28, edge = 28, corner = 6, border = 1,
+    side = 28, edge = 28, corner = 0, border = 1,
     inset = 22,                                       -- text and rules inside the box
     title = { size = 19, baseline = baselineOf(18, 19) },
     close = { size = 16, right = 28, top = 21, tap = 48 },       -- the close mark, top right
@@ -167,7 +167,7 @@ end
 
 --- The box and its shadow: everything the modal draws on.
 function ModalBox:outerRegion()
-    local s = px(DesignTokens.layer_shadow.far)
+    local s = px(DesignTokens.layer_shadow.depth)
     return Geom:new{ x = self.x, y = self.y, w = self.w + s, h = self.h + s }
 end
 
@@ -182,7 +182,7 @@ end
 function ModalBox:paintTo(bb)
     local x, y, w, h = self.x, self.y, self.w, self.h
     local r = px(D.corner)
-    MenuLayer.paintBoxShadow(bb, x, y, w, h, r)
+    MenuLayer.paintBoxShadow(bb, x, y, w, h)
     bb:paintRoundedRect(x, y, w, h, colour.paper, r)
     bb:paintBorder(x, y, w, h, line(D.border), colour.ink, r)
     local title = self.title_widget
