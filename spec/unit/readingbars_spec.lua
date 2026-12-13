@@ -1,4 +1,4 @@
-describe("Reading bars plugin", function()
+describe("Reading bars", function()
     local DocumentRegistry, Event, Geom, ReaderUI, UIManager, Screen
     local sample_epub = "spec/front/unit/data/juliet.epub"
     local readerui, plugin
@@ -6,7 +6,6 @@ describe("Reading bars plugin", function()
     setup(function()
         require("commonrequire")
         disable_plugins()
-        load_plugin("readingbars.koplugin")
         DocumentRegistry = require("document/documentregistry")
         Event = require("ui/event")
         Geom = require("ui/geometry")
@@ -24,6 +23,7 @@ describe("Reading bars plugin", function()
 
     teardown(function()
         G_reader_settings:delSetting("reading_bars_on_tap")
+        G_reader_settings:delSetting("unified_interface")
         readerui:closeDocument()
         readerui:onClose()
     end)
@@ -98,8 +98,11 @@ describe("Reading bars plugin", function()
         assert.is_true(UIManager:isWidgetShown(plugin.layered_menu))
         assert.is_nil(readerui.menu.menu_container)
         assert.is_true(plugin.bars:isActive("menu"))
-        -- One row per tab of the old menu.
-        assert.are.equal(#readerui.menu.tab_item_table, #plugin.layered_menu.layers[1].item_table)
+        -- One row per tab of the old menu, then the ways out after a separator.
+        local ways = #require("ui/waysout").items()
+        local rows = plugin.layered_menu.layers[1].item_table
+        assert.are.equal(#readerui.menu.tab_item_table + ways, #rows)
+        assert.is_true(rows[#rows - ways].separator)
         -- Old code that closes the reader menu closes the layered menu too.
         readerui.menu:onTapCloseMenu()
         assert.is_nil(plugin.layered_menu)

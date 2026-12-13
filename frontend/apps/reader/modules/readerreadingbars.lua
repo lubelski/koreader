@@ -1,23 +1,25 @@
 --[[--
-Reading bars (experimental).
+The reading bars, part of the new interface (see @{ui.unifiedinterface}).
 
-When the setting is on, the tap that used to open the top menu and the bottom
-settings panel shows two quiet bars over the page instead: the book and its
+When the new interface is on, the tap that used to open the top menu and the
+bottom settings panel shows two quiet bars over the page instead: the book and its
 controls at the top, the place in the book at the bottom. Tapping the page again
 hides them. The bars' own controls open the old screens as they are, so the old
-way is always one tap further on.
+way is always one tap further on. The chevron leaves the book for the library home.
 
-The setting is off by default; when it is off, nothing changes.
+When the new interface is off, nothing changes.
+
+@module apps.reader.modules.readerreadingbars
 ]]
 
 local Device = require("device")
 local LayeredMenu = require("ui/widget/layeredmenu")
+local ReadingBarsWidget = require("ui/widget/readingbarswidget")
 local UIManager = require("ui/uimanager")
+local UnifiedInterface = require("ui/unifiedinterface")
+local WaysOut = require("ui/waysout")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
-local ReadingBarsWidget = require("readingbarswidget")
 local _ = require("gettext")
-
-local SETTING = "reading_bars_on_tap"
 
 -- A few items of the reader menu, by id, tagged with the kind of row they are,
 -- as examples of the `row_kind` field (the old tables cannot say that a callback
@@ -38,13 +40,12 @@ local REPLACED_ZONES = {
 
 local ReadingBars = WidgetContainer:extend{
     name = "readingbars",
-    is_doc_only = true,
     bars = nil,       -- the bars widget, while shown
     cover_bb = nil,   -- the book cover, nil before it is read, false if none
 }
 
 function ReadingBars.isEnabled()
-    return G_reader_settings:isTrue(SETTING)
+    return UnifiedInterface.isEnabled()
 end
 
 function ReadingBars:init()
@@ -52,15 +53,7 @@ function ReadingBars:init()
 end
 
 function ReadingBars:addToMainMenu(menu_items)
-    menu_items.reading_bars = {
-        text = _("Reading bars on tap (experimental)"),
-        sorting_hint = "taps_and_gestures",
-        help_text = _([[A tap at the top or bottom of the page shows two bars instead of the menu and the settings panel. Their controls open the menu, the settings panel, the light and the contents. Tap the page to hide them.]]),
-        checked_func = function() return ReadingBars.isEnabled() end,
-        callback = function()
-            G_reader_settings:flipNilOrFalse(SETTING)
-        end,
-    }
+    menu_items.unified_interface = UnifiedInterface.menuItem()
 end
 
 -- Register a tap zone over each core zone it replaces. Each one is tried before
@@ -112,7 +105,7 @@ function ReadingBars:show()
     if self.bars then return end
     self.bars = ReadingBarsWidget:new{
         ui = self.ui,
-        icons_dir = self.path .. "/icons",
+        icons_dir = "resources/icons/readingbars",
         cover_bb = self:getCover(),
         actions = {
             dismiss = function() self:dismiss() end,
@@ -137,10 +130,20 @@ function ReadingBars:dismiss(no_refresh)
     end
 end
 
--- Leave the book for the library. Always that, never back within the book.
+-- Leave the book for the library home. Always that, never back within the book,
+-- and never to the book's folder.
 function ReadingBars:leaveBook()
     self:dismiss(true)
-    self.ui:onHome()
+    local file = self.ui.document and self.ui.document.file
+    UnifiedInterface.try("leaving the book for home", function()
+        local FileManager = require("apps/filemanager/filemanager")
+        local home_dir = G_reader_settings:readSetting("home_dir") or Device.home_dir
+        self.ui:onClose()
+        -- The file browser shows the library home over itself when it starts.
+        FileManager:showFiles(home_dir, file)
+    end, function()
+        if self.ui.document then self.ui:onHome() end
+    end)
 end
 
 -- Open one of the old screens over the bars, and mark its control as open
@@ -179,7 +182,7 @@ function ReadingBars:showLayeredMenu()
     local bars = self.bars
     self.layered_menu = LayeredMenu:new{
         title = _("Menu"),
-        item_table = LayeredMenu.itemsFromTabs(menu.tab_item_table),
+        item_table = WaysOut.appendTo(LayeredMenu.itemsFromTabs(menu.tab_item_table)),
         design_w = 274,
         anchor = bars.cells.menu,
         bounds = bars:layerBounds(),

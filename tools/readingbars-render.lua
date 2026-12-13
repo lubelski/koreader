@@ -19,9 +19,10 @@ local function say(...)
     log:flush()
 end
 
--- Render stand-ins: a fixed battery level (the emulator has none), and no
+-- Render stand-ins: a fixed battery level (the emulator has none) and clock, and no
 -- keyboard shortcut column in lists (the Clara BW has no keys).
 Device:getPowerDevice().getCapacity = function() return 77 end
+require("datetime").secondsToHour = function() return "9:41" end -- a still clock, so frames compare
 require("ui/widget/menu").is_enable_shortcut = false
 
 local function UI() return require("apps/reader/readerui").instance end
@@ -121,11 +122,7 @@ local scenes = {
         setEnabled(true)
         UI().menu:onShowMenu(3)
         local menu = UI().menu.menu_container[1]
-        for _, item in ipairs(menu.item_table) do
-            local text = item.text or (item.text_func and item.text_func()) or ""
-            if text:find("Taps and gestures", 1, true) then menu:onMenuSelect(item) break end
-        end
-        -- The plugin's item comes last in that list.
+        -- The switch for the new interface comes last in the Settings tab.
         while menu.page < menu.page_num do menu:onNextPage() end
     end },
     -- Last: it closes the book. No image, since the file browser shows local paths.
@@ -136,8 +133,8 @@ local scenes = {
 }
 
 function checks()
-    local bars = require("readingbarswidget")
-    local probe = bars:new{ ui = UI(), icons_dir = plugin().path .. "/icons", actions = {} }
+    local bars = require("ui/widget/readingbarswidget")
+    local probe = bars:new{ ui = UI(), icons_dir = "resources/icons/readingbars", actions = {} }
     local skip = { probe.top_region, probe.bottom_region }
     say("page untouched under L1 (pixels changed outside the bars, want 0):", diff(grabs["01-page-before-tap"], grabs["02-l1-after-tap"], skip))
     say("page restored after L1 hides (pixels changed, want 0):", diff(grabs["01-page-before-tap"], grabs["07-l1-tap-on-page-hides-it"]))

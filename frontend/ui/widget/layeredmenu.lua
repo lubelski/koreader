@@ -52,6 +52,7 @@ local LayeredMenu = InputContainer:extend{
     item_table = nil,
     design_w = 274,   -- design units
     anchor = nil,         -- Geom, screen px
+    anchor_gap = nil,     -- design units between the control and the box (the caret spans it)
     bounds = nil,         -- Geom, screen px
     close_callback = nil,
 }
@@ -66,7 +67,7 @@ LayeredMenu.SUB_LAYER_STEP_LEFT = 28
 LayeredMenu.SUB_LAYER_FALLBACK_DROP = 13
 
 -- The gap between the control and the first layer's box (the caret spans it).
-local ANCHOR_GAP = 12
+local ANCHOR_GAP = 12 -- the default, as drawn under the reading bars' controls
 
 -- Titles for the tabs of the old top menu, by their ids in the menu order.
 -- Open choice ("What the dots hold"): the old tabs have icons, not names.
@@ -107,16 +108,17 @@ of the screen, over it otherwise, centred on it and kept inside `bounds`.
 Returns the box's x and y (its bottom edge, when it opens upward), the most
 height it may take, and the caret.
 ]]
-function LayeredMenu.placeFirstLayer(anchor, width, height, bounds)
+function LayeredMenu.placeFirstLayer(anchor, width, height, bounds, gap)
+    gap = px(gap or ANCHOR_GAP)
     local cx = anchor.x + math.floor(anchor.w / 2)
     local x = math.max(bounds.x, math.min(cx - math.floor(width / 2), bounds.x + bounds.w - width))
     if anchor.y + anchor.h / 2 < Screen:getHeight() / 2 then
-        local y = anchor.y + anchor.h + px(ANCHOR_GAP)
+        local y = anchor.y + anchor.h + gap
         return x, y, bounds.y + bounds.h - y, { x = cx, direction = "up" }
     end
     -- Over the control: `y` is where the box's bottom edge goes; the caller
     -- moves the box up by its height once that is known.
-    local bottom = anchor.y - px(ANCHOR_GAP)
+    local bottom = anchor.y - gap
     return x, bottom, bottom - bounds.y, { x = cx, direction = "down" }
 end
 
@@ -154,7 +156,7 @@ function LayeredMenu:openFirstLayer()
         width = px(self.design_w), item_table_stack = {},
     }
     local anchor = self.anchor or Geom:new{ x = self.dimen.w / 2, y = 0, w = 0, h = 0 }
-    local x, y, max_h, caret = LayeredMenu.placeFirstLayer(anchor, layer.w, layer:naturalHeight(), self.bounds)
+    local x, y, max_h, caret = LayeredMenu.placeFirstLayer(anchor, layer.w, layer:naturalHeight(), self.bounds, self.anchor_gap)
     layer:fitTo(max_h)
     layer.x, layer.y = x, caret.direction == "down" and y - layer.h or y
     layer.caret = caret

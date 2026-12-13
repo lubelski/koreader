@@ -260,6 +260,12 @@ else
         last_file = QuickStart:getQuickStart()
     end
 
+    -- With the new interface on, KOReader starts on the library home, which the file
+    -- browser shows over itself (the quickstart guide on a first start still wins).
+    if QuickStart:isShown() and require("ui/unifiedinterface").isEnabled() then
+        start_with = "filemanager"
+    end
+
     if start_with == "last" and last_file and lfs.attributes(last_file, "mode") ~= "file" then
         local function retryLastFile()
             local ConfirmBox = require("ui/widget/confirmbox")

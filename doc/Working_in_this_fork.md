@@ -47,6 +47,36 @@ closing restores exactly. `emulator.log` there has local paths: don't publish it
 The renders run in about 30 seconds each. In an agent harness that moves long
 commands to the background, wait for the notification instead of polling.
 
+## Renders of the library screens
+
+```
+tools/library-render.sh <home|list|opening> <library template>
+```
+
+The library screens need a lived-in library: a template folder holding `Books/`
+(public-domain books) and `home/` (a KOReader home with history, collections and the
+cover browser's `bookinfo_cache.sqlite3`). The script copies it next to the emulator,
+rewrites the absolute paths inside the copy (Lua files and the cache's `directory`
+column, with `sqlite3`), turns the new interface on, and runs the scenes in
+`tools/library-render.lua`. Renders go to `renders/library-<set>/`. The template is
+never written to. The clock is held at 9:41 and the battery at 77%, so frames compare.
+
+## The new interface in the code
+
+One switch, `unified_interface` (`frontend/ui/unifiedinterface.lua`), turns on the
+library home, the reading bars and the layered menus; `reading_bars_on_tap`, the
+bars' earlier switch, still counts until the new one is set. Entry points go through
+`UnifiedInterface.try()`, which logs an error and falls back to the old screen.
+
+- Reading bars: `frontend/apps/reader/modules/readerreadingbars.lua` (a reader
+  module, registered in `readerui.lua`) and `frontend/ui/widget/readingbarswidget.lua`.
+- Library home: `frontend/apps/filemanager/filemanagerlibraryhome.lua` (a file
+  browser module, registered in `filemanager.lua`) shows
+  `frontend/ui/widget/libraryhomescreen.lua` over the file browser when the file
+  browser appears. `reader.lua` starts on the file browser when the switch is on.
+- Books for the library: `frontend/apps/filemanager/librarybooks.lua`.
+- Ways out (Sleep, USB storage, Restart, Exit): `frontend/ui/waysout.lua`.
+
 ## Checks
 
 Specs run with busted from the linked emulator. macOS needs bash 4+ and GNU getopt
@@ -83,7 +113,7 @@ the fork. What it checks, and how to pass locally:
   `inset`, `pad_x`, and `design_w` for a widget's width parameter.
 - **gettext**: `make -o po pot` must give no xgettext warnings.
 
-## Plugins and the device's KOReader
+## Code and the device's KOReader
 
 A plugin copied to a device runs against that device's KOReader, which may be older
 than this fork's `master`. Check each core API a plugin calls against the release tag,

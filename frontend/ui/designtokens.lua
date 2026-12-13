@@ -58,6 +58,8 @@ DesignTokens.colour = {
     mark = Blitbuffer.COLOR_DARK_GRAY,   -- #808087
     value = Blitbuffer.COLOR_GRAY_7,     -- #73737A
     disabled = Blitbuffer.COLOR_GRAY_9,  -- #999999
+    rule = Blitbuffer.COLOR_LIGHT_GRAY,  -- #C9C9D1: rules between rows in the library
+    placeholder = Blitbuffer.COLOR_GRAY_D, -- #D4D4DA: a cover not yet known
 }
 
 -- The shadow under popovers and layers: the layer's own shape, drawn `passes` times

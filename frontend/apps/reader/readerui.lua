@@ -46,6 +46,7 @@ local ReaderKoptListener = require("apps/reader/modules/readerkoptlistener")
 local ReaderLink = require("apps/reader/modules/readerlink")
 local ReaderMenu = require("apps/reader/modules/readermenu")
 local ReaderPageMap = require("apps/reader/modules/readerpagemap")
+local ReaderReadingBars = require("apps/reader/modules/readerreadingbars")
 local ReaderPanning = require("apps/reader/modules/readerpanning")
 local ReaderPaging = require("apps/reader/modules/readerpaging")
 local ReaderRolling = require("apps/reader/modules/readerrolling")
@@ -457,6 +458,10 @@ function ReaderUI:init()
     self:registerModule("networklistener", NetworkListener:new {
         document = self.document,
         view = self.view,
+        ui = self,
+    })
+    -- the new interface's reading bars (off unless the new interface is on)
+    self:registerModule("readingbars", ReaderReadingBars:new{
         ui = self,
     })
 

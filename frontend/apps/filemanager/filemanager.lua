@@ -15,6 +15,7 @@ local FileManagerCollection = require("apps/filemanager/filemanagercollection")
 local FileManagerConverter = require("apps/filemanager/filemanagerconverter")
 local FileManagerFileSearcher = require("apps/filemanager/filemanagerfilesearcher")
 local FileManagerHistory = require("apps/filemanager/filemanagerhistory")
+local FileManagerLibraryHome = require("apps/filemanager/filemanagerlibraryhome")
 local FileManagerMenu = require("apps/filemanager/filemanagermenu")
 local FileManagerShortcuts = require("apps/filemanager/filemanagershortcuts")
 local FrameContainer = require("ui/widget/container/framecontainer")
@@ -413,6 +414,8 @@ function FileManager:init()
     self:registerModule("devicestatus", ReaderDeviceStatus:new{ ui = self })
     self:registerModule("devicelistener", DeviceListener:new{ ui = self })
     self:registerModule("networklistener", NetworkListener:new{ ui = self })
+    -- the new interface's library home (off unless the new interface is on)
+    self:registerModule("libraryhome", FileManagerLibraryHome:new{ ui = self })
 
     -- koreader plugins
     for _, plugin_module in ipairs(PluginLoader:loadPlugins()) do
@@ -864,6 +867,8 @@ FileManager.onBookMetadataChanged = FileManager.onRefresh
 
 function FileManager:onHome()
     UIManager:setSuspendRepaints(false)
+    -- With the new interface on, home is the library home.
+    if self.libraryhome:onLibraryHome() then return true end
     if not self.file_chooser:goHome() then
         self:setHome()
     end
