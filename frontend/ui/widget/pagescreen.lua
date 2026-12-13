@@ -3,8 +3,9 @@ A page: a full-screen view that comes from somewhere and says where it goes back
 
 Its top bar has a chevron at the left with the name of the place it goes back to
 beside it (the two are one control), and the page's title centred on the bar. No
-battery and no clock. Under the bar, a 1 px ink line and a soft shadow; the body
-fills the rest of the screen.
+battery and no clock. Under the bar, a 1 px ink line and the bars' shadow (the same
+dotted shadow as the reading bars and the library's top bar); the body fills the
+rest of the screen.
 
 The body is an object laid out into the page's body rect, with:
 
@@ -40,7 +41,7 @@ local font = DesignTokens.font
 -- The bar, as drawn at 536 x 724 (design units).
 local D = {
     bar_h = 64,
-    shadow = { h = 2, strength = 0.12 },     -- under the line
+    shadow = { h = 2 },                      -- under the line: DesignTokens.paintBarShadow
     chevron = { x = 17, w = 9, h = 16 },
     back = { x = 44, size = 14, after = 12 }, -- the name of the place it goes back to
     title = { size = 18, gap = 16 },          -- centred; kept this far from the back name
@@ -111,7 +112,7 @@ function PageScreen:paintTo(bb)
     paintMiddled(bb, self.back_widget, self.back_x, self.mid)
     paintMiddled(bb, self.title_widget, self.title_x, self.mid)
     bb:paintRect(0, px(D.bar_h), w, line(1), colour.ink)
-    bb:darkenRect(0, self.bar_bottom, w, px(D.shadow.h), D.shadow.strength)
+    DesignTokens.paintBarShadow(bb, 0, self.bar_bottom, w, px(D.shadow.h))
     if self.body and self.body.paintOver then self.body:paintOver(bb) end
 end
 
