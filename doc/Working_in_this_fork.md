@@ -2,6 +2,9 @@
 
 Notes for this fork, kept out of the upstream README so merges from upstream stay clean.
 
+How the fork's interface is meant to look and behave, and why, is in
+[Interface_leans.md](Interface_leans.md). Read it before changing anything a reader sees.
+
 ## Running the emulator from a git worktree
 
 A worktree has no build and its submodules (`base`, `resources/fonts`, `l10n`, `test`)
