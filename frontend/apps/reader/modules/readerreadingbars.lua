@@ -21,6 +21,9 @@ local WaysOut = require("ui/waysout")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local _ = require("gettext")
 
+-- How the page fills in after the designed wait: a page of text wants "partial".
+local PAGE_FILL_REFRESH = "partial"
+
 -- A few items of the reader menu, by id, tagged with the kind of row they are,
 -- as examples of the `row_kind` field (the old tables cannot say that a callback
 -- opens a dialog).
@@ -117,6 +120,20 @@ function ReadingBars:show()
         },
     }
     UIManager:show(self.bars)
+end
+
+--[[--
+The book has opened after the designed wait (ui/bookwait), whose screen already shows
+the bars: show the real bars, and refresh the page area between them (it fills in)
+and the bars themselves (the bottom one now says the chapter and page).
+]]
+function ReadingBars:showAfterWait()
+    self:show()
+    local bars = self.bars
+    if not bars then return end
+    local top = bars.top_region.y + bars.top_region.h
+    UIManager:setDirty(nil, PAGE_FILL_REFRESH, require("ui/geometry"):new{
+        x = 0, y = top, w = bars.dimen.w, h = bars.bottom_region.y - top })
 end
 
 -- Hide the bars, refreshing only where they were.

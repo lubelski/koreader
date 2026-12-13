@@ -1,5 +1,6 @@
 local BD = require("ui/bidi")
 local Blitbuffer = require("ffi/blitbuffer")
+local BookWait = require("ui/bookwait")
 local ConfirmBox = require("ui/widget/confirmbox")
 local Device = require("device")
 local Event = require("ui/event")
@@ -278,6 +279,7 @@ function ReaderRolling:onReadSettings(config)
 end
 
 function ReaderRolling:onCloseDocument()
+    self.closing_document = true -- the engine saves its cache next, as the book closes
     self:tearDownRerenderingAutomation()
     -- Unschedule anything that might still somehow be...
     if self.mark_func then
@@ -1322,6 +1324,13 @@ function ReaderRolling:handleEngineCallback(ev, ...)
         -- from file, step 2/2 on re-rendering)
         self:showEngineProgress(1/2 + arg*(1/100/2))
     elseif ev == "OnSaveCacheFileStart" then -- Start of cache file save
+        -- With the new interface, a slow save as the book closes gets the designed
+        -- wait (ui/bookwait). Saves at other times keep the old bar.
+        if self.closing_document and not BookWait.isActive() then
+            local props = self.ui.doc_props or {}
+            BookWait.begin("closing", { file = self.ui.document and self.ui.document.file,
+                title = props.display_title, authors = props.authors })
+        end
         self:showEngineProgress(1) -- Start initial delay countdown, fully filled
     elseif ev == "OnSaveCacheFileProgress" then
         -- Cache file save (when closing book after initial load from
@@ -1329,6 +1338,7 @@ function ReaderRolling:handleEngineCallback(ev, ...)
         self:showEngineProgress(1 - arg*(1/100)) -- unfill progress
     elseif ev == "OnDocumentReady" or ev == "OnSaveCacheFileEnd" then
         self:showEngineProgress() -- cleanup
+        if ev == "OnSaveCacheFileEnd" then BookWait.finish() end
     elseif ev == "OnLoadFileError" then
         logger.warn("Cre error loading file:", arg)
     end
@@ -1339,6 +1349,8 @@ local ENGINE_PROGRESS_INITIAL_DELAY = time.s(2)
 local ENGINE_PROGRESS_UPDATE_DELAY = time.ms(500)
 
 function ReaderRolling:showEngineProgress(percent)
+    -- While the new interface's designed wait is on, it shows the progress instead.
+    if BookWait.progress(percent) then return end
     if G_reader_settings and G_reader_settings:isFalse("cre_show_progress") then
         -- (G_reader_settings might not be available when this is called
         -- in the context of unit tests.)

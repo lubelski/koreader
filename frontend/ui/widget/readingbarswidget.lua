@@ -75,6 +75,7 @@ local ReadingBars = InputContainer:extend{
     ui = nil,          -- ReaderUI
     icons_dir = nil,   -- the plugin's icons folder
     cover_bb = nil,    -- the book cover, owned by the caller
+    waiting = nil,     -- while a book opens or closes: the word shown in place of the chapter
     actions = nil,     -- { back, text, light, menu, contents }, each a function
 }
 
@@ -189,6 +190,15 @@ function ReadingBars:update()
     local authors = props.authors and props.authors:gsub("\n", ", ") or ""
     self:setText("title_widget", props.display_title or "", face(FONT_BOLD, D.title.size), INK, self.text_max_w)
     self:setText("author_widget", authors, face(FONT_REGULAR, D.author.size), VALUE_GREY, self.text_max_w)
+
+    if self.waiting then
+        -- The book is not open yet (see ui/bookwait): no place in it, only a word.
+        self.page, self.total, self.ticks = 1, 1, {}
+        self:setText("pages_widget", "", self.pages_face, INK)
+        self:setText("chapter_widget", self.waiting, face(FONT_BOLD, D.chapter.size), INK)
+        self:updateStatus()
+        return
+    end
 
     local doc = self.ui.document
     local page = self.ui:getCurrentPage() or 1
@@ -339,6 +349,7 @@ function ReadingBars:paintBottom(bb)
     local left, right = px(m.left), px(m.right)
     local span = right - left
     bb:paintRect(left, y(m.track_y), span, line(m.track_h), INK)
+    if self.waiting then return end -- an empty track while the book opens
     local here = left + math.floor(span * self:fractionOf(self.page) + 0.5)
     bb:paintRect(left, y(m.fill_y), here - left, px(m.fill_h), INK)
     local mark_y, mark_h = y(m.mark_y), px(m.mark_h)

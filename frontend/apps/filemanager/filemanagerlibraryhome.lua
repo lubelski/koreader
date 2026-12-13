@@ -17,6 +17,7 @@ local LibraryBookListScreen = require("ui/widget/librarybooklistscreen")
 local LibraryBooks = require("apps/filemanager/librarybooks")
 local LibraryHomeScreen = require("ui/widget/libraryhomescreen")
 local LibraryTopBar = require("ui/widget/librarytopbar")
+local BookWait = require("ui/bookwait")
 local DesignTokens = require("ui/designtokens")
 local Geom = require("ui/geometry")
 local UIManager = require("ui/uimanager")
@@ -180,9 +181,22 @@ function FileManagerLibraryHome:openOver(open)
 end
 
 function FileManagerLibraryHome:openBook(file, which)
-    if self.screen then self.screen:showOpening(which) end
+    local book = { file = file }
+    if self.screen then
+        local content = self.screen.content
+        local shown = which == "now" and content.now or content.recent[tonumber((which or ""):match("%d+")) or 0]
+        if shown then book = shown end
+        self.screen:showOpening(which)
+    end
+    self:startOpening(book)
+end
+
+-- Start the designed wait at the tap (ui/bookwait), then open the book once the
+-- tapped row has been drawn grey.
+function FileManagerLibraryHome:startOpening(book)
+    BookWait.begin("opening", { file = book.file, title = book.title, authors = book.authors })
     UIManager:nextTick(function()
-        filemanagerutil.openFile(self.ui, file)
+        filemanagerutil.openFile(self.ui, book.file)
     end)
 end
 
@@ -346,7 +360,7 @@ function FileManagerLibraryHome:listActions()
         end,
         open = function(book, slot)
             if self.list then self.list:showOpening(book, slot) end
-            UIManager:nextTick(function() filemanagerutil.openFile(self.ui, book.file) end)
+            self:startOpening(book)
         end,
         actions = function(book, anchor, slot) self:showBookActions(book, anchor, slot) end,
     }
