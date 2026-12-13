@@ -67,4 +67,42 @@ DesignTokens.colour = {
 -- by `step`. The passes overlap, so the shadow is darkest by the box and fades out.
 DesignTokens.layer_shadow = { near = 2, far = 8, passes = 7, step = 0.045 }
 
+--[[--
+The clock as the bars show it: "2:23pm" on a 12-hour clock, "14:23" on a 24-hour one.
+
+The fork's bars default to the 12-hour clock: where the reader has never chosen, the
+choice is saved as 12-hour once, so the stock "12-hour clock" setting shows the truth
+and still turns it off.
+]]
+function DesignTokens.twelveHourClock()
+    if G_reader_settings:hasNot("twelve_hour_clock") then
+        G_reader_settings:saveSetting("twelve_hour_clock", true)
+    end
+    return G_reader_settings:isTrue("twelve_hour_clock")
+end
+
+function DesignTokens.clockText(seconds)
+    local text = require("datetime").secondsToHour(seconds or os.time(), DesignTokens.twelveHourClock())
+    -- "2:23 PM" becomes "2:23pm": shorter, and quieter beside the battery.
+    return (text:gsub("%s*([AaPp][Mm])$", string.lower))
+end
+
+--[[--
+A bar's shadow over what is under it: a few rows of an even lattice of black dots,
+one pixel in four, with no fade.
+
+No grey levels on purpose. An e-ink panel reaches a grey in several steps, which
+showed on the device as the shadow flashing dark and then light. One in four is
+light enough to stand apart from the bar's ink line (a checkerboard, one in two,
+blended into it), and the lattice is fine enough to read as an even grey at 300 dpi.
+]]
+function DesignTokens.paintBarShadow(bb, x, y, w, h)
+    for row = y, y + h - 1 do
+        -- Each row's dots sit halfway between the dots of the row before.
+        for col = x + (2 * row) % 4, x + w - 1, 4 do
+            bb:paintRect(col, row, 1, 1, DesignTokens.colour.ink)
+        end
+    end
+end
+
 return DesignTokens

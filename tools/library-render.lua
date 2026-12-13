@@ -30,7 +30,7 @@ G_reader_settings:saveSetting("unified_interface", true)
 G_reader_settings:makeTrue("shorten_home_dir")
 G_reader_settings:saveSetting("color_rendering", false)
 Device:getPowerDevice().getCapacity = function() return 77 end
-require("datetime").secondsToHour = function() return "9:41" end
+require("datetime").secondsToHour = function(_, twelve) return twelve and "9:41 PM" or "9:41" end
 require("ui/widget/menu").is_enable_shortcut = false
 
 local W, H = Screen:getWidth(), Screen:getHeight()

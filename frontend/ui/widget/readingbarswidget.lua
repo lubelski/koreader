@@ -19,7 +19,6 @@ local ImageWidget = require("ui/widget/imagewidget")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
-local datetime = require("datetime")
 local T = require("ffi/util").template
 local _ = require("gettext")
 local Screen = Device.screen
@@ -48,8 +47,8 @@ local function widthOf(text, text_face)
 end
 
 local D = { -- the design, as drawn at 536 x 724
-    top_h = 112, top_shadow = 6, top_shadow_from = 0.28,
-    bottom_h = 96, bottom_shadow = 3, bottom_shadow_from = 0.20,
+    top_h = 112, top_shadow = 2,
+    bottom_h = 96, bottom_shadow = 2,
     chevron = { x = 17, y = 48, w = 9, h = 16 },
     back_cell_w = 46,
     cover = { x = 46, y = 10, w = 64, h = 92, border = 2 },
@@ -120,8 +119,7 @@ function ReadingBars:layout()
 
     -- Clock: right-aligned, with room for its widest value.
     self.clock_face = face(FONT_BOLD, D.clock.size)
-    local twelve = G_reader_settings:isTrue("twelve_hour_clock")
-    self.clock_room = widthOf(twelve and "00:00 PM" or "00:00", self.clock_face)
+    self.clock_room = widthOf(DesignTokens.twelveHourClock() and "00:00pm" or "00:00", self.clock_face)
     self.clock_right = sw - px(536 - D.clock.right)
 
     -- Battery sits left of the clock's room, never moving.
@@ -254,8 +252,7 @@ end
 
 -- The parts that change with time.
 function ReadingBars:updateStatus()
-    local twelve = G_reader_settings:isTrue("twelve_hour_clock")
-    self:setText("clock_widget", datetime.secondsToHour(os.time(), twelve), self.clock_face, INK)
+    self:setText("clock_widget", DesignTokens.clockText(), self.clock_face, INK)
     local powerd = Device:getPowerDevice()
     self.battery_level = Device:hasBattery() and powerd:getCapacity() or nil
 end
@@ -273,14 +270,7 @@ function ReadingBars:fractionOf(page)
     return math.max(0, math.min(1, (page - 1) / (self.total - 1)))
 end
 
-local function paintShadow(bb, x, y, w, h, from, fade_down)
-    -- A soft shadow over the page: darken each row a little less as it leaves the bar.
-    for i = 0, h - 1 do
-        local t = (i + 0.5) / h
-        local by = from * (fade_down and (1 - t) or t)
-        if by > 0 then bb:darkenRect(x, y + i, w, 1, by) end
-    end
-end
+local paintShadow = DesignTokens.paintBarShadow
 
 local function paintTextAtBaseline(bb, widget, x, baseline_y)
     widget:paintTo(bb, x, baseline_y - widget:getBaseline())
@@ -311,7 +301,7 @@ function ReadingBars:paintTop(bb)
     local sw = self.dimen.w
     bb:paintRect(0, 0, sw, self.top_h, PAPER)
     bb:paintRect(0, self.top_h, sw, self.top_line, INK)
-    paintShadow(bb, 0, self.top_h + self.top_line, sw, px(D.top_shadow), D.top_shadow_from, true)
+    paintShadow(bb, 0, self.top_h + self.top_line, sw, px(D.top_shadow))
 
     -- Way out.
     self.icon_chevron:paintTo(bb, px(D.chevron.x), px(D.chevron.y))
@@ -376,7 +366,7 @@ function ReadingBars:paintBottom(bb)
     local sw, sh = self.dimen.w, self.dimen.h
     local y = self.bottom_y
     local bar_top = sh - self.bottom_h
-    paintShadow(bb, 0, self.bottom_region.y, sw, px(D.bottom_shadow), D.bottom_shadow_from, false)
+    paintShadow(bb, 0, self.bottom_region.y, sw, px(D.bottom_shadow))
     bb:paintRect(0, bar_top - self.bottom_line, sw, self.bottom_line, INK)
     bb:paintRect(0, bar_top, sw, self.bottom_h, PAPER)
 

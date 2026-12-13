@@ -31,7 +31,7 @@ G_reader_settings:makeTrue("shorten_home_dir")
 G_reader_settings:saveSetting("color_rendering", false)
 G_reader_settings:delSetting("developer_mode")
 Device:getPowerDevice().getCapacity = function() return 77 end
-require("datetime").secondsToHour = function() return "9:41" end
+require("datetime").secondsToHour = function(_, twelve) return twelve and "9:41 PM" or "9:41" end
 DeveloperMode.isOnPower = function() return false end
 DeveloperMode.hasSSHServer = function() return false end
 DeveloperMode.REQUEST_DIR = out .. "/requests"
