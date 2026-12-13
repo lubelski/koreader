@@ -1,0 +1,188 @@
+-- Windowless renders of the reading bars plugin, for review and pull requests.
+-- Run by tools/readingbars-render.sh as a user patch; do not load it on a device.
+--
+-- Drives the reader with synthetic taps (through the real touch zones), saves a
+-- PNG per scene in 16 greys like the Clara BW's screen, writes checks.txt, quits.
+local Blitbuffer = require("ffi/blitbuffer")
+local Device = require("device")
+local Event = require("ui/event")
+local Geom = require("ui/geometry")
+local UIManager = require("ui/uimanager")
+local ffi = require("ffi")
+local time = require("ui/time")
+local Screen = Device.screen
+
+local out = assert(os.getenv("READINGBARS_RENDER_DIR"), "READINGBARS_RENDER_DIR not set")
+local log = io.open(out .. "/checks.txt", "w")
+local function say(...)
+    log:write(table.concat({ ... }, " "), "\n")
+    log:flush()
+end
+
+-- Render stand-ins: a fixed battery level (the emulator has none), and no
+-- keyboard shortcut column in lists (the Clara BW has no keys).
+Device:getPowerDevice().getCapacity = function() return 77 end
+require("ui/widget/menu").is_enable_shortcut = false
+
+local function UI() return require("apps/reader/readerui").instance end
+local function plugin() return UI().readingbars end
+local W, H = Screen:getWidth(), Screen:getHeight()
+local px = require("ui/designtokens").px
+
+local function tap(x, y)
+    UIManager:sendEvent(Event:new("Gesture", {
+        ges = "tap", pos = Geom:new{ x = x, y = y, w = 0, h = 0 }, time = time.now(),
+    }))
+end
+
+-- Places to tap, from the design (drawn at 536 x 724).
+local function controlAt(index) -- 1 Aa, 2 sun, 3 dots
+    return W - (4 - index) * px(56) + math.floor(px(56) / 2), math.floor((px(59) + px(112)) / 2)
+end
+local function contentsAt() return math.floor(px(56) / 2), H - px(724) + px(656) end
+local TOP_ZONE = { math.floor(W / 2), math.floor(H / 16) }
+-- Above the status bar, whose own tap zone (bottom 1/13) changes what it shows.
+local BOTTOM_ZONE = { math.floor(W / 2), H - math.floor(H / 10) }
+local PAGE = { math.floor(W / 2), math.floor(H / 2) }
+
+local function grab()
+    -- 8-bit grey, then rounded to the 16 levels an e-ink screen shows.
+    local bb = Blitbuffer.new(W, H, Blitbuffer.TYPE_BB8)
+    bb:blitFrom(Screen.bb)
+    local data = ffi.cast("uint8_t*", bb.data)
+    for y = 0, H - 1 do
+        local row = data + y * bb.stride
+        for x = 0, W - 1 do
+            row[x] = math.floor(row[x] / 17 + 0.5) * 17
+        end
+    end
+    return bb
+end
+local function save(name, bb)
+    bb:writePNG(out .. "/" .. name .. ".png")
+end
+
+-- Number of pixels that differ between two grabs, outside the given rows.
+local function diff(a, b, skip)
+    local n = 0
+    local da, db = ffi.cast("uint8_t*", a.data), ffi.cast("uint8_t*", b.data)
+    for y = 0, H - 1 do
+        local skipped = false
+        for _, r in ipairs(skip or {}) do
+            if y >= r.y and y < r.y + r.h then skipped = true break end
+        end
+        if not skipped then
+            local ra, rb = da + y * a.stride, db + y * b.stride
+            for x = 0, W - 1 do
+                if ra[x] ~= rb[x] then n = n + 1 end
+            end
+        end
+    end
+    return n
+end
+
+local function reset()
+    pcall(function() plugin():closeLayeredMenu() end)
+    for _ = 1, 12 do
+        local stack = UIManager._window_stack
+        local top = stack[#stack].widget
+        if #stack <= 1 or top == UI() then break end
+        UIManager:close(top)
+    end
+    pcall(function() plugin():dismiss(true) end)
+    pcall(function() UI().menu:onCloseReaderMenu() end)
+    pcall(function() UI().config:onCloseConfigMenu() end)
+    UIManager:setDirty("all", "full")
+end
+
+local function setEnabled(on) G_reader_settings:saveSetting("reading_bars_on_tap", on) end
+
+local grabs = {}
+local checks
+local scenes = {
+    { "01-page-before-tap", function() setEnabled(true) end },
+    { "02-l1-after-tap", function() tap(TOP_ZONE[1], TOP_ZONE[2]) end },
+    { "03-l1-aa-opens-old-panel", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(1)) end },
+    { "04-l1-sun-opens-old-light-dialog", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(2)) end },
+    { "05-l1-dots-open-the-layered-menu", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(3)) end },
+    { "06-l1-contents-opens-old-toc", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(contentsAt()) end },
+    { "07-l1-tap-on-page-hides-it", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(PAGE[1], PAGE[2]) end },
+    { "08-bottom-tap-shows-l1", function() tap(BOTTOM_ZONE[1], BOTTOM_ZONE[2]) end },
+    { "09-l1-after-light-dialog-closes", function()
+        tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(2))
+        UIManager:scheduleIn(0.5, function()
+            local stack = UIManager._window_stack
+            UIManager:close(stack[#stack].widget)
+            say("sun still marked open after its dialog closed (want false):", tostring(plugin().bars.active.light ~= nil))
+        end)
+    end },
+    { "10-setting-off-old-menu", function() setEnabled(false); tap(TOP_ZONE[1], TOP_ZONE[2]) end },
+    { "11-where-the-setting-is", function()
+        setEnabled(true)
+        UI().menu:onShowMenu(3)
+        local menu = UI().menu.menu_container[1]
+        for _, item in ipairs(menu.item_table) do
+            local text = item.text or (item.text_func and item.text_func()) or ""
+            if text:find("Taps and gestures", 1, true) then menu:onMenuSelect(item) break end
+        end
+        -- The plugin's item comes last in that list.
+        while menu.page < menu.page_num do menu:onNextPage() end
+    end },
+    -- Last: it closes the book. No image, since the file browser shows local paths.
+    { "12-chevron-leaves-book", function()
+        pcall(checks)
+        setEnabled(true); tap(TOP_ZONE[1], TOP_ZONE[2]); tap(px(20), px(56))
+    end, no_image = true },
+}
+
+function checks()
+    local bars = require("readingbarswidget")
+    local probe = bars:new{ ui = UI(), icons_dir = plugin().path .. "/icons", actions = {} }
+    local skip = { probe.top_region, probe.bottom_region }
+    say("page untouched under L1 (pixels changed outside the bars, want 0):", diff(grabs["01-page-before-tap"], grabs["02-l1-after-tap"], skip))
+    say("page restored after L1 hides (pixels changed, want 0):", diff(grabs["01-page-before-tap"], grabs["07-l1-tap-on-page-hides-it"]))
+    say("refresh mode:", bars.REFRESH_MODE)
+    probe:onCloseWidget()
+end
+
+local function run(i)
+    local scene = scenes[i]
+    if not scene then
+        local fm = require("apps/filemanager/filemanager").instance
+        say("chevron left the book for the file browser (want true):", tostring(fm ~= nil and UI() == nil))
+        for _, bb in pairs(grabs) do bb:free() end
+        setEnabled(false)
+        log:close()
+        UIManager:quit()
+        return
+    end
+    local ok, err = pcall(scene[2])
+    UIManager:scheduleIn(1.5, function()
+        if not scene.no_image then
+            local bb = grab()
+            save(scene[1], bb)
+            grabs[scene[1]] = bb
+        end
+        local shown = UI() ~= nil and plugin().bars ~= nil
+        say(scene[1], ok and "ok" or ("FAILED " .. tostring(err)), "bars shown:", tostring(shown))
+        if UI() then pcall(reset) end
+        UIManager:scheduleIn(1, function() run(i + 1) end)
+    end)
+end
+
+local tries = 0
+local function waitForReader()
+    tries = tries + 1
+    if UI() and UI().document and UI().readingbars then
+        -- A page in the middle of the book, the same every run.
+        UI():handleEvent(Event:new("GotoPage", tonumber(os.getenv("READINGBARS_RENDER_PAGE")) or 73))
+        UIManager:scheduleIn(3, function() run(1) end)
+    elseif tries > 120 then
+        say("reader never opened, or the plugin is not loaded")
+        log:close()
+        UIManager:quit()
+    else
+        UIManager:scheduleIn(0.5, waitForReader)
+    end
+end
+UIManager:scheduleIn(1, waitForReader)

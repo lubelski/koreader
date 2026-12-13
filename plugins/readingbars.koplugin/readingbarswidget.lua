@@ -1,0 +1,456 @@
+--[[--
+The reading bars: a quiet top bar and bottom bar drawn over the page.
+
+The page under the bars is never touched: this widget paints only the two bars
+(and their shadows), so the page does not move or reflow when they come and go.
+
+Every size here is the design's number, drawn at 536 x 724 (half a Kobo Clara BW),
+passed through `px()`, which doubles it on the Clara BW and scales it the same
+way the rest of KOReader scales on other screens.
+]]
+
+local Device = require("device")
+local DesignTokens = require("ui/designtokens")
+local Geom = require("ui/geometry")
+local GestureRange = require("ui/gesturerange")
+local IconWidget = require("ui/widget/iconwidget")
+local ImageWidget = require("ui/widget/imagewidget")
+local InputContainer = require("ui/widget/container/inputcontainer")
+local TextWidget = require("ui/widget/textwidget")
+local UIManager = require("ui/uimanager")
+local datetime = require("datetime")
+local Screen = Device.screen
+
+-- The e-ink refresh mode used to show, hide and update the bars.
+-- One place to change it while tuning on the device.
+local REFRESH_MODE = "ui"
+
+local INK = DesignTokens.colour.ink
+local PAPER = DesignTokens.colour.paper
+local ACTIVE_FILL = DesignTokens.colour.active
+local VALUE_GREY = DesignTokens.colour.value
+local DISABLED_GREY = DesignTokens.colour.disabled
+
+local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
+
+local FONT_REGULAR = DesignTokens.font.regular
+local FONT_BOLD = DesignTokens.font.bold
+
+-- Width of a text, for reserving room.
+local function widthOf(text, text_face)
+    local widget = TextWidget:new{ text = text, face = text_face, padding = 0 }
+    local w = widget:getWidth()
+    widget:free()
+    return w
+end
+
+local D = { -- the design, as drawn at 536 x 724
+    top_h = 112, top_shadow = 6, top_shadow_from = 0.28,
+    bottom_h = 96, bottom_shadow = 3, bottom_shadow_from = 0.20,
+    chevron = { x = 17, y = 48, w = 9, h = 16 },
+    back_cell_w = 46,
+    cover = { x = 46, y = 10, w = 64, h = 92, border = 2 },
+    text_x = 124,
+    title = { size = 18, baseline = baselineOf(12, 18) },
+    author = { size = 12, baseline = baselineOf(37, 12) },
+    clock = { size = 14, baseline = baselineOf(15, 14), right = 520 },
+    battery = { right = 457, y = 16, w = 30, h = 15, border = 2, corner = 3,
+                nub_w = 3, nub_h = 7, fill_inset = 4, fill_h = 7, gap_to_clock = 8 },
+    rule = { y = 58, right = 520, h = 0.5 },
+    controls = { cell_w = 56, top = 59, active_w = 46, active_h = 40, active_r = 8 },
+    aa = { size = 21, baseline = baselineOf(71, 21) },
+    sun = { w = 24, h = 24 },
+    dots = { w = 18, h = 4 },
+    -- Bottom bar, with y measured from the top of the 724 tall design.
+    contents = { x = 24, y = 649, w = 20, h = 14, cell_w = 56 },
+    chapter = { x = 66, size = 15, baseline = baselineOf(647, 15) },
+    pages = { right = 512, size = 13, baseline = baselineOf(649, 13), gap = 16 },
+    meter = { left = 24, right = 512, track_y = 698, track_h = 0.5, fill_y = 697, fill_h = 2,
+              mark_y = 695, mark_h = 6, chapter_w = 1, here_w = 4 },
+    design_h = 724,
+}
+
+local ReadingBars = InputContainer:extend{
+    name = "readingbars",
+    ui = nil,          -- ReaderUI
+    icons_dir = nil,   -- the plugin's icons folder
+    cover_bb = nil,    -- the book cover, owned by the caller
+    actions = nil,     -- { back, text, light, menu, contents }, each a function
+}
+
+function ReadingBars:init()
+    local sw, sh = Screen:getWidth(), Screen:getHeight()
+    self.dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh }
+    self.active = {} -- control name -> the widget it opened, while that is shown
+
+    if Device:isTouchDevice() then
+        self.ges_events.Tap = { GestureRange:new{ ges = "tap", range = self.dimen } }
+    end
+    if Device:hasKeys() then
+        self.key_events.Close = { { Device.input.group.Back } }
+    end
+
+    self:layout()
+end
+
+-- Where everything goes. The parts that change (clock, battery, page count)
+-- get fixed room here, so that nothing else moves when they change.
+function ReadingBars:layout()
+    local sw, sh = self.dimen.w, self.dimen.h
+    local bottom_origin = sh - px(D.design_h) -- design y -> screen y for the bottom bar
+    self.bottom_y = function(v) return bottom_origin + px(v) end
+
+    self.top_h = px(D.top_h)
+    self.top_line = line(1)
+    self.top_region = Geom:new{ x = 0, y = 0, w = sw, h = self.top_h + self.top_line + px(D.top_shadow) }
+    self.bottom_h = px(D.bottom_h)
+    self.bottom_line = line(1)
+    local bottom_top = sh - self.bottom_h - self.bottom_line - px(D.bottom_shadow)
+    self.bottom_region = Geom:new{ x = 0, y = bottom_top, w = sw, h = sh - bottom_top }
+
+    -- Clock: right-aligned, with room for its widest value.
+    self.clock_face = face(FONT_BOLD, D.clock.size)
+    local twelve = G_reader_settings:isTrue("twelve_hour_clock")
+    self.clock_room = widthOf(twelve and "00:00 PM" or "00:00", self.clock_face)
+    self.clock_right = sw - px(536 - D.clock.right)
+
+    -- Battery sits left of the clock's room, never moving.
+    local b = D.battery
+    local battery_right = math.min(sw - px(536 - b.right), self.clock_right - self.clock_room - px(b.gap_to_clock))
+    self.battery = Geom:new{ x = battery_right - px(b.w + b.nub_w), y = px(b.y), w = px(b.w), h = px(b.h) }
+
+    -- Second row: three cells, right-aligned to the screen edge.
+    local c = D.controls
+    local cell_w = px(c.cell_w)
+    local row_top, row_bottom = px(c.top), self.top_h
+    self.cells = {}
+    for i, name in ipairs({ "text", "light", "menu" }) do
+        self.cells[name] = Geom:new{ x = sw - (4 - i) * cell_w, y = row_top, w = cell_w, h = row_bottom - row_top }
+    end
+    self.cells.back = Geom:new{ x = 0, y = 0, w = px(D.back_cell_w), h = self.top_h }
+    self.cells.contents = Geom:new{ x = 0, y = self.bottom_y(D.design_h - D.bottom_h),
+        w = px(D.contents.cell_w), h = self.bottom_y(D.meter.mark_y) - self.bottom_y(D.design_h - D.bottom_h) }
+
+    -- Title and author run from the text column to just short of the battery.
+    self.text_x = px(D.text_x)
+    self.text_max_w = self.battery.x - px(12) - self.text_x
+
+    -- Page count: right-aligned, with room for the widest "current / total".
+    self.pages_face = face(FONT_REGULAR, D.pages.size)
+    self.pages_right = px(D.pages.right)
+
+    local function icon(file, w, h)
+        return IconWidget:new{ file = self.icons_dir .. "/" .. file, width = px(w), height = px(h), alpha = true }
+    end
+    self.icon_chevron = icon("chevron.svg", D.chevron.w, D.chevron.h)
+    self.icon_sun = icon("sun.svg", D.sun.w, D.sun.h)
+    self.icon_dots = icon("dots.svg", D.dots.w, D.dots.h)
+    self.icon_contents = icon("contents.svg", D.contents.w, D.contents.h)
+    self.aa_widget = TextWidget:new{ text = "Aa", face = face(FONT_BOLD, D.aa.size), fgcolor = INK, padding = 0 }
+
+    self:makeCover()
+    self:update()
+end
+
+function ReadingBars:makeCover()
+    local cv = D.cover
+    local inner_w, inner_h = px(cv.w) - 2 * px(cv.border), px(cv.h) - 2 * px(cv.border)
+    if self.cover_bb then
+        -- Fill the box, cropping what overflows, centred.
+        local iw, ih = self.cover_bb:getWidth(), self.cover_bb:getHeight()
+        self.cover_widget = ImageWidget:new{
+            image = self.cover_bb,
+            image_disposable = false,
+            width = inner_w,
+            height = inner_h,
+            scale_factor = math.max(inner_w / iw, inner_h / ih),
+        }
+    else
+        -- No cover in the book: a grey card with the title on it.
+        local title = self.ui.doc_props and self.ui.doc_props.display_title or ""
+        local TextBoxWidget = require("ui/widget/textboxwidget")
+        self.cover_widget = TextBoxWidget:new{
+            text = title:upper(),
+            face = face(FONT_BOLD, 9),
+            width = inner_w - 2 * px(4),
+            alignment = "center",
+            fgcolor = INK,
+            bgcolor = ACTIVE_FILL,
+            height = inner_h - 2 * px(4),
+            height_adjust = true,
+            height_overflow_show_ellipsis = true,
+        }
+    end
+end
+
+-- Read what the bars show from the book and the device.
+function ReadingBars:update()
+    local props = self.ui.doc_props or {}
+    local authors = props.authors and props.authors:gsub("\n", ", ") or ""
+    self:setText("title_widget", props.display_title or "", face(FONT_BOLD, D.title.size), INK, self.text_max_w)
+    self:setText("author_widget", authors, face(FONT_REGULAR, D.author.size), VALUE_GREY, self.text_max_w)
+
+    local doc = self.ui.document
+    local page = self.ui:getCurrentPage() or 1
+    local total = doc:getPageCount() or 1
+    self.page, self.total = page, total
+    local pages_text = string.format("%d / %d", page, total)
+    -- Same digit count as the total, all zeros: Noto Sans digits share one width.
+    local widest = string.format("%s / %d", string.rep("0", #tostring(total)), total)
+    local pages_room = widthOf(widest, self.pages_face)
+    self:setText("pages_widget", pages_text, self.pages_face, INK)
+
+    local chapter_x = px(D.chapter.x)
+    local chapter_max = self.pages_right - pages_room - px(D.pages.gap) - chapter_x
+    local chapter = self.ui.toc and self.ui.toc:getTocTitleByPage(page) or ""
+    self:setText("chapter_widget", chapter, face(FONT_BOLD, D.chapter.size), INK, chapter_max)
+
+    self.ticks = self.ui.toc and self.ui.toc:getTocTicksFlattened() or {}
+    self:updateStatus()
+end
+
+-- The parts that change with time.
+function ReadingBars:updateStatus()
+    local twelve = G_reader_settings:isTrue("twelve_hour_clock")
+    self:setText("clock_widget", datetime.secondsToHour(os.time(), twelve), self.clock_face, INK)
+    local powerd = Device:getPowerDevice()
+    self.battery_level = Device:hasBattery() and powerd:getCapacity() or nil
+end
+
+function ReadingBars:setText(field, text, text_face, color, max_width)
+    if self[field] then self[field]:free() end
+    self[field] = TextWidget:new{
+        text = text, face = text_face, fgcolor = color, max_width = max_width, padding = 0,
+    }
+end
+
+-- Fraction along the meter for a page, first page at the start, last at the end.
+function ReadingBars:fractionOf(page)
+    if self.total <= 1 then return 0 end
+    return math.max(0, math.min(1, (page - 1) / (self.total - 1)))
+end
+
+local function paintShadow(bb, x, y, w, h, from, fade_down)
+    -- A soft shadow over the page: darken each row a little less as it leaves the bar.
+    for i = 0, h - 1 do
+        local t = (i + 0.5) / h
+        local by = from * (fade_down and (1 - t) or t)
+        if by > 0 then bb:darkenRect(x, y + i, w, 1, by) end
+    end
+end
+
+local function paintTextAtBaseline(bb, widget, x, baseline_y)
+    widget:paintTo(bb, x, baseline_y - widget:getBaseline())
+end
+
+local function paintCentered(bb, widget, cell)
+    local size = widget:getSize()
+    widget:paintTo(bb, cell.x + math.floor((cell.w - size.w) / 2), cell.y + math.floor((cell.h - size.h) / 2))
+end
+
+function ReadingBars:isActive(name)
+    local w = self.active[name]
+    return w ~= nil and UIManager:isWidgetShown(w)
+end
+
+function ReadingBars:paintActive(bb, name)
+    if not self:isActive(name) then return end
+    local c = D.controls
+    local cell = self.cells[name]
+    local w, h = px(c.active_w), px(c.active_h)
+    local x = cell.x + math.floor((cell.w - w) / 2)
+    local y = cell.y + math.floor((cell.h - h) / 2)
+    bb:paintRoundedRect(x, y, w, h, ACTIVE_FILL, px(c.active_r))
+    bb:paintBorder(x, y, w, h, line(1), INK, px(c.active_r))
+end
+
+function ReadingBars:paintTop(bb)
+    local sw = self.dimen.w
+    bb:paintRect(0, 0, sw, self.top_h, PAPER)
+    bb:paintRect(0, self.top_h, sw, self.top_line, INK)
+    paintShadow(bb, 0, self.top_h + self.top_line, sw, px(D.top_shadow), D.top_shadow_from, true)
+
+    -- Way out.
+    self.icon_chevron:paintTo(bb, px(D.chevron.x), px(D.chevron.y))
+
+    -- Cover, spanning both rows.
+    local cv = D.cover
+    local cx, cy, cw, ch, cb = px(cv.x), px(cv.y), px(cv.w), px(cv.h), px(cv.border)
+    if not self.cover_bb then bb:paintRect(cx, cy, cw, ch, ACTIVE_FILL) end
+    local inner = Geom:new{ x = cx + cb, y = cy + cb, w = cw - 2 * cb, h = ch - 2 * cb }
+    if self.cover_bb then
+        self.cover_widget:paintTo(bb, inner.x, inner.y)
+    else
+        paintCentered(bb, self.cover_widget, inner)
+    end
+    bb:paintBorder(cx, cy, cw, ch, cb, INK)
+
+    -- Row 1: title and author, then battery and clock.
+    paintTextAtBaseline(bb, self.title_widget, self.text_x, px(D.title.baseline))
+    paintTextAtBaseline(bb, self.author_widget, self.text_x, px(D.author.baseline))
+    paintTextAtBaseline(bb, self.clock_widget, self.clock_right - self.clock_widget:getWidth(), px(D.clock.baseline))
+    self:paintBattery(bb)
+
+    -- The rule between the rows.
+    bb:paintRect(self.text_x, px(D.rule.y), px(D.rule.right) - self.text_x, line(D.rule.h), INK)
+
+    -- Row 2: Aa, sun, dots.
+    for _, name in ipairs({ "text", "light", "menu" }) do self:paintActive(bb, name) end
+    local aa = self.cells.text
+    paintTextAtBaseline(bb, self.aa_widget, aa.x + math.floor((aa.w - self.aa_widget:getWidth()) / 2), px(D.aa.baseline))
+    self.icon_sun.dim = not Device:hasFrontlight() or nil
+    paintCentered(bb, self.icon_sun, self.cells.light)
+    paintCentered(bb, self.icon_dots, self.cells.menu)
+end
+
+function ReadingBars:paintBattery(bb)
+    local b = D.battery
+    local r = self.battery
+    local color = self.battery_level and INK or DISABLED_GREY
+    bb:paintBorder(r.x, r.y, r.w, r.h, px(b.border), color, px(b.corner))
+    local nub_h = px(b.nub_h)
+    bb:paintRect(r.x + r.w, r.y + math.floor((r.h - nub_h) / 2), px(b.nub_w), nub_h, color)
+    if self.battery_level then
+        local inset = px(b.fill_inset)
+        local full_w = r.w - 2 * inset
+        local fill_w = math.floor(full_w * math.max(0, math.min(100, self.battery_level)) / 100 + 0.5)
+        local fill_h = px(b.fill_h)
+        if fill_w > 0 then
+            bb:paintRect(r.x + inset, r.y + math.floor((r.h - fill_h) / 2), fill_w, fill_h, INK)
+        end
+    end
+end
+
+function ReadingBars:paintBottom(bb)
+    local sw, sh = self.dimen.w, self.dimen.h
+    local y = self.bottom_y
+    local bar_top = sh - self.bottom_h
+    paintShadow(bb, 0, self.bottom_region.y, sw, px(D.bottom_shadow), D.bottom_shadow_from, false)
+    bb:paintRect(0, bar_top - self.bottom_line, sw, self.bottom_line, INK)
+    bb:paintRect(0, bar_top, sw, self.bottom_h, PAPER)
+
+    self:paintActive(bb, "contents")
+    paintCentered(bb, self.icon_contents, self.cells.contents)
+    paintTextAtBaseline(bb, self.chapter_widget, px(D.chapter.x), y(D.chapter.baseline))
+    paintTextAtBaseline(bb, self.pages_widget, self.pages_right - self.pages_widget:getWidth(), y(D.pages.baseline))
+
+    -- Progress meter: track, fill to here, chapter starts, here.
+    local m = D.meter
+    local left, right = px(m.left), px(m.right)
+    local span = right - left
+    bb:paintRect(left, y(m.track_y), span, line(m.track_h), INK)
+    local here = left + math.floor(span * self:fractionOf(self.page) + 0.5)
+    bb:paintRect(left, y(m.fill_y), here - left, px(m.fill_h), INK)
+    local mark_y, mark_h = y(m.mark_y), px(m.mark_h)
+    local chapter_w = line(m.chapter_w)
+    for _, page in ipairs(self.ticks) do
+        local tx = left + math.floor(span * self:fractionOf(page) + 0.5)
+        bb:paintRect(tx, mark_y, chapter_w, mark_h, INK)
+    end
+    local here_w = px(m.here_w)
+    bb:paintRect(here - math.floor(here_w / 2), mark_y, here_w, mark_h, INK)
+end
+
+function ReadingBars:paintTo(bb, x, y)
+    -- Only the bars: the page in between is left as it is.
+    self:paintTop(bb)
+    self:paintBottom(bb)
+end
+
+-- Where popovers and layers opened from the bars may go: between the bars, 11 below
+-- the top bar's line and 13 above the bottom bar's, 12 in from each side (design).
+function ReadingBars:layerBounds()
+    local top = self.top_h + self.top_line + px(11)
+    local bottom = self.dimen.h - self.bottom_h - self.bottom_line - px(13)
+    return Geom:new{ x = px(12), y = top, w = self.dimen.w - 2 * px(12), h = bottom - top }
+end
+
+-- Ask for a screen refresh of the bars only, never the page between them.
+function ReadingBars:refreshBars(widget)
+    UIManager:setDirty(widget, REFRESH_MODE, self.top_region, self.cover_bb ~= nil)
+    UIManager:setDirty(widget, REFRESH_MODE, self.bottom_region)
+end
+
+function ReadingBars:refreshCell(name)
+    -- "all": the bars' shadows darken what is under them, so what is under them
+    -- is repainted first, or a repaint of the bars alone would darken it twice.
+    UIManager:setDirty("all", REFRESH_MODE, self.cells[name])
+end
+
+function ReadingBars:onShow()
+    self:refreshBars(self)
+    self:scheduleClock()
+end
+
+function ReadingBars:scheduleClock()
+    UIManager:unschedule(self.clock_tick)
+    self.clock_tick = self.clock_tick or function()
+        self:updateStatus()
+        -- Clock and battery only; they keep their room, so nothing else moves.
+        local r = self.battery
+        UIManager:setDirty("all", REFRESH_MODE, Geom:new{ x = r.x, y = 0, w = self.dimen.w - r.x, h = px(D.rule.y) })
+        self:scheduleClock()
+    end
+    -- On the next minute.
+    UIManager:scheduleIn(61 - tonumber(os.date("%S")), self.clock_tick)
+end
+
+function ReadingBars:onCloseWidget()
+    UIManager:unschedule(self.clock_tick)
+    for _, field in ipairs({ "title_widget", "author_widget", "clock_widget", "pages_widget",
+                             "chapter_widget", "aa_widget", "cover_widget" }) do
+        if self[field] then self[field]:free() end
+    end
+end
+
+-- Refresh what the bars say, after the page moved under them.
+function ReadingBars:onPageMoved()
+    self:update()
+    UIManager:setDirty("all", REFRESH_MODE, self.bottom_region)
+end
+
+function ReadingBars:hit(name, pos)
+    local cell = self.cells[name]
+    return cell ~= nil and cell:contains(pos)
+end
+
+function ReadingBars:onTap(_, ges)
+    local pos = ges.pos
+    for _, name in ipairs({ "back", "text", "light", "menu", "contents" }) do
+        if self:hit(name, pos) then
+            if name == "light" and not Device:hasFrontlight() then return true end
+            self.actions[name](name)
+            return true
+        end
+    end
+    if pos.y < self.top_h + self.top_line or pos.y >= self.dimen.h - self.bottom_h - self.bottom_line then
+        return true -- on a bar, but not on a control
+    end
+    -- On the page: L1 goes away.
+    self.actions.dismiss()
+    return true
+end
+
+function ReadingBars:onClose()
+    self.actions.dismiss()
+    return true
+end
+
+-- Mark a control as having its screen open; repaint that control when it closes.
+function ReadingBars:setActive(name, widget)
+    self.active[name] = widget
+    self:refreshCell(name)
+    local bars = self
+    local handleEvent = widget.handleEvent
+    widget.handleEvent = function(this, event)
+        if event.handler == "onCloseWidget" and bars.active[name] == this then
+            bars.active[name] = nil
+            if UIManager:isWidgetShown(bars) then bars:refreshCell(name) end
+        end
+        return handleEvent(this, event)
+    end
+end
+
+ReadingBars.REFRESH_MODE = REFRESH_MODE
+ReadingBars.px = px
+return ReadingBars
