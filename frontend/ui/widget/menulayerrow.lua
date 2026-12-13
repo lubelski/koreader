@@ -10,6 +10,8 @@ A row says what kind it is by what sits at its right-hand end:
 * `dialog`: the label ends in "…"; the current value at the right.
 * `action`: a label and nothing else.
 * `info`: a value only; a tap does nothing.
+* `slider`: a taller row, the value at the right of the label and a rail under it,
+  with a knob; optionally a boxed minus and plus at the rail's right. See `slider`.
 
 Old menu item tables map to kinds by `MenuLayerRow.kindOf()`. An item may name its
 kind outright in the optional field `row_kind`, which wins.
@@ -21,6 +23,10 @@ Fields a row reads from an item, besides the usual menu ones (`text`, `text_func
 * `row_kind`: one of the kinds above.
 * `value`, `value_func`: the current value shown at the right (any kind but action).
 * `decrease_callback`, `increase_callback`: the minus and plus of a `number` row.
+* `slider`: for a `slider` row, `{ stops = n, get = function() return position end,
+  set = function(position) end, snap = k (optional: a tap or drag lands on a multiple
+  of k positions), stepper = true (a boxed minus and plus, one position each),
+  ticks = { positions }, long_ticks = { positions } }`. Positions run 0 to n - 1.
 
 @module ui.widget.menulayerrow
 ]]
@@ -31,7 +37,7 @@ local IconWidget = require("ui/widget/iconwidget")
 local TextWidget = require("ui/widget/textwidget")
 local _ = require("gettext")
 
-local px, face, baselineOf = DesignTokens.px, DesignTokens.face, DesignTokens.baselineOf
+local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
 local colour = DesignTokens.colour
 local font = DesignTokens.font
 
@@ -39,7 +45,7 @@ local ICONS = "resources/icons/layeredmenu/"
 
 local MenuLayerRow = {}
 
-MenuLayerRow.KINDS = { "deeper", "switch", "choose_one", "number", "dialog", "action", "info" }
+MenuLayerRow.KINDS = { "deeper", "switch", "choose_one", "number", "dialog", "action", "info", "slider" }
 local KNOWN_KIND = {}
 for _, kind in ipairs(MenuLayerRow.KINDS) do KNOWN_KIND[kind] = true end
 
@@ -55,8 +61,23 @@ local D = {
     number = { right = 3, tap_w = 34, value_w = 48, value_gap = 2, value_size = 14,
                value_baseline = baselineOf(10.5, 14), sign_size = 20, sign_baseline = baselineOf(7, 20) },
     info = { d = 14, centre_after_label = 14, top = 13, i_size = 10.5, tap_half = 20 },
+    -- A slider row (the light popover, drawn 324 wide), y from the row's top.
+    slider = { h = 92, left = 18, right_gap = 18, rail_y = 54, rail_h = 6,
+               tick_y = 67, tick_h = 4, long_tick_h = 6,
+               knob_w = 22, knob_h = 28, knob_y = 43, knob_corner = 3,
+               shadow_dx = 2, shadow_dy = 3, shadow_h = 26,
+               grip_dx = { 7, 11, 15 }, grip_y = 9, grip_h = 10,
+               stepper_w = 60, stepper_h = 30, stepper_y = 41, stepper_corner = 6, sign_size = 16,
+               tap_top = 32, tap_bottom = 80 },
 }
 MenuLayerRow.HEIGHT = D.h
+MenuLayerRow.D = D
+
+--- A row's height, in design units.
+function MenuLayerRow.heightOf(item)
+    if item.row_kind == "slider" then return D.slider.h end
+    return D.h
+end
 
 --- The kind of row an old menu item becomes.
 function MenuLayerRow.kindOf(item)
@@ -99,7 +120,7 @@ Row.__index = Row
 
 --- A row for `item`, `width` screen pixels wide.
 function MenuLayerRow.new(item, width, touchmenu_instance)
-    local row = setmetatable({ item = item, w = width, h = px(D.h), owner = touchmenu_instance }, Row)
+    local row = setmetatable({ item = item, w = width, h = px(MenuLayerRow.heightOf(item)), owner = touchmenu_instance }, Row)
     row:evaluate()
     return row
 end
@@ -127,13 +148,14 @@ function Row:evaluate()
     end
     self.value = self.value ~= nil and tostring(self.value) or nil
     self.has_info = MenuLayerRow.showsInfoIcon(item, self.owner)
+    self.position = self.kind == "slider" and item.slider and item.slider.get() or nil
     self:layout()
 end
 
 -- A string that changes whenever what the row shows changes.
 function Row:signature()
     return table.concat({ self.kind, self.text, tostring(self.enabled), tostring(self.checked),
-                          tostring(self.value), tostring(self.has_info) }, "\1")
+                          tostring(self.value), tostring(self.has_info), tostring(self.position) }, "\1")
 end
 
 local function text(str, text_face, colour_value, max_width)
@@ -174,6 +196,8 @@ function Row:layout()
         self.plus = text("+", face(font.regular, n.sign_size), ink)
         self.number = text(self.value or "", face(font.semibold, n.value_size), ink, px(n.value_w))
         mark_left = self.number_x
+    elseif self.kind == "slider" then
+        self:layoutSlider(ink)
     end
 
     -- The label, then (if any) the info icon, then the value, right-aligned before the mark.
@@ -197,6 +221,37 @@ function Row:layout()
     end
 end
 
+-- The rail, the stepper and the knob of a slider row (x relative to the row).
+function Row:layoutSlider(ink)
+    local sl = D.slider
+    local slider = self.item.slider or {}
+    self.rail_x = px(sl.left)
+    local rail_right = self.w - px(sl.left)
+    if slider.stepper then
+        self.stepper_x = self.w - px(D.right) - px(sl.stepper_w)
+        rail_right = self.stepper_x - px(sl.right_gap)
+        self.minus = text("−", face(font.regular, sl.sign_size), ink)
+        self.plus = text("+", face(font.regular, sl.sign_size), ink)
+    end
+    self.rail_w = rail_right - self.rail_x
+end
+
+--- The slider position under `x` (relative to the row), snapped as the slider asks.
+function Row:sliderPositionAt(x)
+    local slider = self.item.slider
+    local last = slider.stops - 1
+    local fraction = math.max(0, math.min(1, (x - self.rail_x) / self.rail_w))
+    local snap = slider.snap or 1
+    local position = math.floor(fraction * last / snap + 0.5) * snap
+    return math.max(0, math.min(last, math.floor(position + 0.5)))
+end
+
+-- The x (relative to the row) of a slider position.
+function Row:sliderX(position)
+    local last = math.max(1, self.item.slider.stops - 1)
+    return self.rail_x + math.floor(self.rail_w * position / last + 0.5)
+end
+
 -- Where the info icon is, relative to the row, for tapping and for the tooltip.
 function Row:infoIconBox()
     if not self.has_info then return nil end
@@ -212,6 +267,16 @@ function Row:partAt(x, y)
     if self.kind == "number" then
         if x >= self.plus_x then return "plus" end
         if x >= self.minus_x then return "minus" end
+    end
+    if self.kind == "slider" then
+        local sl = D.slider
+        if y < px(sl.tap_top) or y >= px(sl.tap_bottom) then return "row" end
+        if self.stepper_x and x >= self.stepper_x then
+            return x >= self.stepper_x + math.floor(px(sl.stepper_w) / 2) and "plus" or "minus"
+        end
+        local slack = px(sl.knob_w)
+        if x >= self.rail_x - slack and x < self.rail_x + self.rail_w + slack then return "rail" end
+        return "row"
     end
     if self.mark_x and x >= self.mark_x - px(D.switch_gap) then
         return "mark"
@@ -243,6 +308,7 @@ function Row:paintTo(bb, x, y)
     if self.mark then
         self.mark:paintTo(bb, x + self.mark_x, y + self.mark_y)
     end
+    if self.kind == "slider" then self:paintSlider(bb, x, y) end
     if self.kind == "number" then
         local n = D.number
         at_baseline(self.number, x + self.number_x + math.floor((px(n.value_w) - self.number:getWidth()) / 2),
@@ -250,6 +316,46 @@ function Row:paintTo(bb, x, y)
         local tap_w = px(n.tap_w)
         at_baseline(self.minus, x + self.minus_x + math.floor((tap_w - self.minus:getWidth()) / 2), y + px(n.sign_baseline))
         at_baseline(self.plus, x + self.plus_x + math.floor((tap_w - self.plus:getWidth()) / 2), y + px(n.sign_baseline))
+    end
+end
+
+function Row:paintSlider(bb, x, y)
+    local sl = D.slider
+    local slider = self.item.slider
+    local ink = self.enabled and colour.ink or colour.disabled
+    local rail_x, rail_y, rail_h = x + self.rail_x, y + px(sl.rail_y), px(sl.rail_h)
+    -- Ticks under the rail: long ones at the ends and the middle.
+    local long = {}
+    for _, p in ipairs(slider.long_ticks or {}) do long[p] = true end
+    for _, p in ipairs(slider.ticks or {}) do
+        local tx = x + self:sliderX(p)
+        bb:paintRect(tx, y + px(sl.tick_y), line(1), long[p] and px(sl.long_tick_h) or px(sl.tick_h), colour.value)
+    end
+    -- The rail: a 1 px outline, solid ink up to the knob.
+    local knob_cx = x + self:sliderX(self.position or 0)
+    bb:paintRect(rail_x, rail_y, self.rail_w, rail_h, colour.paper)
+    bb:paintBorder(rail_x, rail_y, self.rail_w, rail_h, line(1), ink)
+    if knob_cx > rail_x then bb:paintRect(rail_x, rail_y, knob_cx - rail_x, rail_h, ink) end
+    -- The knob: a small shadow, then a white key with three grip lines.
+    local kw, kh = px(sl.knob_w), px(sl.knob_h)
+    local kx, ky = knob_cx - math.floor(kw / 2), y + px(sl.knob_y)
+    local corner = px(sl.knob_corner)
+    bb:paintRoundedRect(kx + px(sl.shadow_dx), ky + px(sl.shadow_dy), kw, px(sl.shadow_h), colour.disabled, corner)
+    bb:paintRoundedRect(kx, ky, kw, kh, colour.paper, corner)
+    bb:paintBorder(kx, ky, kw, kh, line(1), ink, corner)
+    for _, dx in ipairs(sl.grip_dx) do
+        bb:paintRect(kx + px(dx), ky + px(sl.grip_y), line(1), px(sl.grip_h), colour.value)
+    end
+    -- The stepper: minus and plus in one box, split down the middle.
+    if self.stepper_x then
+        local sx, sy, sw, sh = x + self.stepper_x, y + px(sl.stepper_y), px(sl.stepper_w), px(sl.stepper_h)
+        bb:paintBorder(sx, sy, sw, sh, line(1), ink, px(sl.stepper_corner))
+        local half = math.floor(sw / 2)
+        bb:paintRect(sx + half, sy, line(1), sh, ink)
+        for i, sign in ipairs({ self.minus, self.plus }) do
+            local cx = sx + (i - 1) * half
+            sign:paintTo(bb, cx + math.floor((half - sign:getWidth()) / 2), sy + math.floor((sh - sign:getSize().h) / 2))
+        end
     end
 end
 

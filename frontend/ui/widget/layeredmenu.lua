@@ -143,6 +143,11 @@ function LayeredMenu:init()
     self.layers = {}
     if Device:isTouchDevice() then
         self.ges_events.Tap = { GestureRange:new{ ges = "tap", range = self.dimen } }
+        -- Drags on a slider row: the knob lands where the finger lifts.
+        for event, ges in pairs({ Swipe = "swipe", Pan = "pan", PanRelease = "pan_release",
+                                  Hold = "hold", HoldRelease = "hold_release" }) do
+            self.ges_events[event] = { GestureRange:new{ ges = ges, range = self.dimen } }
+        end
     end
     if Device:hasKeys() then
         self.key_events.Close = { { Device.input.group.Back } }
@@ -362,7 +367,60 @@ function LayeredMenu:onTapInLayer(layer, pos)
             x = rect.x + box.x, y = rect.y + box.y, w = box.w, h = box.h })
     end
     if not row.enabled then return end
+    self.slider_x = pos.x - rect.x
     self:activate(layer, i, item, row, part)
+end
+
+-- The slider row of the top layer under `pos`, if any: layer, index, row and rect.
+function LayeredMenu:sliderAt(pos)
+    local layer = self.layers[#self.layers]
+    if not layer or not layer:contains(pos) then return end
+    local what, i = layer:hit(pos)
+    if what ~= "row" then return end
+    local row, rect = layer.rows[i], layer:rowRect(i)
+    if row.kind ~= "slider" or not row.enabled then return end
+    if row:partAt(pos.x - rect.x, pos.y - rect.y) ~= "rail" then return end
+    return layer, i, row, rect
+end
+
+-- A drag that started on a slider's rail: the knob does not follow the finger (the
+-- screen cannot keep up); it lands where the finger lifts.
+function LayeredMenu:dragTo(start, finish)
+    local layer, i, row, rect = self:sliderAt(start)
+    if not layer then return false end
+    self.slider_x = finish.x - rect.x
+    self:activate(layer, i, layer.item_table[i], row, "rail")
+    return true
+end
+
+function LayeredMenu:onSwipe(_, ges)
+    if self.tooltip then return true end
+    self:dragTo(ges.pos, ges.end_pos or ges.pos)
+    return true
+end
+
+function LayeredMenu:onPan(_, ges)
+    if not self.drag_start then self.drag_start = ges.start_pos or ges.pos end
+    return true
+end
+
+function LayeredMenu:onPanRelease(_, ges)
+    local start = self.drag_start
+    self.drag_start = nil
+    if start then self:dragTo(start, ges.pos) end
+    return true
+end
+
+function LayeredMenu:onHold(_, ges)
+    self.drag_start = ges.pos
+    return true
+end
+
+function LayeredMenu:onHoldRelease(_, ges)
+    local start = self.drag_start
+    self.drag_start = nil
+    if start then self:dragTo(start, ges.pos) end
+    return true
 end
 
 function LayeredMenu:turnPage(layer, step)
@@ -387,6 +445,20 @@ function LayeredMenu:activate(layer, i, item, row, part)
     if kind == "info" then return end
     if kind == "deeper" then
         return self:openSubLayer(layer, i, item)
+    end
+    if kind == "slider" then
+        local slider = item.slider
+        local position = slider.get()
+        if part == "minus" then position = position - 1
+        elseif part == "plus" then position = position + 1
+        elseif part == "rail" then position = row:sliderPositionAt(self.slider_x or 0)
+        else return end
+        position = math.max(0, math.min(slider.stops - 1, position))
+        if position ~= slider.get() then
+            slider.set(position)
+            self:refreshAll()
+        end
+        return
     end
     if kind == "number" then
         local callback = part == "minus" and item.decrease_callback or part == "plus" and item.increase_callback
