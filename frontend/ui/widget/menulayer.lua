@@ -26,7 +26,7 @@ local font = DesignTokens.font
 
 -- The layer, as drawn (design units).
 local D = {
-    corner = 6, border = 1, shadow_offset = 5,
+    corner = 6, border = 1,
     title_h = 26, title_size = 12, title_baseline = baselineOf(5.5, 12),
     rows_top = 28, bottom_pad = 6,
     hairline = 0.5, inset = 12,
@@ -145,7 +145,7 @@ end
 
 -- The box, its shadow and its caret: all the layer draws on.
 function MenuLayer:outerRegion()
-    local s = px(D.shadow_offset)
+    local s = px(DesignTokens.layer_shadow.far)
     local region = Geom:new{ x = self.x, y = self.y, w = self.w + s, h = self.h + s }
     if self.caret then
         region = region:combine(self:caretRect())
@@ -215,7 +215,11 @@ end
 function MenuLayer:paintTo(bb)
     local x, y, w, h = self.x, self.y, self.w, self.h
     local r, bw = px(D.corner), line(D.border)
-    paintShadow(bb, x, y, w, h, r, px(D.shadow_offset), DesignTokens.layer_shadow)
+    local shadow = DesignTokens.layer_shadow
+    for pass = 0, shadow.passes - 1 do
+        local offset = px(shadow.near + (shadow.far - shadow.near) * pass / (shadow.passes - 1))
+        paintShadow(bb, x, y, w, h, r, offset, shadow.step)
+    end
     bb:paintRoundedRect(x, y, w, h, colour.paper, r)
     bb:paintBorder(x, y, w, h, bw, colour.ink, r)
     if self.caret then self:paintCaret(bb, bw) end

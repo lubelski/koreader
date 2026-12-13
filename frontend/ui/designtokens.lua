@@ -52,7 +52,7 @@ DesignTokens.font = {
 
 -- The design's colours, as the nearest of the screen's 16 greys.
 DesignTokens.colour = {
-    ink = Blitbuffer.COLOR_GRAY_1,       -- #17171C
+    ink = Blitbuffer.COLOR_BLACK,        -- #17171C in the design: full black reads better on e-ink
     paper = Blitbuffer.COLOR_WHITE,      -- #FFFFFF
     active = Blitbuffer.COLOR_GRAY_D,    -- #DDDDDD
     mark = Blitbuffer.COLOR_DARK_GRAY,   -- #808087
@@ -60,7 +60,9 @@ DesignTokens.colour = {
     disabled = Blitbuffer.COLOR_GRAY_9,  -- #999999
 }
 
--- Black at this strength under popovers and layers.
-DesignTokens.layer_shadow = 0.22
+-- The shadow under popovers and layers: the layer's own shape, drawn `passes` times
+-- at offsets from `near` to `far` (design units, down and right), each pass darkening
+-- by `step`. The passes overlap, so the shadow is darkest by the box and fades out.
+DesignTokens.layer_shadow = { near = 2, far = 8, passes = 7, step = 0.045 }
 
 return DesignTokens

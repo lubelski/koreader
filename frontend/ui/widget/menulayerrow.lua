@@ -46,14 +46,14 @@ for _, kind in ipairs(MenuLayerRow.KINDS) do KNOWN_KIND[kind] = true end
 -- The row, as drawn (design units). Everything at the right ends 14 from the right edge.
 local D = {
     h = 40,
-    label_x = 14, label_size = 14, label_baseline = baselineOf(11, 14),
+    label_x = 14, label_size = 15, label_baseline = baselineOf(10.5, 15),
     right = 14,
-    value_size = 12, value_gap = 6, label_gap = 8,
+    value_size = 13, value_gap = 6, label_gap = 8,
     chevron_size = 14, chevron_box = 12,
     switch_box = 18, switch_top = 11, switch_gap = 8,
     ring = 16, ring_right = 15, ring_top = 12,
-    number = { right = 3, tap_w = 34, value_w = 48, value_gap = 2, value_size = 13,
-               value_baseline = baselineOf(11, 13), sign_size = 20, sign_baseline = baselineOf(7, 20) },
+    number = { right = 3, tap_w = 34, value_w = 48, value_gap = 2, value_size = 14,
+               value_baseline = baselineOf(10.5, 14), sign_size = 20, sign_baseline = baselineOf(7, 20) },
     info = { d = 14, centre_after_label = 14, top = 13, i_size = 10.5, tap_half = 20 },
 }
 MenuLayerRow.HEIGHT = D.h
