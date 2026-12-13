@@ -234,11 +234,8 @@ function ReadingBars:show()
         way_back_page = function() return self.way_back and self.way_back.page end,
         actions = {
             dismiss = function() self:dismiss() end,
-            -- A tap on the page while the bars are up: a rail turns the page under them.
-            page_tap = function(pos)
-                local direction = G_reader_settings:nilOrFalse("page_turns_disable_tap") and self:railAt(pos)
-                if direction then return self:turnPage(direction) end
-            end,
+            -- No page_tap: a tap on the page while the bars are up only puts them
+            -- away. It turns no page and follows no link, rails included.
             way_back = function() self:goBack() end,
             back = function() self:leaveBook() end,
             text = function(name) self:openOver(name, function() self.ui.config:onShowConfigMenu() end) end,
@@ -264,13 +261,21 @@ function ReadingBars:showAfterWait()
         x = 0, y = top, w = bars.dimen.w, h = bars.bottom_region.y - top })
 end
 
--- Hide the bars, refreshing only where they were.
+-- Hide the bars, refreshing only where they were. After a menu has been open the
+-- whole screen gets one full, flashing refresh instead: menus and their dots leave
+-- more behind on the panel than the bars alone, and this is the moment the reader
+-- goes back to reading.
 function ReadingBars:dismiss(no_refresh)
     local bars = self.bars
     if not bars then return end
     self.bars = nil
     UIManager:close(bars)
-    if not no_refresh then
+    local menu_was_open = self.menu_was_open
+    self.menu_was_open = nil
+    if no_refresh then return end
+    if menu_was_open then
+        UIManager:setDirty("all", "full")
+    else
         bars:refreshBars(nil)
     end
 end
@@ -297,15 +302,21 @@ function ReadingBars:openOver(name, open)
     local bars = self.bars
     local before = {}
     for i = 1, #UIManager._window_stack do before[UIManager._window_stack[i].widget] = true end
+    if bars then bars:press(name) end
+    self.menu_was_open = true
     open()
     if not bars or self.bars ~= bars then return end
     for i = #UIManager._window_stack, 1, -1 do
         local widget = UIManager._window_stack[i].widget
         if not before[widget] and not widget.toast then
             bars:setActive(name, widget)
+            -- A tap on another control while this one's menu is open goes straight
+            -- to that control: no closing tap first.
+            widget.pass_outside_tap = function(pos) return bars:tapOtherControl(name, pos) end
             return
         end
     end
+    bars:unpress(name)
 end
 
 -- The contents mark opens the contents as a page (ui/contentspage); with no contents,

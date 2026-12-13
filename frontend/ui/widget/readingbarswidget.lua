@@ -47,8 +47,8 @@ local function widthOf(text, text_face)
 end
 
 local D = { -- the design, as drawn at 536 x 724
-    top_h = 112, top_shadow = 2,
-    bottom_h = 96, bottom_shadow = 2,
+    top_h = 112, top_shadow = 0,
+    bottom_h = 96, bottom_shadow = 0,
     chevron = { x = 17, y = 48, w = 9, h = 16 },
     back_cell_w = 46,
     cover = { x = 46, y = 10, w = 64, h = 92, border = 2 },
@@ -91,6 +91,7 @@ function ReadingBars:init()
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     self.dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh }
     self.active = {} -- control name -> the widget it opened, while that is shown
+    self.pressed = {} -- control name -> true from its tap until what it opens is shown
 
     if Device:isTouchDevice() then
         self.ges_events.Tap = { GestureRange:new{ ges = "tap", range = self.dimen } }
@@ -282,10 +283,14 @@ local function paintCentered(bb, widget, cell)
 end
 
 function ReadingBars:isActive(name)
+    if self.pressed[name] then return true end
     local w = self.active[name]
     return w ~= nil and UIManager:isWidgetShown(w)
 end
 
+-- An open control has a square of dots with a 1 px ink border, under its mark. Black
+-- and white only, so the panel can draw it with its fast refresh, the moment it is
+-- tapped.
 function ReadingBars:paintActive(bb, name)
     if not self:isActive(name) then return end
     local c = D.controls
@@ -293,8 +298,8 @@ function ReadingBars:paintActive(bb, name)
     local w, h = px(c.active_w), px(c.active_h)
     local x = cell.x + math.floor((cell.w - w) / 2)
     local y = cell.y + math.floor((cell.h - h) / 2)
-    bb:paintRoundedRect(x, y, w, h, ACTIVE_FILL, px(c.active_r))
-    bb:paintBorder(x, y, w, h, line(1), INK, px(c.active_r))
+    DesignTokens.paintActiveFill(bb, x, y, w, h)
+    bb:paintBorder(x, y, w, h, line(1), INK)
 end
 
 function ReadingBars:paintTop(bb)
@@ -366,7 +371,7 @@ function ReadingBars:paintBottom(bb)
     local sw, sh = self.dimen.w, self.dimen.h
     local y = self.bottom_y
     local bar_top = sh - self.bottom_h
-    paintShadow(bb, 0, self.bottom_region.y, sw, px(D.bottom_shadow))
+    paintShadow(bb, 0, self.bottom_region.y, sw, px(D.bottom_shadow), true)
     bb:paintRect(0, bar_top - self.bottom_line, sw, self.bottom_line, INK)
     bb:paintRect(0, bar_top, sw, self.bottom_h, PAPER)
 
@@ -403,8 +408,28 @@ function ReadingBars:paintBottom(bb)
     bb:paintRect(here - math.floor(here_w / 2), mark_y, here_w, mark_h, INK)
 end
 
+-- The page between the bars, which a tap on now only puts the bars away.
+function ReadingBars:pageRegion()
+    local top = self.top_region.y + self.top_region.h
+    return Geom:new{ x = 0, y = top, w = self.dimen.w, h = self.bottom_region.y - top }
+end
+
+-- While the bars are up the whole page is dimmed a little: a sparse, even lattice
+-- of black dots, one pixel in eight. It says the page is set back, in place of a
+-- shadow under each bar. Black dots only, so the panel can use its fast refresh.
+function ReadingBars:paintScrim(bb)
+    local r = self:pageRegion()
+    for row = r.y, r.y + r.h - 1 do
+        for col = r.x + (-2 * row) % 8, r.x + r.w - 1, 8 do
+            bb:paintRect(col, row, 1, 1, INK)
+        end
+    end
+end
+
 function ReadingBars:paintTo(bb, x, y)
-    -- Only the bars: the page in between is left as it is.
+    -- The bars, and the dimming of the page between them. The page itself is left
+    -- as it is: nothing on it moves.
+    if not self.waiting then self:paintScrim(bb) end
     self:paintTop(bb)
     self:paintBottom(bb)
 end
@@ -421,12 +446,28 @@ end
 function ReadingBars:refreshBars(widget)
     UIManager:setDirty(widget, REFRESH_MODE, self.top_region, self.cover_bb ~= nil)
     UIManager:setDirty(widget, REFRESH_MODE, self.bottom_region)
+    if not self.waiting then UIManager:setDirty(widget, "fast", self:pageRegion()) end
 end
 
 function ReadingBars:refreshCell(name)
     -- "all": the bars' shadows darken what is under them, so what is under them
     -- is repainted first, or a repaint of the bars alone would darken it twice.
-    UIManager:setDirty("all", REFRESH_MODE, self.cells[name])
+    -- "fast": a control is black and white, lit or not.
+    UIManager:setDirty("all", "fast", self.cells[name])
+end
+
+-- A control was tapped: light it at once, before what it opens is built and drawn.
+function ReadingBars:press(name)
+    self.pressed[name] = true
+    self:refreshCell(name)
+    UIManager:forceRePaint()
+end
+
+-- The tap opened nothing after all.
+function ReadingBars:unpress(name)
+    if not self.pressed[name] then return end
+    self.pressed[name] = nil
+    self:refreshCell(name)
 end
 
 function ReadingBars:onShow()
@@ -499,10 +540,35 @@ function ReadingBars:onClose()
     return true
 end
 
+-- A tap that closed the menu of control `from`. On another control: open that one
+-- now. On the page, the shade: put the bars away too, back to the book in one tap.
+function ReadingBars:tapOtherControl(from, pos)
+    if self:pageRegion():contains(pos) then
+        UIManager:nextTick(function()
+            if UIManager:isWidgetShown(self) then self.actions.dismiss() end
+        end)
+        return true
+    end
+    for _, name in ipairs({ "text", "light", "menu", "contents" }) do
+        if name ~= from and self:hit(name, pos) then
+            if name == "light" and not Device:hasFrontlight() then return true end
+            UIManager:nextTick(function()
+                if UIManager:isWidgetShown(self) then self.actions[name](name) end
+            end)
+            return true
+        end
+    end
+    return false
+end
+
 -- Mark a control as having its screen open; repaint that control when it closes.
 function ReadingBars:setActive(name, widget)
     self.active[name] = widget
-    self:refreshCell(name)
+    if self.pressed[name] then
+        self.pressed[name] = nil -- already lit by the tap
+    else
+        self:refreshCell(name)
+    end
     local bars = self
     local handleEvent = widget.handleEvent
     widget.handleEvent = function(this, event)

@@ -187,7 +187,11 @@ end
 
 local DOTS
 local steps = {
-    function() G_reader_settings:makeTrue("reading_bars_on_tap"); tap(math.floor(W / 2), math.floor(H / 16)) end,
+    function()
+        G_reader_settings:makeTrue("reading_bars_on_tap")
+        shoot("00-page", false)
+        tap(math.floor(W / 2), math.floor(H / 16))
+    end,
     function()
         shoot("00-l1", false)
         DOTS = plugin().bars.cells.menu
@@ -207,14 +211,18 @@ local steps = {
         shoot("04-third-layer-closed", false)
         say("closing the third layer: pixels changed from before it opened (want 0):",
             diff(grabs["02-second-layer"], grabs["04-third-layer-closed"]))
-        tap(px(30), math.floor(H / 2)) -- outside every layer
+        tap(px(30), math.floor(H / 2)) -- outside every layer, on the dimmed page
     end,
     function()
         shoot("05-all-closed", false)
-        say("closing every layer: pixels changed from L1 before the menu (want 0):", diff(grabs["00-l1"], grabs["05-all-closed"]))
+        -- A tap on the dimmed page goes back to the book in one tap, past open layers.
+        say("a tap on the dimmed page with layers open: pixels changed from the page before L1 (want 0):",
+            diff(grabs["00-page"], grabs["05-all-closed"]))
         say("layered menu still open after the tap outside (want false):", plugin().layered_menu ~= nil)
-        tapIn(DOTS)
+        say("bars still up after the tap outside (want false):", plugin().bars ~= nil)
+        tap(math.floor(W / 2), math.floor(H / 16))
     end,
+    function() tapIn(DOTS) end,
     function() tapRow(top(), "Settings") end,
     function() tapRow(top(), "Screen") end,
     function() tapRow(top(), "Screen DPI") end,

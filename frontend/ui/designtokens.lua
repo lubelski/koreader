@@ -65,7 +65,7 @@ DesignTokens.colour = {
 -- The shadow under popovers and layers: the layer's own shape, drawn `passes` times
 -- at offsets from `near` to `far` (design units, down and right), each pass darkening
 -- by `step`. The passes overlap, so the shadow is darkest by the box and fades out.
-DesignTokens.layer_shadow = { near = 2, far = 8, passes = 7, step = 0.045 }
+DesignTokens.layer_shadow = { depth = 5 } -- a box's drop shadow: see paintBoxShadow
 
 --[[--
 The clock as the bars show it: "2:23pm" on a 12-hour clock, "14:23" on a 24-hour one.
@@ -88,18 +88,85 @@ function DesignTokens.clockText(seconds)
 end
 
 --[[--
-A bar's shadow over what is under it: a few rows of an even lattice of black dots,
-one pixel in four, with no fade.
+A bar's shadow over what is under it: it only ever darkens, and uses no grey levels.
 
-No grey levels on purpose. An e-ink panel reaches a grey in several steps, which
-showed on the device as the shadow flashing dark and then light. One in four is
-light enough to stand apart from the bar's ink line (a checkerboard, one in two,
-blended into it), and the lattice is fine enough to read as an even grey at 300 dpi.
+On paper it is rows of black dots. The row touching the bar's ink line is the
+lightest, one dot in eight, so the line stays a line. The rows beyond it are an even
+lattice, one dot in three, deep enough to read as a region. Pass `line_below` when
+the bar's line is under the shadow (the bottom bar), so the light row is still the
+one touching it.
+
+On a letter there is nothing darker than black to go to, so the letter's soft grey
+edge is what darkens: every grey pixel in the band goes to black. The letters come
+out a touch heavier, which is how they read as lying in the shadow too.
+
+No real grey on purpose. An e-ink panel reaches any grey in several steps, which
+shows as the shadow flashing black first, even for one flat light grey.
 ]]
-function DesignTokens.paintBarShadow(bb, x, y, w, h)
+-- One pixel of shadow, `from_edge` pixels away from the edge that casts it.
+local function shadowPixel(bb, col, row, from_edge, ink)
+    local dot
+    if from_edge == 0 then
+        dot = (col + row) % 8 == 0
+    else
+        dot = (col + row) % 3 == 0
+    end
+    -- Only the darker greys go to black: a letter's edge does, a light grey fill or
+    -- rule under the shadow (an active row, a list's hairline) keeps its tone.
+    if dot or bb:getPixel(col, row):getColor8().a < 0xC0 then
+        bb:paintRect(col, row, 1, 1, ink)
+    end
+end
+
+function DesignTokens.paintBarShadow(bb, x, y, w, h, line_below)
+    local ink = DesignTokens.colour.ink
+    for i = 0, h - 1 do
+        local from_line = line_below and (h - 1 - i) or i
+        for col = x, x + w - 1 do
+            shadowPixel(bb, col, y + i, from_line, ink)
+        end
+    end
+end
+
+--[[--
+A box's drop shadow, down and to the right: the bars' shadow, bent round a corner.
+
+The same rules as @{paintBarShadow}: dots on paper, a letter's grey edge to black,
+the lightest row against the box, no grey levels. It is `layer_shadow.depth` deep
+and starts that far along each side, so the box reads as lifted off the page.
+Square corners only.
+
+@return the shadow's depth in screen px
+]]
+function DesignTokens.paintBoxShadow(bb, x, y, w, h)
+    local ink = DesignTokens.colour.ink
+    local depth = DesignTokens.px(DesignTokens.layer_shadow.depth)
+    -- Down the right side, and round the corner.
+    for row = y + depth, y + h + depth - 1 do
+        for col = x + w, x + w + depth - 1 do
+            shadowPixel(bb, col, row, math.max(col - (x + w), row - (y + h)), ink)
+        end
+    end
+    -- Along the bottom.
+    for row = y + h, y + h + depth - 1 do
+        for col = x + depth, x + w - 1 do
+            shadowPixel(bb, col, row, row - (y + h), ink)
+        end
+    end
+    return depth
+end
+
+--[[--
+The fill that says "this one is open" or "this one is chosen": an even lattice of
+black dots, one pixel in four, under the item's own mark or text.
+
+Dots in place of a grey fill, so the panel can draw it with its fast refresh. An
+open control in a bar adds a 1 px ink border round it. A chosen row in a menu has
+the fill alone.
+]]
+function DesignTokens.paintActiveFill(bb, x, y, w, h)
     for row = y, y + h - 1 do
-        -- Each row's dots sit halfway between the dots of the row before.
-        for col = x + (2 * row) % 4, x + w - 1, 4 do
+        for col = x + (-2 * row - x) % 4, x + w - 1, 4 do
             bb:paintRect(col, row, 1, 1, DesignTokens.colour.ink)
         end
     end

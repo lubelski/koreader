@@ -304,8 +304,12 @@ function LayeredMenu:onTapOnLowerLayer(layer, pos)
 end
 
 -- Open choice ("Which tap closes what"): a tap outside every layer closes them all.
+-- Whoever opened the menu may set `pass_outside_tap(pos)` to be handed that tap
+-- once the layers are closed, for a tap that lands on another of its controls.
 function LayeredMenu:onTapOutside(pos)
+    local pass = self.pass_outside_tap
     self:closeAll()
+    if pass then pass(pos) end
 end
 
 -- Open choice ("Which tap closes what", whether an action row closes the whole

@@ -21,7 +21,7 @@ local font = DesignTokens.font
 -- The bar, as drawn at 536 x 724 (design units).
 local D = {
     h = 64,                      -- the bar; then a 1 px ink line, then its shadow
-    shadow_bands = { { h = 2 } },
+    shadow_bands = { { h = 5 } },
     title = { x = 20, size = 18, baseline = baselineOf(21, 18) },
     back = { cell_x = 4, cell_w = 36, icon_w = 9, icon_h = 16, title_x = 44 }, -- a way back, where there is one
     search = { cell_x = 334, icon = 18 },
@@ -101,10 +101,10 @@ function LibraryTopBar:statusRegion()
     return Geom:new{ x = x, y = 0, w = self.width - x, h = px(D.h) }
 end
 
+-- An open control, as in the reading bars: a square of dots with a 1 px ink border.
 local function paintCell(bb, cell)
-    local corner = px(D.cell.corner)
-    bb:paintRoundedRect(cell.x, cell.y, cell.w, cell.h, colour.active, corner)
-    bb:paintBorder(cell.x, cell.y, cell.w, cell.h, line(1), colour.ink, corner)
+    DesignTokens.paintActiveFill(bb, cell.x, cell.y, cell.w, cell.h)
+    bb:paintBorder(cell.x, cell.y, cell.w, cell.h, line(1), colour.ink)
 end
 
 local function paintCentred(bb, icon, cell)

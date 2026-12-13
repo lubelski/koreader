@@ -224,7 +224,7 @@ function checks()
     local bars = require("ui/widget/readingbarswidget")
     local probe = bars:new{ ui = UI(), icons_dir = "resources/icons/readingbars", actions = {} }
     local skip = { probe.top_region, probe.bottom_region }
-    say("page untouched under L1 (pixels changed outside the bars, want 0):", diff(grabs["01-page-before-tap"], grabs["02-l1-after-tap"], skip))
+    say("page dimmed under L1 (pixels changed outside the bars, want more than 0):", diff(grabs["01-page-before-tap"], grabs["02-l1-after-tap"], skip))
     say("page restored after L1 hides (pixels changed, want 0):", diff(grabs["01-page-before-tap"], grabs["07-l1-tap-on-page-hides-it"]))
     say("refresh mode:", bars.REFRESH_MODE)
     probe:onCloseWidget()

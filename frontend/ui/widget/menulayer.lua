@@ -26,7 +26,7 @@ local font = DesignTokens.font
 
 -- The layer, as drawn (design units).
 local D = {
-    corner = 6, border = 1,
+    corner = 0, border = 1,
     title_h = 26, title_size = 12, title_baseline = baselineOf(5.5, 12),
     rows_top = 28, bottom_pad = 6,
     hairline = 0.5, inset = 12,
@@ -175,7 +175,7 @@ end
 
 -- The box, its shadow and its caret: all the layer draws on.
 function MenuLayer:outerRegion()
-    local s = px(DesignTokens.layer_shadow.far)
+    local s = px(DesignTokens.layer_shadow.depth)
     local region = Geom:new{ x = self.x, y = self.y, w = self.w + s, h = self.h + s }
     if self.caret then
         region = region:combine(self:caretRect())
@@ -223,46 +223,15 @@ function MenuLayer:isActive(i)
     return dialog ~= nil and require("ui/uimanager"):isWidgetShown(dialog)
 end
 
--- Darken, a row at a time, the part of a rounded rect that is not inside another.
-local function roundedSpan(rx, ry, rw, rh, r, y)
-    if y < ry or y >= ry + rh then return nil end
-    local inset = 0
-    local dy
-    if y < ry + r then dy = ry + r - y - 0.5
-    elseif y >= ry + rh - r then dy = y - (ry + rh - r) + 0.5 end
-    if dy then inset = math.floor(r - math.sqrt(math.max(0, r * r - dy * dy)) + 0.5) end
-    return rx + inset, rx + rw - inset
-end
-
-local function paintShadow(bb, x, y, w, h, r, offset, strength)
-    local sx, sy = x + offset, y + offset
-    for row = sy, sy + h - 1 do
-        local l, rgt = roundedSpan(sx, sy, w, h, r, row)
-        if l then
-            local bl, br = roundedSpan(x, y, w, h, r, row)
-            if not bl then
-                bb:darkenRect(l, row, rgt - l, 1, strength)
-            else
-                if l < bl then bb:darkenRect(l, row, bl - l, 1, strength) end
-                if rgt > br then bb:darkenRect(math.max(br, l), row, rgt - math.max(br, l), 1, strength) end
-            end
-        end
-    end
-end
-
---- Paint the layers' shadow under a rounded box (also used by the modal).
-function MenuLayer.paintBoxShadow(bb, x, y, w, h, r)
-    local shadow = DesignTokens.layer_shadow
-    for pass = 0, shadow.passes - 1 do
-        local offset = px(shadow.near + (shadow.far - shadow.near) * pass / (shadow.passes - 1))
-        paintShadow(bb, x, y, w, h, r, offset, shadow.step)
-    end
+--- Paint the layers' shadow under a box (also used by the modal).
+function MenuLayer.paintBoxShadow(bb, x, y, w, h)
+    DesignTokens.paintBoxShadow(bb, x, y, w, h)
 end
 
 function MenuLayer:paintTo(bb)
     local x, y, w, h = self.x, self.y, self.w, self.h
     local r, bw = px(D.corner), line(D.border)
-    MenuLayer.paintBoxShadow(bb, x, y, w, h, r)
+    MenuLayer.paintBoxShadow(bb, x, y, w, h)
     bb:paintRoundedRect(x, y, w, h, colour.paper, r)
     bb:paintBorder(x, y, w, h, bw, colour.ink, r)
     if self.caret then self:paintCaret(bb, bw) end
@@ -278,7 +247,7 @@ function MenuLayer:paintTo(bb)
     for i = first, last do
         if self:isActive(i) then
             local rect = self:rowRect(i)
-            bb:paintRect(x + bw, rect.y, w - 2 * bw, rect.h, colour.active)
+            DesignTokens.paintActiveFill(bb, x + bw, rect.y, w - 2 * bw, rect.h)
         end
     end
     local inset = px(D.inset)
