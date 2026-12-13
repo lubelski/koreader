@@ -1,0 +1,184 @@
+-- Windowless renders of the new interface's library screens, for review and pull requests.
+-- Run by tools/library-render.sh as a user patch; do not load it on a device.
+--
+-- Turns the new interface on, drives KOReader with synthetic taps, saves PNGs in 16
+-- greys like the Clara BW's screen, writes checks to checks.txt, and quits.
+local Blitbuffer = require("ffi/blitbuffer")
+local DesignTokens = require("ui/designtokens")
+local Device = require("device")
+local Event = require("ui/event")
+local Geom = require("ui/geometry")
+local UIManager = require("ui/uimanager")
+local ffi = require("ffi")
+local time = require("ui/time")
+local Screen = Device.screen
+local px = DesignTokens.px
+
+local out = assert(os.getenv("LIBRARY_RENDER_DIR"), "LIBRARY_RENDER_DIR not set")
+local set_name = os.getenv("LIBRARY_RENDER_SET") or "home"
+local log = io.open(out .. "/checks.txt", "w")
+local function say(...)
+    local parts = {}
+    for i = 1, select("#", ...) do parts[i] = tostring(select(i, ...)) end
+    log:write(table.concat(parts, " "), "\n")
+    log:flush()
+end
+
+-- Render stand-ins: the new interface on, a fixed battery level and clock (so frames
+-- compare), the Home folder shown as "Home", no keyboard shortcut column in lists.
+G_reader_settings:saveSetting("unified_interface", true)
+G_reader_settings:makeTrue("shorten_home_dir")
+G_reader_settings:saveSetting("color_rendering", false)
+Device:getPowerDevice().getCapacity = function() return 77 end
+require("datetime").secondsToHour = function() return "9:41" end
+require("ui/widget/menu").is_enable_shortcut = false
+
+local W, H = Screen:getWidth(), Screen:getHeight()
+local function FM() return require("apps/filemanager/filemanager").instance end
+local function RD() return require("apps/reader/readerui").instance end
+local function home() return FM() and FM().libraryhome end
+local function homeScreen() return home() and home().screen end
+
+local function tap(x, y)
+    UIManager:sendEvent(Event:new("Gesture", {
+        ges = "tap", pos = Geom:new{ x = x, y = y, w = 0, h = 0 }, time = time.now(),
+    }))
+end
+local function tapIn(rect) tap(rect.x + math.floor(rect.w / 2), rect.y + math.floor(rect.h / 2)) end
+
+local function grab()
+    local bb = Blitbuffer.new(W, H, Blitbuffer.TYPE_BB8)
+    bb:blitFrom(Screen.bb)
+    local data = ffi.cast("uint8_t*", bb.data)
+    for y = 0, H - 1 do
+        local row = data + y * bb.stride
+        for x = 0, W - 1 do row[x] = math.floor(row[x] / 17 + 0.5) * 17 end
+    end
+    return bb
+end
+
+local function diff(a, b, skip)
+    local n = 0
+    local x0, y0, x1, y1 = math.huge, math.huge, -1, -1
+    local da, db = ffi.cast("uint8_t*", a.data), ffi.cast("uint8_t*", b.data)
+    for y = 0, H - 1 do
+        local ra, rb = da + y * a.stride, db + y * b.stride
+        for x = 0, W - 1 do
+            if ra[x] ~= rb[x] then
+                local skipped = false
+                for _, r in ipairs(skip or {}) do
+                    if x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h then skipped = true break end
+                end
+                if not skipped then
+                    n = n + 1
+                    x0, y0, x1, y1 = math.min(x0, x), math.min(y0, y), math.max(x1, x), math.max(y1, y)
+                end
+            end
+        end
+    end
+    if n == 0 then return 0 end
+    return string.format("%d (in x %d..%d, y %d..%d)", n, x0, x1, y0, y1)
+end
+
+local grabs = {}
+local function shoot(name, save)
+    local bb = grab()
+    if grabs[name] then grabs[name]:free() end
+    grabs[name] = bb
+    if save ~= false then bb:writePNG(out .. "/" .. name .. ".png") end
+end
+
+local function topWidget()
+    local stack = UIManager._window_stack
+    return stack[#stack].widget
+end
+local function closeTop() UIManager:close(topWidget()) end
+
+-- The rows of the first layer of an open layered menu, by label.
+local function menuRow(menu, text)
+    local layer = menu.layers[#menu.layers]
+    for i, item in ipairs(layer.item_table) do
+        local label = item.text_func and item.text_func() or item.text or ""
+        if label:find(text, 1, true) == 1 then return layer:rowRect(i) end
+    end
+    error("no menu row " .. text)
+end
+
+local sets = {}
+
+sets.home = {
+    function() shoot("01-home") end,
+    function()
+        local screen = homeScreen()
+        tapIn(screen.top_bar.cells.dots)
+    end,
+    function() shoot("02-home-dots-ways-out"); tap(px(20), H - px(40)) end,
+    function()
+        shoot("03-menu-closed", false)
+        say("closing the dots menu restores the home (pixels changed, want 0):", diff(grabs["01-home"], grabs["03-menu-closed"]))
+        tapIn(homeScreen():rowRect(4)) -- History
+    end,
+    function() shoot("04-history-over-home"); closeTop() end,
+    function()
+        shoot("05-history-closed", false)
+        say("closing History returns to the home (want true):", homeScreen() ~= nil and topWidget() == homeScreen())
+        say("...and the home is as it was (pixels changed, want 0):", diff(grabs["01-home"], grabs["05-history-closed"]))
+        tapIn(homeScreen():rowRect(3)) -- Folders
+    end,
+    function()
+        say("Folders shows the file browser (want true):", homeScreen() == nil and topWidget() == FM())
+        FM():onHome() -- the house icon
+    end,
+    function()
+        say("the house icon goes back to the home (want true):", homeScreen() ~= nil)
+        tapIn(homeScreen().top_bar.cells.search)
+    end,
+    function() shoot("06-search-from-home"); closeTop() end,
+    function()
+        tapIn(homeScreen():nowRegion()) -- continue the book being read
+    end,
+    function()
+        say("the reading now block opened the book (want true):", RD() ~= nil)
+    end,
+    function()
+        -- Reading bars, then their dots: the reader's menu with the same ways out.
+        G_reader_settings:saveSetting("reading_bars_on_tap", nil)
+        tap(math.floor(W / 2), math.floor(H / 16))
+    end,
+    function() tapIn(RD().readingbars.bars.cells.menu) end,
+    function() shoot("07-reader-dots-ways-out"); RD().readingbars:closeLayeredMenu() end,
+    function() tapIn(RD().readingbars.bars.cells.back) end, -- the chevron
+    function() end,
+    function()
+        say("the chevron goes to the home (want true):", RD() == nil and homeScreen() ~= nil)
+        shoot("08-home-after-leaving-a-book")
+    end,
+}
+
+local function run(steps, i)
+    local step = steps[i]
+    if not step then
+        for _, bb in pairs(grabs) do bb:free() end
+        log:close()
+        UIManager:quit()
+        return
+    end
+    local ok, err = pcall(step)
+    if not ok then say("step", i, "FAILED", err) end
+    UIManager:scheduleIn(1.5, function() run(steps, i + 1) end)
+end
+
+local tries = 0
+local function waitForHome()
+    tries = tries + 1
+    if homeScreen() then
+        UIManager:scheduleIn(2, function() run(sets[set_name], 1) end)
+    elseif tries > 60 then
+        say("the library home never appeared")
+        log:close()
+        UIManager:quit()
+    else
+        UIManager:scheduleIn(0.5, waitForHome)
+    end
+end
+UIManager:scheduleIn(1, waitForHome)
