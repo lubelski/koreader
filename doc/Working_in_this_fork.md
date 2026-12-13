@@ -91,20 +91,39 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   window open while the file browser closes, or the event loop finds no window and
   quits.
 
-- Modals: `frontend/ui/widget/modalbox.lua` (the box, its header, footer and closing
-  rule), `modalnumber.lua` (numbers), `modallist.lua` (values, arranging, long picks).
+- The light popover: `frontend/ui/lightpopover.lua`, a layered menu opened by the
+  bars' sun. Its Brightness and Warmth rows are the layered menu's `slider` row kind
+  (`menulayerrow.lua`), the one row taller than the rest; a layer with such a row lays
+  its rows out one under another and never pages (`menulayer.lua`). Drags on a slider
+  arrive as `swipe`, `pan` then `pan_release`, or `hold` then `hold_release`; the
+  layered menu lands the knob where the finger lifts. "Follow the sun" drives the
+  automatic warmth plugin (`ui.autowarmth`) through its own fields and dialogs.
+- Pages: `frontend/ui/widget/pagescreen.lua`, a full screen that comes from somewhere
+  (a chevron and the name of the place it goes back to, the title centred, no battery
+  or clock), and `frontend/ui/widget/scrolllist.lua`, a body for it: rows that scroll
+  a page at a time, with the thin scroll bar at rest and the wider control in use.
+  `frontend/ui/contentspage.lua` puts the book's contents on them; the bars' contents
+  mark opens it.
+- Modals: `frontend/ui/widget/modalbox.lua` (the box, its header with the close mark,
+  and its one footer button), `modalnumber.lua` (numbers), `modallist.lua` (values, arranging, long picks).
   `modaltakeovers.lua` turns a stock `SpinWidget`, `DoubleSpinWidget`, short
   `KeyValuePage` or short `SortWidget` into a modal from inside the stock widget's
   `init`, so none of their callers change; the widget object stays the one its
   callbacks receive. `translator.lua` opens its language lists as a long pick.
 
 `tools/library-render.sh modals` renders each modal over a page and the home, and the
-stock screens with the new interface off.
+stock screens with the new interface off. `tools/readingbars-render.sh` opens the light
+popover with the light set as on a Clara BW (warmth 0 to 10) and checks that a tap on
+the brightness rail repaints only that row.
 
 `tools/library-render.sh opening` forces the slow path (a threshold of 0) and grabs
 the wait screen from the `BookWait.on_painted` hook, since the emulator opens books in
 a tenth of a second. It then paints the wait's mark at three fills and checks that
 nothing outside the mark changes.
+
+`tools/library-render.sh contents` opens the "reading now" book's contents page from
+the bars, scrolls it to the top, shows the scroll control, pages down, and taps an
+entry, with pixel checks for the control and the page turn.
 
 `tools/library-render.sh reader-taps` opens the "reading now" book, finds its page of
 contents links, draws the rails over it as a diagram (`02-the-rails-...`, made for the

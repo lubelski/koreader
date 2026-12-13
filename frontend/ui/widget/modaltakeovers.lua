@@ -59,7 +59,7 @@ local SPIN_FIELDS = { "title_text", "info_text", "value", "value_index", "value_
     "extra_text", "extra_callback", "option_text", "option_callback" }
 
 --[[--
-The buttons a stock picker passes besides cancel and OK, kept at the footer's left:
+The buttons a stock picker passes besides cancel and OK, kept as rows above the footer:
 "Use default" (from `default_value`) sets the numbers back without closing; an extra
 or option button runs its callback with the current numbers, then closes unless the
 picker asked to stay open.

@@ -30,7 +30,7 @@ local font = DesignTokens.font
 
 -- One stepper block, as drawn (design units, x from the box's left, y from the block's top).
 local D = {
-    block_h = 188,                -- one number
+    block_h = 166,                -- one number (round 4 of the modal drawings)
     block_h_each_of_two = 144,    -- each of two numbers (not drawn: the stepper's height plus a margin)
     value = { size = 56, right = 374, baseline = baselineOf(38, 56) },
     plus = { x = 394, w = 64, size = 34, baseline = baselineOf(26, 34), tap_top = 14, tap_bottom = 76 },

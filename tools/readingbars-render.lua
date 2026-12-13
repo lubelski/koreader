@@ -22,6 +22,12 @@ end
 -- Render stand-ins: a fixed battery level (the emulator has none) and clock, and no
 -- keyboard shortcut column in lists (the Clara BW has no keys).
 Device:getPowerDevice().getCapacity = function() return 77 end
+-- The light as on a Clara BW: brightness 47 of 100, warmth 3 of 10 stops (shown 30%).
+do
+    local powerd = Device:getPowerDevice()
+    powerd.fl_warmth_min, powerd.fl_warmth_max, powerd.warmth_scale = 0, 10, 10
+    powerd.fl_intensity, powerd.fl_warmth, powerd.is_fl_on = 47, 30, true
+end
 require("datetime").secondsToHour = function(_, twelve) return twelve and "9:41 PM" or "9:41" end -- a still clock, so frames compare
 require("ui/widget/menu").is_enable_shortcut = false
 
@@ -64,7 +70,8 @@ local function save(name, bb)
 end
 
 -- Number of pixels that differ between two grabs, outside the given rows.
-local function diff(a, b, skip)
+-- (`box`, if given, is a rectangle left out as well.)
+local function diff(a, b, skip, box)
     local n = 0
     local da, db = ffi.cast("uint8_t*", a.data), ffi.cast("uint8_t*", b.data)
     for y = 0, H - 1 do
@@ -75,7 +82,7 @@ local function diff(a, b, skip)
         if not skipped then
             local ra, rb = da + y * a.stride, db + y * b.stride
             for x = 0, W - 1 do
-                if ra[x] ~= rb[x] then n = n + 1 end
+                if ra[x] ~= rb[x] and not (box and box:contains({ x = x, y = y, w = 0, h = 0 })) then n = n + 1 end
             end
         end
     end
@@ -99,14 +106,33 @@ end
 local function setEnabled(on) G_reader_settings:saveSetting("reading_bars_on_tap", on) end
 
 local grabs = {}
+local light_row
 local checks
 local scenes = {
     { "01-page-before-tap", function() setEnabled(true) end },
     { "02-l1-after-tap", function() tap(TOP_ZONE[1], TOP_ZONE[2]) end },
     { "03-l1-aa-opens-old-panel", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(1)) end },
-    { "04-l1-sun-opens-old-light-dialog", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(2)) end },
+    { "04-l1-sun-opens-the-light-popover", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(2)) end },
+    { "04b-light-a-tap-on-the-rail-lands-on-seventy", function()
+        tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(2))
+        UIManager:scheduleIn(0.7, function()
+            local layer = plugin().light_popover.layers[1]
+            local rect, row = layer:rowRect(2), layer.rows[2]
+            grabs.light_before = grab()
+            light_row = layer:rowRegion(2)
+            tap(rect.x + row.rail_x + math.floor(row.rail_w * 0.72), rect.y + px(57))
+        end)
+    end },
+    { "04c-light-follow-the-sun", function()
+        tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(2))
+        UIManager:scheduleIn(0.7, function()
+            local layer = plugin().light_popover.layers[1]
+            local rect = layer:rowRect(#layer.item_table)
+            tap(rect.x + px(40), rect.y + px(20))
+        end)
+    end },
     { "05-l1-dots-open-the-layered-menu", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(3)) end },
-    { "06-l1-contents-opens-old-toc", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(contentsAt()) end },
+    { "06-l1-contents-opens-the-contents-page", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(contentsAt()) end },
     { "07-l1-tap-on-page-hides-it", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(PAGE[1], PAGE[2]) end },
     { "08-bottom-tap-shows-l1", function() tap(BOTTOM_ZONE[1], BOTTOM_ZONE[2]) end },
     { "09-l1-after-light-dialog-closes", function()
@@ -191,6 +217,10 @@ end
 
 function checks()
     pcall(alignmentCrops, grabs["02-l1-after-tap"])
+    if grabs.light_before and light_row then
+        say("a tap on the brightness rail changes only that row (pixels changed outside it, want 0):",
+            diff(grabs.light_before, grabs["04b-light-a-tap-on-the-rail-lands-on-seventy"], nil, light_row))
+    end
     local bars = require("ui/widget/readingbarswidget")
     local probe = bars:new{ ui = UI(), icons_dir = "resources/icons/readingbars", actions = {} }
     local skip = { probe.top_region, probe.bottom_region }

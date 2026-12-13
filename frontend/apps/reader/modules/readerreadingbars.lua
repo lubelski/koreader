@@ -242,9 +242,9 @@ function ReadingBars:show()
             way_back = function() self:goBack() end,
             back = function() self:leaveBook() end,
             text = function(name) self:openOver(name, function() self.ui.config:onShowConfigMenu() end) end,
-            light = function(name) self:openOver(name, function() Device:showLightDialog() end) end,
+            light = function(name) self:openOver(name, function() self:showLightPopover() end) end,
             menu = function(name) self:openOver(name, function() self:showLayeredMenu() end) end,
-            contents = function(name) self:openOver(name, function() self.ui.toc:onShowToc() end) end,
+            contents = function(name) self:openOver(name, function() self:showContents() end) end,
         },
     }
     UIManager:show(self.bars)
@@ -308,6 +308,23 @@ function ReadingBars:openOver(name, open)
     end
 end
 
+-- The contents mark opens the contents as a page (ui/contentspage); with no contents,
+-- or if that fails, the stock contents list.
+function ReadingBars:showContents()
+    UnifiedInterface.try("the contents page", function()
+        if not require("ui/contentspage").show(self.ui) then self.ui.toc:onShowToc() end
+    end, function() self.ui.toc:onShowToc() end)
+end
+
+-- The sun opens the light popover (ui/lightpopover); if that fails, the stock dialog.
+function ReadingBars:showLightPopover()
+    local bars = self.bars
+    UnifiedInterface.try("the light popover", function()
+        self.light_popover = require("ui/lightpopover").show(self.ui, bars.cells.light, bars:layerBounds(),
+            function() self.light_popover = nil end)
+    end, function() Device:showLightDialog() end)
+end
+
 -- Tag items in a menu tree (static sub-menus only) with the example row kinds.
 local function tagRowKinds(item_table)
     for _, item in ipairs(item_table) do
@@ -347,6 +364,7 @@ end
 
 function ReadingBars:closeLayeredMenu()
     if self.layered_menu then self.layered_menu:closeAll() end
+    if self.light_popover then self.light_popover:closeAll() end
 end
 
 -- The page to go back to for a saved location.
