@@ -88,16 +88,18 @@ function DesignTokens.clockText(seconds)
 end
 
 --[[--
-A bar's shadow over what is under it: a few rows of an even checkerboard of black
-dots, with no fade.
+A bar's shadow over what is under it: a few rows of an even lattice of black dots,
+one pixel in four, with no fade.
 
 No grey levels on purpose. An e-ink panel reaches a grey in several steps, which
-showed on the device as the shadow flashing dark and then light. A checkerboard is
-the tightest stipple there is, so at 300 dpi it reads as one even grey.
+showed on the device as the shadow flashing dark and then light. One in four is
+light enough to stand apart from the bar's ink line (a checkerboard, one in two,
+blended into it), and the lattice is fine enough to read as an even grey at 300 dpi.
 ]]
 function DesignTokens.paintBarShadow(bb, x, y, w, h)
     for row = y, y + h - 1 do
-        for col = x + (row % 2), x + w - 1, 2 do
+        -- Each row's dots sit halfway between the dots of the row before.
+        for col = x + (2 * row) % 4, x + w - 1, 4 do
             bb:paintRect(col, row, 1, 1, DesignTokens.colour.ink)
         end
     end
