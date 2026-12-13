@@ -92,7 +92,7 @@ A bar's shadow over what is under it: it only ever darkens, and uses no grey lev
 
 On paper it is rows of black dots. The row touching the bar's ink line is the
 lightest, one dot in eight, so the line stays a line. The rows beyond it are an even
-lattice, one dot in four, deep enough to read as a region. Pass `line_below` when
+lattice, one dot in three, deep enough to read as a region. Pass `line_below` when
 the bar's line is under the shadow (the bottom bar), so the light row is still the
 one touching it.
 
@@ -107,7 +107,7 @@ function DesignTokens.paintBarShadow(bb, x, y, w, h, line_below)
     local ink = DesignTokens.colour.ink
     for i = 0, h - 1 do
         local from_line = line_below and (h - 1 - i) or i
-        local first, step = (2 * from_line) % 4, 4
+        local first, step = from_line % 3, 3
         if from_line == 0 then first, step = 0, 8 end
         local row = y + i
         for col = x, x + w - 1 do
