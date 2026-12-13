@@ -273,12 +273,29 @@ function ReadingBars:fractionOf(page)
     return math.max(0, math.min(1, (page - 1) / (self.total - 1)))
 end
 
+-- 4x4 ordered-dither thresholds: a dot is black where its threshold is under the
+-- wanted darkness in sixteenths.
+local STIPPLE = {
+    {  0,  8,  2, 10 },
+    { 12,  4, 14,  6 },
+    {  3, 11,  1,  9 },
+    { 15,  7, 13,  5 },
+}
+
 local function paintShadow(bb, x, y, w, h, from, fade_down)
-    -- A soft shadow over the page: darken each row a little less as it leaves the bar.
+    -- A shadow over the page, as a stipple of black dots that thins out as it leaves
+    -- the bar. No grey levels on purpose: an e-ink panel reaches a grey in several
+    -- steps, which showed on the device as the shadow flashing dark and then light.
+    -- Black dots are reached in one step, and at 300 dpi they read as grey.
     for i = 0, h - 1 do
         local t = (i + 0.5) / h
-        local by = from * (fade_down and (1 - t) or t)
-        if by > 0 then bb:darkenRect(x, y + i, w, 1, by) end
+        local dots = math.floor(from * (fade_down and (1 - t) or t) * 16 + 0.5)
+        if dots > 0 then
+            local row = STIPPLE[(y + i) % 4 + 1]
+            for col = 0, w - 1 do
+                if row[col % 4 + 1] < dots then bb:paintRect(x + col, y + i, 1, 1, INK) end
+            end
+        end
     end
 end
 
