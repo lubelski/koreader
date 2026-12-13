@@ -76,6 +76,18 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   browser appears. `reader.lua` starts on the file browser when the switch is on.
 - Books for the library: `frontend/apps/filemanager/librarybooks.lua`.
 - Ways out (Sleep, USB storage, Restart, Exit): `frontend/ui/waysout.lua`.
+- The book list and a book's actions: `frontend/ui/widget/librarybooklistscreen.lua`,
+  `frontend/apps/filemanager/librarybookactions.lua`.
+- The wait while a book opens or closes: `frontend/ui/bookwait.lua`. The engine holds
+  the event loop while it loads, so the wait screen is painted straight to the screen
+  from the progress reports in `readerrolling.lua`; no timer can fire then.
+  `readerui.lua` still shows the old "Opening file" box, but invisible: it keeps a
+  window open while the file browser closes, or the event loop finds no window and
+  quits.
+
+`tools/library-render.sh opening` forces the slow path (a threshold of 0) and grabs
+the wait screen from the `BookWait.on_painted` hook, since the emulator opens books in
+a tenth of a second.
 
 ## Checks
 

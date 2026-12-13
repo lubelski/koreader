@@ -7,6 +7,7 @@ It works using data gathered from a document interface.
 local Archiver = require("ffi/archiver")
 local BD = require("ui/bidi")
 local BookList = require("ui/widget/booklist")
+local BookWait = require("ui/bookwait")
 local ConfirmBox = require("ui/widget/confirmbox")
 local Device = require("device")
 local DeviceListener = require("device/devicelistener")
@@ -64,6 +65,7 @@ local ReaderZooming = require("apps/reader/modules/readerzooming")
 local Screenshoter = require("ui/widget/screenshoter")
 local SettingsMigration = require("ui/data/settings_migration")
 local UIManager = require("ui/uimanager")
+local UnifiedInterface = require("ui/unifiedinterface")
 local ffiUtil  = require("ffi/util")
 local filemanagerutil = require("apps/filemanager/filemanagerutil")
 local lfs = require("libs/libkoreader-lfs")
@@ -714,10 +716,17 @@ function ReaderUI:extendProvider(file, provider, is_provider_forced)
 end
 
 function ReaderUI:showReaderCoroutine(file, provider, seamless)
+    -- With the new interface, its designed wait replaces the notice box (see ui/bookwait).
+    -- The box is still shown, but invisible: it keeps a window open while the file
+    -- browser closes, or the event loop would find none and quit.
+    local designed_wait = UnifiedInterface.isEnabled()
+    if designed_wait then
+        BookWait.begin("opening", { file = file })
+    end
     UIManager:show(InfoMessage:new{
         text = T(_("Opening file '%1'."), BD.filepath(filemanagerutil.abbreviate(file))),
         timeout = 0.0,
-        invisible = seamless,
+        invisible = seamless or designed_wait,
     })
     -- doShowReader might block for a long time, so force repaint here
     UIManager:forceRePaint()
@@ -733,6 +742,7 @@ function ReaderUI:showReaderCoroutine(file, provider, seamless)
             -- Restore input if we crashed before ReaderUI has restored it
             Device:setIgnoreInput(false)
             Input:inhibitInputUntil(0.2)
+            BookWait.finish()
             UIManager:show(InfoMessage:new{
                 text = _("No reader engine for this file or invalid file.")
             })
@@ -753,6 +763,7 @@ function ReaderUI:doShowReader(file, provider, seamless)
     end
     local document = DocumentRegistry:openDocument(file, provider)
     if not document then
+        BookWait.finish()
         UIManager:show(InfoMessage:new{
             text = _("No reader engine for this file or invalid file.")
         })
@@ -799,7 +810,14 @@ function ReaderUI:doShowReader(file, provider, seamless)
         FileManager.instance:onClose()
     end
 
-    UIManager:show(reader, seamless and "ui" or "full")
+    -- After the new interface's wait screen, the bars are already up: show the reader
+    -- with the bars over it, and let only the page area fill in.
+    if BookWait.finish() and reader.readingbars then
+        UIManager:show(reader)
+        reader.readingbars:showAfterWait()
+    else
+        UIManager:show(reader, seamless and "ui" or "full")
+    end
 end
 
 function ReaderUI:unlockDocumentWithPassword(document, try_again)
