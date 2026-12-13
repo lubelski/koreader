@@ -95,12 +95,29 @@ function LibraryBooks.collectionCount()
     return n
 end
 
+-- What `describe` found, by file, so a list opened again in the same session does not
+-- read every sidecar again. `forget()` drops one book (after its status or collections
+-- change) or all of them (when the file browser starts, as after reading).
+local described = {}
+
+function LibraryBooks.forget(file)
+    if file then described[file] = nil else described = {} end
+end
+
 --[[--
 What a list shows for a book: { file, title, authors, status, percent, page, pages }.
 `status` is "new", "reading", "abandoned" or "complete". `ui` is the file browser
-(for its book information module), or nil.
+(for its book information module), or nil. The result is shared: copy it to change it.
 ]]
 function LibraryBooks.describe(file, ui)
+    if described[file] then return described[file] end
+    local book = LibraryBooks.read(file, ui)
+    described[file] = book
+    return book
+end
+
+-- What `describe` returns, read afresh.
+function LibraryBooks.read(file, ui)
     local book = { file = file }
     local manager = bookInfoManager()
     local info = manager and manager:getBookInfo(file, false)

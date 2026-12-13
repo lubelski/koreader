@@ -155,6 +155,53 @@ sets.home = {
     end,
 }
 
+local function list() return home() and home().list end
+local function listRowDots(slot) return list():dotsRect(slot) end
+
+sets.list = {
+    function() tapIn(homeScreen():rowRect(1)) end, -- All books
+    function()
+        local load = home().last_load
+        say(string.format("book list: %d books in %d folders, %.3f s to find, %.3f s to describe",
+            load.books, load.folders, load.scan_s, load.describe_s))
+        local per_book = (load.scan_s + load.describe_s) / math.max(1, load.books)
+        say(string.format("...about %.1f ms a book here, so about %.2f s for 500 books on this machine",
+            per_book * 1000, per_book * 500))
+        shoot("01-book-list-reading")
+        tapIn(list():filterRect(4)) -- All
+    end,
+    function() shoot("02-book-list-all"); list():turnPage(1) end,
+    function()
+        shoot("03-book-list-all-page-two", false)
+        say("turning the page changes only the rows and the footer (pixels changed above the rows, want 0):",
+            diff(grabs["02-book-list-all"], grabs["03-book-list-all-page-two"],
+                { Geom:new{ x = 0, y = list():rowRect(1).y, w = W, h = H - list():rowRect(1).y } }))
+        list():turnPage(-1)
+    end,
+    function() tapIn(listRowDots(2)) end,
+    function() shoot("04-book-actions") ; tapIn(menuRow(home().layered_menu, "Status")) end,
+    function() shoot("05-book-status-layer"); home().layered_menu:closeAll() end,
+    function()
+        shoot("06-actions-closed", false)
+        say("closing the actions restores the list (pixels changed, want 0):",
+            diff(grabs["02-book-list-all"], grabs["06-actions-closed"]))
+        tapIn(listRowDots(3))
+    end,
+    function() tapIn(menuRow(home().layered_menu, "Remove from device")) end,
+    function() shoot("07-remove-asks-first"); closeTop() end,
+    function()
+        say("the book is still there after Cancel (want true):", list() ~= nil and #list().shown > 0)
+        tapIn(list():filterRect(2)) -- New
+    end,
+    function() shoot("08-book-list-new") end,
+    function()
+        list().actions.back()
+    end,
+    function()
+        say("the list's chevron goes back to the home (want true):", list() == nil and topWidget() == homeScreen())
+    end,
+}
+
 local function run(steps, i)
     local step = steps[i]
     if not step then

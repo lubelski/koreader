@@ -23,6 +23,7 @@ local D = {
     h = 64,                      -- the bar; then a 1 px ink line, then two shadow bands
     shadow_bands = { { h = 2, strength = 0.12 }, { h = 2, strength = 0.06 } },
     title = { x = 20, size = 18, baseline = baselineOf(21, 18) },
+    back = { cell_x = 4, cell_w = 36, icon_w = 9, icon_h = 16, title_x = 44 }, -- a way back, where there is one
     search = { cell_x = 334, icon = 18 },
     dots = { cell_x = 381, icon_w = 18, icon_h = 4 },
     cell = { y = 12, w = 46, h = 40, corner = 8 },
@@ -36,7 +37,8 @@ LibraryTopBar.__index = LibraryTopBar
 --[[--
 A top bar `width` screen px wide.
 
-@param o table: `title`; `width`; `show_search` (default true).
+@param o table: `title`; `width`; `show_search` (default true); `show_back` (a
+  chevron at the left, default false).
 ]]
 function LibraryTopBar.new(o)
     local bar = setmetatable(o, LibraryTopBar)
@@ -46,6 +48,13 @@ function LibraryTopBar.new(o)
     bar.cells = {
         dots = Geom:new{ x = px(D.dots.cell_x), y = cy, w = cw, h = ch },
     }
+    bar.title_x = px(D.title.x)
+    if bar.show_back then
+        bar.cells.back = Geom:new{ x = px(D.back.cell_x), y = cy, w = px(D.back.cell_w), h = ch }
+        bar.back_icon = IconWidget:new{ file = "resources/icons/readingbars/chevron.svg",
+            width = px(D.back.icon_w), height = px(D.back.icon_h), alpha = true }
+        bar.title_x = px(D.back.title_x)
+    end
     if bar.show_search then
         bar.cells.search = Geom:new{ x = px(D.search.cell_x), y = cy, w = cw, h = ch }
         bar.search_icon = IconWidget:new{ file = "resources/icons/library/search.svg",
@@ -54,7 +63,7 @@ function LibraryTopBar.new(o)
     bar.dots_icon = IconWidget:new{ file = "resources/icons/library/dots.svg",
         width = px(D.dots.icon_w), height = px(D.dots.icon_h), alpha = true }
     bar.title_widget = LibraryPieces.text(bar.title, face(font.bold, D.title.size), colour.ink,
-        px(D.search.cell_x) - px(D.title.x) - px(8))
+        px(D.search.cell_x) - bar.title_x - px(8))
     bar.clock_face = face(font.semibold, D.clock.size)
     return bar
 end
@@ -86,7 +95,8 @@ end
 function LibraryTopBar:paintTo(bb)
     local w = self.width
     bb:paintRect(0, 0, w, px(D.h), colour.paper)
-    LibraryPieces.paintAtBaseline(bb, self.title_widget, px(D.title.x), px(D.title.baseline))
+    LibraryPieces.paintAtBaseline(bb, self.title_widget, self.title_x, px(D.title.baseline))
+    if self.back_icon then paintCentred(bb, self.back_icon, self.cells.back) end
     for name, cell in pairs(self.cells) do
         if self.active[name] then paintCell(bb, cell) end
     end
@@ -126,7 +136,7 @@ function LibraryTopBar:paintBattery(bb)
 end
 
 function LibraryTopBar:free()
-    for _, field in ipairs({ "title_widget", "search_icon", "dots_icon" }) do
+    for _, field in ipairs({ "title_widget", "search_icon", "dots_icon", "back_icon" }) do
         if self[field] then self[field]:free() end
         self[field] = nil
     end
