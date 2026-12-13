@@ -230,6 +230,26 @@ local function forceSlowPath(name)
         shoot(name)
     end
 end
+-- The wait screen at three moments of filling: painted by the wait itself, while the
+-- engine still holds the event loop, and checked to change only inside its mark.
+local function forceSlowPathWithMoments(name)
+    BookWait.THRESHOLD_SECONDS = 0
+    BookWait.on_painted = function()
+        BookWait.on_painted = nil
+        shoot(name)
+        local before
+        for i, fraction in ipairs({ 0.1, 0.5, 0.9 }) do
+            BookWait.paintMark(fraction)
+            local moment = string.format("02%s-wait-filled-%d", string.char(96 + i), fraction * 100)
+            shoot(moment)
+            if before then
+                say("the wait's fill changes only its rectangle (pixels changed outside it, want 0):",
+                    diff(grabs[before], grabs[moment], { BookWait.markRegion() }))
+            end
+            before = moment
+        end
+    end
+end
 local function bookFile(name)
     return home().ui.file_chooser.path .. "/" .. name
 end
@@ -238,7 +258,7 @@ sets.opening = {
     function()
         shoot("00-home", false)
         grabBeforeOpening("01-opening-from-home")
-        forceSlowPath("02-wait-screen-after-a-second")
+        forceSlowPathWithMoments("02-wait-screen-after-a-second")
         tapIn(homeScreen():nowRegion())
     end,
     function() end,
@@ -281,6 +301,132 @@ sets.opening = {
         say("closing showed the wait while the cache saved (want true):", grabs["05-closing-wait"] ~= nil)
         say("...and landed on the home (want true):", homeScreen() ~= nil)
         say("the old notice box appeared (want 0 times):", notices)
+    end,
+}
+
+-- Taps in the reader: rails on a page of links, a link's jump and the way back.
+local function readingBars() return RD().readingbars end
+local function settle()
+    local link = RD().link
+    readingBars().stack_seen, readingBars().page_seen = #link.location_stack, RD():getCurrentPage()
+end
+local links_page, link_y
+local function findPageOfLinks()
+    local best, most = nil, 0
+    for page = 1, 30 do
+        RD().rolling:onGotoPage(page)
+        local n = #(RD().document:getPageLinks(true) or {})
+        if n > most then best, most = page, n end
+    end
+    RD().rolling:onGotoPage(best)
+    local first = RD().document:getPageLinks(true)[1]
+    return best, math.floor((first.start_y + first.end_y) / 2), most
+end
+local function linkAt(x, y)
+    return RD().link:getLinkFromGes({ pos = Geom:new{ x = x, y = y, w = 0, h = 0 } }) ~= nil
+end
+
+-- The rails drawn over a grab, as a diagram for the pull request (not on the device).
+local function railsDiagram(name, bb)
+    local Blitbuffer = require("ffi/blitbuffer")
+    local LibraryPieces = require("ui/widget/librarypieces")
+    local d = Blitbuffer.new(W, H, Blitbuffer.TYPE_BB8)
+    d:blitFrom(bb)
+    local rail = px(readingBars().RAIL_W)
+    d:darkenRect(0, 0, rail, H, 0.18)
+    d:darkenRect(W - rail, 0, rail, H, 0.18)
+    d:paintRect(rail, 0, px(1), H, Blitbuffer.COLOR_BLACK)
+    d:paintRect(W - rail - px(1), 0, px(1), H, Blitbuffer.COLOR_BLACK)
+    local function label(text, size, cx, baseline)
+        local t = LibraryPieces.text(text, DesignTokens.face(DesignTokens.font.bold, size))
+        LibraryPieces.paintAtBaseline(d, t, cx - math.floor(t:getWidth() / 2), baseline)
+        t:free()
+    end
+    local mid = math.floor(H / 2)
+    label("‹", 40, math.floor(rail / 2), mid)
+    label("Back", 13, math.floor(rail / 2), mid + px(24))
+    label("›", 40, W - math.floor(rail / 2), mid)
+    label("Forward", 13, W - math.floor(rail / 2), mid + px(24))
+    local box = Geom:new{ x = math.floor(W / 2) - px(118), y = mid - px(44), w = px(236), h = px(88) }
+    d:paintRoundedRect(box.x, box.y, box.w, box.h, Blitbuffer.COLOR_WHITE, px(6))
+    d:paintBorder(box.x, box.y, box.w, box.h, px(1), Blitbuffer.COLOR_BLACK, px(6))
+    label("Tap here", 15, math.floor(W / 2), box.y + px(30))
+    label("shows or hides the bars", 13, math.floor(W / 2), box.y + px(52))
+    label("a link here is followed", 13, math.floor(W / 2), box.y + px(72))
+    d:writePNG(out .. "/" .. name .. ".png")
+    d:free()
+end
+
+-- A piece of a grab, scaled up `scale` times pixel for pixel.
+local function saveCrop(name, bb, rect, scale)
+    local c = require("ffi/blitbuffer").new(rect.w * scale, rect.h * scale, bb:getType())
+    for y = 0, rect.h * scale - 1 do
+        for x = 0, rect.w * scale - 1 do
+            c:setPixel(x, y, bb:getPixel(rect.x + math.floor(x / scale), rect.y + math.floor(y / scale)))
+        end
+    end
+    c:writePNG(out .. "/" .. name .. ".png")
+    c:free()
+end
+
+sets["reader-taps"] = {
+    function() tapIn(homeScreen():nowRegion()) end,
+    function() end,
+    function()
+        readingBars():dismiss(true)
+        local n
+        links_page, link_y, n = findPageOfLinks()
+        say("a page of links found (page, links on it):", links_page, n)
+        settle()
+        UIManager:setDirty("all", "full")
+    end,
+    function()
+        shoot("01-a-page-of-links")
+        railsDiagram("02-the-rails-over-a-page-of-links", grabs["01-a-page-of-links"])
+        local x = W - math.floor(px(readingBars().RAIL_W) / 2)
+        -- This book's contents are centred, so no link reaches a rail here; the spec
+        -- (readertaps_spec) puts links under the rails' taps.
+        say("a link under the right rail's tap (this page: none; the spec covers it):", linkAt(x, link_y))
+        tap(x, link_y)
+    end,
+    function()
+        say("a tap in the right rail on a link turned forward (want true):", RD():getCurrentPage() == links_page + 1)
+        say("...and followed nothing (history entries, want 0):", #RD().link.location_stack)
+        RD().rolling:onGotoPage(links_page)
+        settle()
+        tap(math.floor(W / 2), link_y)
+    end,
+    function()
+        local plugin = readingBars()
+        say("a tap on a link in the middle followed it (history entries, want 1):", #RD().link.location_stack)
+        say("...and brought the bars up with the way back (want true):",
+            plugin.bars ~= nil and plugin.bars.way_back_rect ~= nil)
+        say("...to the page of links (want " .. links_page .. "):", plugin.way_back and plugin.way_back.page)
+        shoot("03-after-a-link-the-bars-and-the-way-back")
+        -- Take the way back away and bring it back: only the chapter line may change.
+        plugin.saved_way_back, plugin.way_back = plugin.way_back, nil
+        plugin.bars:refreshChapterLine()
+    end,
+    function()
+        shoot("04-the-chapter-line-without-the-way-back", false)
+        local plugin = readingBars()
+        plugin.way_back = plugin.saved_way_back
+        plugin.bars:refreshChapterLine()
+    end,
+    function()
+        local bars = readingBars().bars
+        shoot("05-the-way-back-shown", false)
+        say("showing the way back changes only the chapter line (pixels changed outside it, want 0):",
+            diff(grabs["04-the-chapter-line-without-the-way-back"], grabs["05-the-way-back-shown"], { bars.chapter_region }))
+        saveCrop("06-the-bottom-bar-with-the-way-back-2x", grabs["05-the-way-back-shown"],
+            Geom:new{ x = 0, y = bars.bottom_region.y, w = W, h = H - bars.bottom_region.y }, 2)
+        tapIn(bars.way_back_rect)
+    end,
+    function()
+        say("the way back returned to the page of links (want true):", RD():getCurrentPage() == links_page)
+        say("...and left the chapter line (want true):", readingBars().way_back == nil)
+        shoot("07-back-on-the-page-of-links")
+        readingBars():dismiss(true)
     end,
 }
 

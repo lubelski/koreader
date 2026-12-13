@@ -71,4 +71,53 @@ describe("Book wait", function()
         assert.are.equal(1, #shown)
         assert.is_falsy(shown[1].invisible)
     end)
+
+    describe("its mark", function()
+        local Blitbuffer, Screen
+        setup(function()
+            Blitbuffer = require("ffi/blitbuffer")
+            Screen = require("device").screen
+        end)
+        after_each(function() BookWait.FILL_FROM = "left" end)
+
+        -- How far the fill reaches along the mark's middle row: { first, last } ink column.
+        local function fillSpan(fraction)
+            local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight(), Blitbuffer.TYPE_BB8)
+            bb:fill(Blitbuffer.COLOR_WHITE)
+            local r = BookWait.paintMark(fraction, bb)
+            local y = r.y + math.floor(r.h / 2)
+            local first, last
+            for x = r.x + 2, r.x + r.w - 3 do -- inside the border
+                if bb:getPixel(x, y):getColor8().a < 128 then
+                    first = first or x
+                    last = x
+                end
+            end
+            bb:free()
+            return first, last, r
+        end
+
+        it("is an open rectangle that fills from the left by default", function()
+            assert.is_nil((fillSpan(0)))
+            local first, last, r = fillSpan(0.5)
+            assert.is_true(first < r.x + r.w / 4)
+            assert.is_true(last < r.x + r.w * 3 / 4)
+        end)
+
+        it("fills from the right when set to", function()
+            BookWait.FILL_FROM = "right"
+            local first, last, r = fillSpan(0.5)
+            assert.is_true(first > r.x + r.w / 4)
+            assert.is_true(last > r.x + r.w * 3 / 4)
+        end)
+    end)
+
+    it("reads a book's place as last saved, and knows none for a book never opened", function()
+        local BookList = require("ui/widget/booklist")
+        local file = "/nonexistent/never-opened.epub"
+        assert.is_nil(BookWait.savedPosition(file))
+        BookList.book_info_cache[file] = { been_opened = true, status = "reading", percent_finished = 0.5, pages = 200 }
+        assert.are.same({ page = 100, total = 200 }, BookWait.savedPosition(file))
+        BookList.book_info_cache[file] = nil
+    end)
 end)

@@ -280,6 +280,7 @@ end
 
 function ReaderRolling:onCloseDocument()
     self.closing_document = true -- the engine saves its cache next, as the book closes
+    self.closing_position = BookWait.isEnabled() and BookWait.positionOf(self.ui) or nil
     self:tearDownRerenderingAutomation()
     -- Unschedule anything that might still somehow be...
     if self.mark_func then
@@ -1329,7 +1330,7 @@ function ReaderRolling:handleEngineCallback(ev, ...)
         if self.closing_document and not BookWait.isActive() then
             local props = self.ui.doc_props or {}
             BookWait.begin("closing", { file = self.ui.document and self.ui.document.file,
-                title = props.display_title, authors = props.authors })
+                title = props.display_title, authors = props.authors, position = self.closing_position })
         end
         self:showEngineProgress(1) -- Start initial delay countdown, fully filled
     elseif ev == "OnSaveCacheFileProgress" then

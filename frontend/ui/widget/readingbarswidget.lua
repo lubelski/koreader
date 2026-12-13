@@ -20,6 +20,8 @@ local InputContainer = require("ui/widget/container/inputcontainer")
 local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
 local datetime = require("datetime")
+local T = require("ffi/util").template
+local _ = require("gettext")
 local Screen = Device.screen
 
 -- The e-ink refresh mode used to show, hide and update the bars.
@@ -64,7 +66,10 @@ local D = { -- the design, as drawn at 536 x 724
     sun = { w = 24, h = 24 },
     dots = { w = 18, h = 4 },
     -- Bottom bar, with y measured from the top of the 724 tall design.
+    -- The contents mark's left edge lines up with the meter's left end (both 24).
     contents = { x = 24, y = 649, w = 20, h = 14, cell_w = 56 },
+    -- After a jump: "‹ Back to page N" in the chapter line's place, as an active control.
+    way_back = { x = 56, y = 640, h = 40, min_w = 250, pad = 14, size = 15, corner = 8 },
     chapter = { x = 66, size = 15, baseline = baselineOf(647, 15) },
     pages = { right = 512, size = 13, baseline = baselineOf(649, 13), gap = 16 },
     meter = { left = 24, right = 512, track_y = 698, track_h = 0.5, fill_y = 697, fill_h = 2,
@@ -77,8 +82,10 @@ local ReadingBars = InputContainer:extend{
     ui = nil,          -- ReaderUI
     icons_dir = nil,   -- the plugin's icons folder
     cover_bb = nil,    -- the book cover, owned by the caller
-    waiting = nil,     -- while a book opens or closes: the word shown in place of the chapter
-    actions = nil,     -- { back, text, light, menu, contents }, each a function
+    waiting = nil,     -- while a book opens or closes (see ui/bookwait): true
+    wait_position = nil, -- then, the book's place if known: { page, total, chapter, ticks }
+    way_back_page = nil, -- a function: the page the way back returns to, or nil
+    actions = nil,     -- { back, text, light, menu, contents, dismiss, page_tap, way_back }
 }
 
 function ReadingBars:init()
@@ -133,6 +140,10 @@ function ReadingBars:layout()
     self.cells.back = Geom:new{ x = 0, y = 0, w = px(D.back_cell_w), h = self.top_h }
     self.cells.contents = Geom:new{ x = 0, y = self.bottom_y(D.design_h - D.bottom_h),
         w = px(D.contents.cell_w), h = self.bottom_y(D.meter.mark_y) - self.bottom_y(D.design_h - D.bottom_h) }
+    -- The chapter line: everything right of the contents mark, above the meter, left of
+    -- the page count's room. Its own room, so the way back can come and go alone.
+    self.chapter_region = Geom:new{ x = self.cells.contents.w, y = self.cells.contents.y,
+        w = 0, h = self.cells.contents.h } -- the width is set with the page count's room
 
     -- Title and author run from the text column to just short of the battery.
     self.text_x = px(D.text_x)
@@ -193,31 +204,51 @@ function ReadingBars:update()
     self:setText("title_widget", props.display_title or "", face(FONT_BOLD, D.title.size), INK, self.text_max_w)
     self:setText("author_widget", authors, face(FONT_REGULAR, D.author.size), VALUE_GREY, self.text_max_w)
 
+    local page, total, chapter, ticks
     if self.waiting then
-        -- The book is not open yet (see ui/bookwait): no place in it, only a word.
-        self.page, self.total, self.ticks = 1, 1, {}
-        self:setText("pages_widget", "", self.pages_face, INK)
-        self:setText("chapter_widget", self.waiting, face(FONT_BOLD, D.chapter.size), INK)
-        self:updateStatus()
-        return
+        -- The book is not open (see ui/bookwait): its place as last saved, if known,
+        -- held still; else an empty track and no numbers.
+        local where = self.wait_position
+        self.unknown_place = where == nil
+        if where then
+            page, total, chapter, ticks = where.page, where.total, where.chapter, where.ticks
+        else
+            page, total = 1, 1
+        end
+    else
+        self.unknown_place = false
+        local doc = self.ui.document
+        page = self.ui:getCurrentPage() or 1
+        total = doc:getPageCount() or 1
+        chapter = self.ui.toc and self.ui.toc:getTocTitleByPage(page) or ""
+        ticks = self.ui.toc and self.ui.toc:getTocTicksFlattened()
     end
-
-    local doc = self.ui.document
-    local page = self.ui:getCurrentPage() or 1
-    local total = doc:getPageCount() or 1
     self.page, self.total = page, total
-    local pages_text = string.format("%d / %d", page, total)
+    local pages_text = self.unknown_place and "" or string.format("%d / %d", page, total)
     -- Same digit count as the total, all zeros: Noto Sans digits share one width.
     local widest = string.format("%s / %d", string.rep("0", #tostring(total)), total)
     local pages_room = widthOf(widest, self.pages_face)
     self:setText("pages_widget", pages_text, self.pages_face, INK)
 
     local chapter_x = px(D.chapter.x)
-    local chapter_max = self.pages_right - pages_room - px(D.pages.gap) - chapter_x
-    local chapter = self.ui.toc and self.ui.toc:getTocTitleByPage(page) or ""
-    self:setText("chapter_widget", chapter, face(FONT_BOLD, D.chapter.size), INK, chapter_max)
+    local chapter_right = self.pages_right - pages_room - px(D.pages.gap)
+    local chapter_max = chapter_right - chapter_x
+    self.chapter_region.w = chapter_right - self.chapter_region.x
+    self:setText("chapter_widget", chapter or "", face(FONT_BOLD, D.chapter.size), INK, chapter_max)
 
-    self.ticks = self.ui.toc and self.ui.toc:getTocTicksFlattened() or {}
+    -- The way back, after a jump, in the chapter line's place.
+    local back_page = not self.waiting and self.way_back_page and self.way_back_page()
+    self.way_back_rect = nil
+    if back_page then
+        local wb = D.way_back
+        self:setText("way_back_widget", "‹ " .. T(_("Back to page %1"), back_page),
+            face(FONT_BOLD, wb.size), INK, chapter_right - px(wb.x) - 2 * px(wb.pad))
+        local w = math.min(math.max(px(wb.min_w), self.way_back_widget:getWidth() + 2 * px(wb.pad)),
+            chapter_right - px(wb.x))
+        self.way_back_rect = Geom:new{ x = px(wb.x), y = self.bottom_y(wb.y), w = w, h = px(wb.h) }
+    end
+
+    self.ticks = ticks or {}
     self:updateStatus()
 end
 
@@ -350,8 +381,18 @@ function ReadingBars:paintBottom(bb)
     bb:paintRect(0, bar_top, sw, self.bottom_h, PAPER)
 
     self:paintActive(bb, "contents")
-    paintCentered(bb, self.icon_contents, self.cells.contents)
-    paintTextAtBaseline(bb, self.chapter_widget, px(D.chapter.x), y(D.chapter.baseline))
+    local cell = self.cells.contents
+    self.icon_contents:paintTo(bb, px(D.contents.x),
+        cell.y + math.floor((cell.h - self.icon_contents:getSize().h) / 2))
+    local wb = self.way_back_rect
+    if wb then
+        bb:paintRoundedRect(wb.x, wb.y, wb.w, wb.h, ACTIVE_FILL, px(D.way_back.corner))
+        bb:paintBorder(wb.x, wb.y, wb.w, wb.h, line(1), INK, px(D.way_back.corner))
+        local text = self.way_back_widget
+        text:paintTo(bb, wb.x + px(D.way_back.pad), wb.y + math.floor((wb.h - text:getSize().h) / 2))
+    else
+        paintTextAtBaseline(bb, self.chapter_widget, px(D.chapter.x), y(D.chapter.baseline))
+    end
     paintTextAtBaseline(bb, self.pages_widget, self.pages_right - self.pages_widget:getWidth(), y(D.pages.baseline))
 
     -- Progress meter: track, fill to here, chapter starts, here.
@@ -359,7 +400,7 @@ function ReadingBars:paintBottom(bb)
     local left, right = px(m.left), px(m.right)
     local span = right - left
     bb:paintRect(left, y(m.track_y), span, line(m.track_h), INK)
-    if self.waiting then return end -- an empty track while the book opens
+    if self.unknown_place then return end -- an empty track while the book opens
     local here = left + math.floor(span * self:fractionOf(self.page) + 0.5)
     bb:paintRect(left, y(m.fill_y), here - left, px(m.fill_h), INK)
     local mark_y, mark_h = y(m.mark_y), px(m.mark_h)
@@ -419,7 +460,7 @@ end
 function ReadingBars:onCloseWidget()
     UIManager:unschedule(self.clock_tick)
     for _, field in ipairs({ "title_widget", "author_widget", "clock_widget", "pages_widget",
-                             "chapter_widget", "aa_widget", "cover_widget", "dev_widget" }) do
+                             "chapter_widget", "way_back_widget", "aa_widget", "cover_widget", "dev_widget" }) do
         if self[field] then self[field]:free() end
     end
 end
@@ -430,6 +471,12 @@ function ReadingBars:onPageMoved()
     UIManager:setDirty("all", REFRESH_MODE, self.bottom_region)
 end
 
+-- Refresh the chapter line alone, as the way back comes or goes on the same page.
+function ReadingBars:refreshChapterLine()
+    self:update()
+    UIManager:setDirty("all", REFRESH_MODE, self.chapter_region)
+end
+
 function ReadingBars:hit(name, pos)
     local cell = self.cells[name]
     return cell ~= nil and cell:contains(pos)
@@ -437,6 +484,10 @@ end
 
 function ReadingBars:onTap(_, ges)
     local pos = ges.pos
+    if self.way_back_rect and self.way_back_rect:contains(pos) then
+        self.actions.way_back()
+        return true
+    end
     for _, name in ipairs({ "back", "text", "light", "menu", "contents" }) do
         if self:hit(name, pos) then
             if name == "light" and not Device:hasFrontlight() then return true end
@@ -447,7 +498,8 @@ function ReadingBars:onTap(_, ges)
     if pos.y < self.top_h + self.top_line or pos.y >= self.dimen.h - self.bottom_h - self.bottom_line then
         return true -- on a bar, but not on a control
     end
-    -- On the page: L1 goes away.
+    -- On the page: a rail turns the page under the bars; elsewhere L1 goes away.
+    if self.actions.page_tap and self.actions.page_tap(pos) then return true end
     self.actions.dismiss()
     return true
 end

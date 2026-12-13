@@ -132,7 +132,65 @@ local scenes = {
     end, no_image = true },
 }
 
+-- A piece of a grab, scaled up `scale` times pixel for pixel, saved as a PNG.
+local function saveCrop(name, bb, rect, scale)
+    local out_bb = Blitbuffer.new(rect.w * scale, rect.h * scale, Blitbuffer.TYPE_BB8)
+    for y = 0, rect.h * scale - 1 do
+        for x = 0, rect.w * scale - 1 do
+            out_bb:setPixel(x, y, bb:getPixel(rect.x + math.floor(x / scale), rect.y + math.floor(y / scale)))
+        end
+    end
+    out_bb:writePNG(out .. "/" .. name .. ".png")
+    out_bb:free()
+end
+
+-- The leftmost ink column in a band of rows, from x0 up to x1.
+local function leftEdge(bb, y0, y1, x0, x1)
+    local best
+    for y = y0, y1 - 1 do
+        for x = x0, x1 - 1 do
+            if bb:getPixel(x, y):getColor8().a < 128 then
+                if not best or x < best then best = x end
+                break
+            end
+        end
+    end
+    return best
+end
+
+-- The contents mark against the meter's left end, before and after this change: the
+-- bottom-left corner at 2x. "Before" is a render of the bars made before the change,
+-- kept beside this folder by hand (renders/bars-before-this-change), if present.
+local function alignmentCrops(after)
+    local rect = Geom:new{ x = 0, y = H - px(104), w = px(200), h = px(104) }
+    saveCrop("13-contents-mark-after-2x", after, rect, 2)
+    local mark_band = { H - px(724) + px(645), H - px(724) + px(668) }
+    local meter_band = { H - px(724) + px(694), H - px(724) + px(700) }
+    local function edges(bb, label)
+        say(label, "left edges in px: contents mark", leftEdge(bb, mark_band[1], mark_band[2], 0, px(56)),
+            "meter", leftEdge(bb, meter_band[1], meter_band[2], 0, px(100)),
+            "chapter", leftEdge(bb, mark_band[1], mark_band[2], px(56), px(200)),
+            "chevron", leftEdge(bb, px(40), px(70), 0, px(40)),
+            "title", leftEdge(bb, px(8), px(34), px(112), px(300)))
+    end
+    edges(after, "after:")
+    local before_path = out .. "/../bars-before-this-change/02-l1-after-tap.png"
+    if io.open(before_path, "r") then
+        local RenderImage = require("ui/renderimage")
+        local img = RenderImage:renderImageFile(before_path, false)
+        if img then
+            local before = Blitbuffer.new(W, H, Blitbuffer.TYPE_BB8)
+            before:blitFrom(img)
+            img:free()
+            saveCrop("13-contents-mark-before-2x", before, rect, 2)
+            edges(before, "before:")
+            before:free()
+        end
+    end
+end
+
 function checks()
+    pcall(alignmentCrops, grabs["02-l1-after-tap"])
     local bars = require("ui/widget/readingbarswidget")
     local probe = bars:new{ ui = UI(), icons_dir = "resources/icons/readingbars", actions = {} }
     local skip = { probe.top_region, probe.bottom_region }
