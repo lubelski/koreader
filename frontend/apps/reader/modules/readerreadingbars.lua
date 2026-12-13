@@ -234,11 +234,8 @@ function ReadingBars:show()
         way_back_page = function() return self.way_back and self.way_back.page end,
         actions = {
             dismiss = function() self:dismiss() end,
-            -- A tap on the page while the bars are up: a rail turns the page under them.
-            page_tap = function(pos)
-                local direction = G_reader_settings:nilOrFalse("page_turns_disable_tap") and self:railAt(pos)
-                if direction then return self:turnPage(direction) end
-            end,
+            -- No page_tap: a tap on the page while the bars are up only puts them
+            -- away. It turns no page and follows no link, rails included.
             way_back = function() self:goBack() end,
             back = function() self:leaveBook() end,
             text = function(name) self:openOver(name, function() self.ui.config:onShowConfigMenu() end) end,
@@ -297,15 +294,20 @@ function ReadingBars:openOver(name, open)
     local bars = self.bars
     local before = {}
     for i = 1, #UIManager._window_stack do before[UIManager._window_stack[i].widget] = true end
+    if bars then bars:press(name) end
     open()
     if not bars or self.bars ~= bars then return end
     for i = #UIManager._window_stack, 1, -1 do
         local widget = UIManager._window_stack[i].widget
         if not before[widget] and not widget.toast then
             bars:setActive(name, widget)
+            -- A tap on another control while this one's menu is open goes straight
+            -- to that control: no closing tap first.
+            widget.pass_outside_tap = function(pos) return bars:tapOtherControl(name, pos) end
             return
         end
     end
+    bars:unpress(name)
 end
 
 -- The contents mark opens the contents as a page (ui/contentspage); with no contents,
