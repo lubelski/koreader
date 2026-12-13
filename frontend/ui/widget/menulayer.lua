@@ -247,7 +247,7 @@ function MenuLayer:paintTo(bb)
     for i = first, last do
         if self:isActive(i) then
             local rect = self:rowRect(i)
-            bb:paintRect(x + bw, rect.y, w - 2 * bw, rect.h, colour.active)
+            DesignTokens.paintActiveFill(bb, x + bw, rect.y, w - 2 * bw, rect.h)
         end
     end
     local inset = px(D.inset)

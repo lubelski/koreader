@@ -172,6 +172,9 @@ function Row:layout()
     local disabled = not self.enabled
     local ink = disabled and colour.disabled or colour.ink
     local value_colour = disabled and colour.disabled or colour.value
+    -- A slider row is redrawn at every step, so it holds no grey: the panel can
+    -- then draw it with its fast refresh.
+    if self.kind == "slider" and not disabled then value_colour = colour.ink end
     local suffix = disabled and "-disabled" or ""
 
     -- The right-hand end: where it starts (x), and what is in it.
@@ -329,7 +332,7 @@ function Row:paintSlider(bb, x, y)
     for _, p in ipairs(slider.long_ticks or {}) do long[p] = true end
     for _, p in ipairs(slider.ticks or {}) do
         local tx = x + self:sliderX(p)
-        bb:paintRect(tx, y + px(sl.tick_y), line(1), long[p] and px(sl.long_tick_h) or px(sl.tick_h), colour.value)
+        bb:paintRect(tx, y + px(sl.tick_y), line(1), long[p] and px(sl.long_tick_h) or px(sl.tick_h), ink)
     end
     -- The rail: a 1 px outline, solid ink up to the knob.
     local knob_cx = x + self:sliderX(self.position or 0)
@@ -340,11 +343,11 @@ function Row:paintSlider(bb, x, y)
     local kw, kh = px(sl.knob_w), px(sl.knob_h)
     local kx, ky = knob_cx - math.floor(kw / 2), y + px(sl.knob_y)
     local corner = px(sl.knob_corner)
-    bb:paintRoundedRect(kx + px(sl.shadow_dx), ky + px(sl.shadow_dy), kw, px(sl.shadow_h), colour.disabled, corner)
+    bb:paintRoundedRect(kx + px(sl.shadow_dx), ky + px(sl.shadow_dy), kw, px(sl.shadow_h), ink, corner)
     bb:paintRoundedRect(kx, ky, kw, kh, colour.paper, corner)
     bb:paintBorder(kx, ky, kw, kh, line(1), ink, corner)
     for _, dx in ipairs(sl.grip_dx) do
-        bb:paintRect(kx + px(dx), ky + px(sl.grip_y), line(1), px(sl.grip_h), colour.value)
+        bb:paintRect(kx + px(dx), ky + px(sl.grip_y), line(1), px(sl.grip_h), ink)
     end
     -- The stepper: minus and plus in one box, split down the middle.
     if self.stepper_x then

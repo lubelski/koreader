@@ -140,7 +140,7 @@ function ScrollList:paintTo(bb)
     for i = self.first, math.min(#self.rows, self.first + self.per_page - 1) do
         local row, rect = self.rows[i], self:rowRect(i)
         if row.current then
-            bb:paintRect(rect.x, rect.y, px(r.fill_right) - rect.x, rect.h, colour.active)
+            DesignTokens.paintActiveFill(bb, rect.x, rect.y, px(r.fill_right) - rect.x, rect.h)
         end
         local value_left = px(r.right)
         if row.value then

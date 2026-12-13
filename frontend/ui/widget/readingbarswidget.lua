@@ -288,9 +288,9 @@ function ReadingBars:isActive(name)
     return w ~= nil and UIManager:isWidgetShown(w)
 end
 
--- An open control is shown inverted: a square of ink with its mark in paper. Black
+-- An open control has a square of dots with a 1 px ink border, under its mark. Black
 -- and white only, so the panel can draw it with its fast refresh, the moment it is
--- tapped. Paint it after the control's mark, which it flips.
+-- tapped.
 function ReadingBars:paintActive(bb, name)
     if not self:isActive(name) then return end
     local c = D.controls
@@ -298,7 +298,8 @@ function ReadingBars:paintActive(bb, name)
     local w, h = px(c.active_w), px(c.active_h)
     local x = cell.x + math.floor((cell.w - w) / 2)
     local y = cell.y + math.floor((cell.h - h) / 2)
-    bb:invertRect(x, y, w, h)
+    DesignTokens.paintActiveFill(bb, x, y, w, h)
+    bb:paintBorder(x, y, w, h, line(1), INK)
 end
 
 function ReadingBars:paintTop(bb)
@@ -332,12 +333,12 @@ function ReadingBars:paintTop(bb)
     bb:paintRect(self.text_x, px(D.rule.y), px(D.rule.right) - self.text_x, line(D.rule.h), INK)
 
     -- Row 2: Aa, sun, dots.
+    for _, name in ipairs({ "text", "light", "menu" }) do self:paintActive(bb, name) end
     local aa = self.cells.text
     paintTextAtBaseline(bb, self.aa_widget, aa.x + math.floor((aa.w - self.aa_widget:getWidth()) / 2), px(D.aa.baseline))
     self.icon_sun.dim = not Device:hasFrontlight() or nil
     paintCentered(bb, self.icon_sun, self.cells.light)
     paintCentered(bb, self.icon_dots, self.cells.menu)
-    for _, name in ipairs({ "text", "light", "menu" }) do self:paintActive(bb, name) end
 
     -- Developer mode's mark, in row 2's empty left part: nothing else moves for it.
     local mark = DeveloperMode.mark()
@@ -374,10 +375,10 @@ function ReadingBars:paintBottom(bb)
     bb:paintRect(0, bar_top - self.bottom_line, sw, self.bottom_line, INK)
     bb:paintRect(0, bar_top, sw, self.bottom_h, PAPER)
 
+    self:paintActive(bb, "contents")
     local cell = self.cells.contents
     self.icon_contents:paintTo(bb, px(D.contents.x),
         cell.y + math.floor((cell.h - self.icon_contents:getSize().h) / 2))
-    self:paintActive(bb, "contents")
     local wb = self.way_back_rect
     if wb then
         bb:paintRoundedRect(wb.x, wb.y, wb.w, wb.h, ACTIVE_FILL, px(D.way_back.corner))
@@ -539,9 +540,15 @@ function ReadingBars:onClose()
     return true
 end
 
--- A tap that closed the menu of control `from`: if it landed on another control,
--- open that one now.
+-- A tap that closed the menu of control `from`. On another control: open that one
+-- now. On the page, the shade: put the bars away too, back to the book in one tap.
 function ReadingBars:tapOtherControl(from, pos)
+    if self:pageRegion():contains(pos) then
+        UIManager:nextTick(function()
+            if UIManager:isWidgetShown(self) then self.actions.dismiss() end
+        end)
+        return true
+    end
     for _, name in ipairs({ "text", "light", "menu", "contents" }) do
         if name ~= from and self:hit(name, pos) then
             if name == "light" and not Device:hasFrontlight() then return true end

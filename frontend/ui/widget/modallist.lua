@@ -131,7 +131,7 @@ function Arrange:paintTo(bb, x, y, w)
     local area = Geom:new{ x = x, y = y, w = w, h = self:height() }
     for i, item in ipairs(self.items) do
         local rect = self:rowRect(i, area)
-        if self.moved == i then bb:paintRect(rect.x, rect.y, rect.w, rect.h, colour.active) end
+        if self.moved == i then DesignTokens.paintActiveFill(bb, rect.x, rect.y, rect.w, rect.h) end
         if i > 1 and self.moved ~= i and self.moved ~= i - 1 then hairline(bb, x, rect.y, w) end
         local label = LibraryPieces.text(item.text or "", face(font.regular, a.label_size), colour.ink,
             px(a.up_x) - px(D.inset) - px(16))
@@ -249,7 +249,7 @@ function Pick:paintTo(bb, x, y, w)
     self.row_widgets = {}
     for slot, item in ipairs(rows) do
         local rect = self:slotRect(slot, area)
-        if slot == 1 and current then bb:paintRect(rect.x, rect.y, rect.w, rect.h, colour.active) end
+        if slot == 1 and current then DesignTokens.paintActiveFill(bb, rect.x, rect.y, rect.w, rect.h) end
         if slot > 2 or (slot == 2 and not current) then hairline(bb, x, rect.y, w) end
         local row = newRow({ text = item.text, radio = true, checked = (item.id == self.chosen), callback = function() end }, w)
         self.row_widgets[slot] = row

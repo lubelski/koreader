@@ -101,9 +101,10 @@ function LibraryTopBar:statusRegion()
     return Geom:new{ x = x, y = 0, w = self.width - x, h = px(D.h) }
 end
 
--- An open control is shown inverted, as in the reading bars: paint it after its mark.
+-- An open control, as in the reading bars: a square of dots with a 1 px ink border.
 local function paintCell(bb, cell)
-    bb:invertRect(cell.x, cell.y, cell.w, cell.h)
+    DesignTokens.paintActiveFill(bb, cell.x, cell.y, cell.w, cell.h)
+    bb:paintBorder(cell.x, cell.y, cell.w, cell.h, line(1), colour.ink)
 end
 
 local function paintCentred(bb, icon, cell)
@@ -121,11 +122,11 @@ function LibraryTopBar:paintTo(bb)
         LibraryPieces.paintAtBaseline(bb, self.dev_widget, px(D.dev.right) - self.shift - self.dev_widget:getWidth(), px(D.title.baseline))
     end
     if self.back_icon then paintCentred(bb, self.back_icon, self.cells.back) end
-    if self.search_icon then paintCentred(bb, self.search_icon, self.cells.search) end
-    paintCentred(bb, self.dots_icon, self.cells.dots)
     for name, cell in pairs(self.cells) do
         if self.active[name] then paintCell(bb, cell) end
     end
+    if self.search_icon then paintCentred(bb, self.search_icon, self.cells.search) end
+    paintCentred(bb, self.dots_icon, self.cells.dots)
     self:paintBattery(bb)
     local clock = LibraryPieces.text(DesignTokens.clockText(), self.clock_face)
     LibraryPieces.paintAtBaseline(bb, clock, px(D.clock.right) - clock:getWidth(), px(D.clock.baseline))

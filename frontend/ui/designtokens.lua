@@ -156,4 +156,20 @@ function DesignTokens.paintBoxShadow(bb, x, y, w, h)
     return depth
 end
 
+--[[--
+The fill that says "this one is open" or "this one is chosen": an even lattice of
+black dots, one pixel in four, under the item's own mark or text.
+
+Dots in place of a grey fill, so the panel can draw it with its fast refresh. An
+open control in a bar adds a 1 px ink border round it. A chosen row in a menu has
+the fill alone.
+]]
+function DesignTokens.paintActiveFill(bb, x, y, w, h)
+    for row = y, y + h - 1 do
+        for col = x + (-2 * row - x) % 4, x + w - 1, 4 do
+            bb:paintRect(col, row, 1, 1, DesignTokens.colour.ink)
+        end
+    end
+end
+
 return DesignTokens
