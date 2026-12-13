@@ -202,6 +202,88 @@ sets.list = {
     end,
 }
 
+-- Opening a book. The emulator opens books in a tenth of a second, so the render
+-- forces the slow path (a threshold of 0) and grabs the wait screen from inside the
+-- engine's progress report, while the event loop is held.
+local BookWait = require("ui/bookwait")
+local filemanagerutil = require("apps/filemanager/filemanagerutil")
+local open_file = filemanagerutil.openFile
+local notices = 0
+local show = UIManager.show
+UIManager.show = function(this, widget, ...)
+    if widget and not widget.invisible and widget.text and tostring(widget.text):find("Opening file", 1, true) then
+        notices = notices + 1
+    end
+    return show(this, widget, ...)
+end
+local function grabBeforeOpening(name)
+    filemanagerutil.openFile = function(...)
+        filemanagerutil.openFile = open_file
+        shoot(name)
+        return open_file(...)
+    end
+end
+local function forceSlowPath(name)
+    BookWait.THRESHOLD_SECONDS = 0
+    BookWait.on_painted = function()
+        BookWait.on_painted = nil
+        shoot(name)
+    end
+end
+local function bookFile(name)
+    return home().ui.file_chooser.path .. "/" .. name
+end
+
+sets.opening = {
+    function()
+        shoot("00-home", false)
+        grabBeforeOpening("01-opening-from-home")
+        forceSlowPath("02-wait-screen-after-a-second")
+        tapIn(homeScreen():nowRegion())
+    end,
+    function() end,
+    function()
+        say("what changed on the home at the tap is only the reading now block (pixels changed elsewhere, want 0):",
+            diff(grabs["00-home"], grabs["01-opening-from-home"], { homeScreen and grabs and require("ui/geometry"):new{
+                x = 0, y = 140, w = W, h = 456 } }))
+        say("the old notice box appeared (want 0 times):", notices)
+        say("the book opened with the reading bars up (want true):", RD() ~= nil and RD().readingbars.bars ~= nil)
+        shoot("03-the-page-fills-in")
+        local bars = RD().readingbars.bars
+        local top = bars.top_region
+        say("the top bar changed when the page filled in (pixels changed, want few):",
+            diff(grabs["02-wait-screen-after-a-second"], grabs["03-the-page-fills-in"],
+                { Geom:new{ x = 0, y = top.y + top.h, w = W, h = H - top.y - top.h } }))
+        -- Leave, then open a book never opened before: closing it saves its cache.
+        tapIn(bars.cells.back)
+    end,
+    function() end,
+    function()
+        tapIn(homeScreen():rowRect(1)) -- All books
+    end,
+    function() tapIn(list():filterRect(2)) end, -- New
+    function()
+        local slot = 1
+        grabBeforeOpening("04-opening-from-the-list")
+        BookWait.THRESHOLD_SECONDS = 99 -- the quick path this time
+        tapIn(list():rowRect(slot))
+    end,
+    function() end,
+    function()
+        say("a new book opened from the list (want true):", RD() ~= nil)
+        forceSlowPath("05-closing-wait")
+        BookWait.THRESHOLD_SECONDS = 0
+        RD().readingbars:show()
+    end,
+    function() tapIn(RD().readingbars.bars.cells.back) end,
+    function() end,
+    function()
+        say("closing showed the wait while the cache saved (want true):", grabs["05-closing-wait"] ~= nil)
+        say("...and landed on the home (want true):", homeScreen() ~= nil)
+        say("the old notice box appeared (want 0 times):", notices)
+    end,
+}
+
 local function run(steps, i)
     local step = steps[i]
     if not step then
