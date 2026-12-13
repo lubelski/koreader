@@ -13,7 +13,6 @@ local DeveloperMode = require("ui/developermode")
 local Geom = require("ui/geometry")
 local IconWidget = require("ui/widget/iconwidget")
 local LibraryPieces = require("ui/widget/librarypieces")
-local datetime = require("datetime")
 
 local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
 local colour = DesignTokens.colour
@@ -21,8 +20,8 @@ local font = DesignTokens.font
 
 -- The bar, as drawn at 536 x 724 (design units).
 local D = {
-    h = 64,                      -- the bar; then a 1 px ink line, then two shadow bands
-    shadow_bands = { { h = 2, strength = 0.12 }, { h = 2, strength = 0.06 } },
+    h = 64,                      -- the bar; then a 1 px ink line, then its shadow
+    shadow_bands = { { h = 2 } },
     title = { x = 20, size = 18, baseline = baselineOf(21, 18) },
     back = { cell_x = 4, cell_w = 36, icon_w = 9, icon_h = 16, title_x = 44 }, -- a way back, where there is one
     search = { cell_x = 334, icon = 18 },
@@ -48,9 +47,16 @@ function LibraryTopBar.new(o)
     local bar = setmetatable(o, LibraryTopBar)
     bar.show_search = bar.show_search ~= false
     bar.active = {} -- cell name -> true while its popover or screen is open
+    -- The drawing has room for "00:00". A 12-hour clock ("10:23pm") is wider, so
+    -- everything left of the clock moves left by the difference, once, here.
+    bar.clock_face = face(font.semibold, D.clock.size)
+    bar.shift = 0
+    if DesignTokens.twelveHourClock() then
+        bar.shift = LibraryPieces.widthOf("00:00pm", bar.clock_face) - LibraryPieces.widthOf("00:00", bar.clock_face)
+    end
     local cy, cw, ch = px(D.cell.y), px(D.cell.w), px(D.cell.h)
     bar.cells = {
-        dots = Geom:new{ x = px(D.dots.cell_x), y = cy, w = cw, h = ch },
+        dots = Geom:new{ x = px(D.dots.cell_x) - bar.shift, y = cy, w = cw, h = ch },
     }
     bar.title_x = px(D.title.x)
     if bar.show_back then
@@ -60,24 +66,23 @@ function LibraryTopBar.new(o)
         bar.title_x = px(D.back.title_x)
     end
     if bar.show_search then
-        bar.cells.search = Geom:new{ x = px(D.search.cell_x), y = cy, w = cw, h = ch }
+        bar.cells.search = Geom:new{ x = px(D.search.cell_x) - bar.shift, y = cy, w = cw, h = ch }
         bar.search_icon = IconWidget:new{ file = "resources/icons/library/search.svg",
             width = px(D.search.icon), height = px(D.search.icon), alpha = true }
     end
     bar.dots_icon = IconWidget:new{ file = "resources/icons/library/dots.svg",
         width = px(D.dots.icon_w), height = px(D.dots.icon_h), alpha = true }
     bar:makeTitle(DeveloperMode.mark() ~= nil)
-    bar.clock_face = face(font.semibold, D.clock.size)
     return bar
 end
 
 -- The title, cut short of the search cell, or of developer mode's mark when it shows.
 function LibraryTopBar:makeTitle(leave_room_for_mark)
     if self.title_widget then self.title_widget:free() end
-    local right = px(D.search.cell_x) - px(8)
+    local right = px(D.search.cell_x) - self.shift - px(8)
     if leave_room_for_mark then
         self.dev_widget = self.dev_widget or LibraryPieces.text(DeveloperMode.mark(), face(font.bold, D.dev.size), colour.value)
-        right = math.min(right, px(D.dev.right) - self.dev_widget:getWidth() - px(D.dev.gap_before))
+        right = math.min(right, px(D.dev.right) - self.shift - self.dev_widget:getWidth() - px(D.dev.gap_before))
     end
     self.title_widget = LibraryPieces.text(self.title, face(font.bold, D.title.size), colour.ink, right - self.title_x)
     self.title_leaves_room = leave_room_for_mark
@@ -92,7 +97,7 @@ end
 
 --- Where the clock and battery are: refresh this when the minute changes.
 function LibraryTopBar:statusRegion()
-    local x = px(D.battery.x)
+    local x = px(D.battery.x) - self.shift
     return Geom:new{ x = x, y = 0, w = self.width - x, h = px(D.h) }
 end
 
@@ -114,7 +119,7 @@ function LibraryTopBar:paintTo(bb)
     if mark ~= self.title_leaves_room then self:makeTitle(mark) end -- switched since the bar was made
     LibraryPieces.paintAtBaseline(bb, self.title_widget, self.title_x, px(D.title.baseline))
     if mark then
-        LibraryPieces.paintAtBaseline(bb, self.dev_widget, px(D.dev.right) - self.dev_widget:getWidth(), px(D.title.baseline))
+        LibraryPieces.paintAtBaseline(bb, self.dev_widget, px(D.dev.right) - self.shift - self.dev_widget:getWidth(), px(D.title.baseline))
     end
     if self.back_icon then paintCentred(bb, self.back_icon, self.cells.back) end
     for name, cell in pairs(self.cells) do
@@ -123,8 +128,7 @@ function LibraryTopBar:paintTo(bb)
     if self.search_icon then paintCentred(bb, self.search_icon, self.cells.search) end
     paintCentred(bb, self.dots_icon, self.cells.dots)
     self:paintBattery(bb)
-    local twelve = G_reader_settings:isTrue("twelve_hour_clock")
-    local clock = LibraryPieces.text(datetime.secondsToHour(os.time(), twelve), self.clock_face)
+    local clock = LibraryPieces.text(DesignTokens.clockText(), self.clock_face)
     LibraryPieces.paintAtBaseline(bb, clock, px(D.clock.right) - clock:getWidth(), px(D.clock.baseline))
     clock:free()
     -- The line under the bar, then its shadow bands.
@@ -132,14 +136,14 @@ function LibraryTopBar:paintTo(bb)
     bb:paintRect(0, y, w, line(1), colour.ink)
     y = y + line(1)
     for _, band in ipairs(D.shadow_bands) do
-        bb:darkenRect(0, y, w, px(band.h), band.strength)
+        DesignTokens.paintBarShadow(bb, 0, y, w, px(band.h))
         y = y + px(band.h)
     end
 end
 
 function LibraryTopBar:paintBattery(bb)
     local b = D.battery
-    local x, y, w, h = px(b.x), px(b.y), px(b.w), px(b.h)
+    local x, y, w, h = px(b.x) - self.shift, px(b.y), px(b.w), px(b.h)
     bb:paintBorder(x, y, w, h, line(b.border), colour.ink, px(b.corner))
     local nub_h = px(b.nub_h)
     bb:paintRect(x + w, y + math.floor((h - nub_h) / 2), px(b.nub_w), nub_h, colour.ink)

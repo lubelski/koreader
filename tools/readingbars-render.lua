@@ -28,7 +28,7 @@ do
     powerd.fl_warmth_min, powerd.fl_warmth_max, powerd.warmth_scale = 0, 10, 10
     powerd.fl_intensity, powerd.fl_warmth, powerd.is_fl_on = 47, 30, true
 end
-require("datetime").secondsToHour = function() return "9:41" end -- a still clock, so frames compare
+require("datetime").secondsToHour = function(_, twelve) return twelve and "9:41 PM" or "9:41" end -- a still clock, so frames compare
 require("ui/widget/menu").is_enable_shortcut = false
 
 local function UI() return require("apps/reader/readerui").instance end
