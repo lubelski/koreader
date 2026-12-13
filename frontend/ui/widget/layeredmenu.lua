@@ -1,0 +1,451 @@
+--[[--
+A layered menu: popovers that stack.
+
+The first layer is a popover anchored to the control that opened it, with a caret
+pointing at that control. Going deeper opens a new layer over the last, stepped to
+the left. Lower layers stay drawn underneath, and a layer's content never shifts
+or navigates in place.
+
+It takes the same item tables as @{ui.widget.touchmenu} (see
+@{ui.widget.menulayerrow} for how each item becomes a row), and gives callbacks a
+layer as their `touchmenu_instance`.
+
+Only what changes is redrawn and refreshed: opening a layer refreshes that layer
+and the row that opened it; closing one refreshes where it was.
+
+Several behaviours here are open design questions, each kept in one named place
+so it can be changed in one line: see `REFRESH_MODE`, `SUB_LAYER_STEP_LEFT`,
+`placeSubLayer`, `onTapOnLowerLayer`, `onTapOutside`, `afterCallback`,
+`showsHoldCallback`, and the separator and paging choices in @{ui.widget.menulayer}.
+
+@usage
+    local menu = LayeredMenu:new{
+        title = _("Menu"),
+        item_table = items,
+        design_width = 274,    -- design units (px() is applied)
+        anchor = control_rect, -- screen rect of the control that opened it
+        bounds = area,         -- screen rect the layers must stay inside
+        close_callback = function() end,
+    }
+    UIManager:show(menu)
+
+@module ui.widget.layeredmenu
+]]
+
+local Device = require("device")
+local DesignTokens = require("ui/designtokens")
+local Geom = require("ui/geometry")
+local GestureRange = require("ui/gesturerange")
+local InputContainer = require("ui/widget/container/inputcontainer")
+local MenuLayer = require("ui/widget/menulayer")
+local MenuLayerRow = require("ui/widget/menulayerrow")
+local MenuTooltip = require("ui/widget/menutooltip")
+local UIManager = require("ui/uimanager")
+local _ = require("gettext")
+local Screen = Device.screen
+
+local px = DesignTokens.px
+
+local LayeredMenu = InputContainer:extend{
+    name = "layeredmenu",
+    title = nil,
+    item_table = nil,
+    design_width = 274,   -- design units
+    anchor = nil,         -- Geom, screen px
+    bounds = nil,         -- Geom, screen px
+    close_callback = nil,
+}
+
+-- Open choice ("Grey and shadow on the device"): the refresh mode for opening and
+-- closing a layer, and for a row that changes.
+LayeredMenu.REFRESH_MODE = "ui"
+
+-- Open choice ("Where a sub-layer lands"): a sub-layer steps this far left of its parent.
+LayeredMenu.SUB_LAYER_STEP_LEFT = 28
+-- ...and, when it would run past the bottom, starts this far below its parent's top.
+LayeredMenu.SUB_LAYER_FALLBACK_DROP = 13
+
+-- The gap between the control and the first layer's box (the caret spans it).
+local ANCHOR_GAP = 12
+
+-- Titles for the tabs of the old top menu, by their ids in the menu order.
+-- Open choice ("What the dots hold"): the old tabs have icons, not names.
+LayeredMenu.TAB_TITLES = {
+    navi = _("Navigation"),
+    typeset = _("Typeset"),
+    setting = _("Settings"),
+    tools = _("Tools"),
+    search = _("Search"),
+    filemanager = _("Go to library"),
+    main = _("More"),
+}
+
+--[[--
+Where a sub-layer goes (open choice: "Where a sub-layer lands").
+
+Its top edge sits at the vertical middle of the row that opened it, stepped left of
+its parent. If it would run past the bottom of `bounds` there, it starts a little
+below its parent's top instead. Returns x, y and the most height it may take.
+
+@param parent Geom the parent layer's box
+@param row Geom the row that opened it
+@param height number the sub-layer's height with every row showing
+@param bounds Geom the area layers must stay inside
+]]
+function LayeredMenu.placeSubLayer(parent, row, height, bounds)
+    local x = math.max(bounds.x, parent.x - px(LayeredMenu.SUB_LAYER_STEP_LEFT))
+    local y = row.y + math.floor(row.h / 2)
+    if y + height > bounds.y + bounds.h then
+        y = parent.y + px(LayeredMenu.SUB_LAYER_FALLBACK_DROP)
+    end
+    return x, y, bounds.y + bounds.h - y
+end
+
+--[[--
+Where the first layer goes: under the control if the control is in the top half
+of the screen, over it otherwise, centred on it and kept inside `bounds`.
+Returns the box's x and y (its bottom edge, when it opens upward), the most
+height it may take, and the caret.
+]]
+function LayeredMenu.placeFirstLayer(anchor, width, height, bounds)
+    local cx = anchor.x + math.floor(anchor.w / 2)
+    local x = math.max(bounds.x, math.min(cx - math.floor(width / 2), bounds.x + bounds.w - width))
+    if anchor.y + anchor.h / 2 < Screen:getHeight() / 2 then
+        local y = anchor.y + anchor.h + px(ANCHOR_GAP)
+        return x, y, bounds.y + bounds.h - y, { x = cx, direction = "up" }
+    end
+    -- Over the control: `y` is where the box's bottom edge goes; the caller
+    -- moves the box up by its height once that is known.
+    local bottom = anchor.y - px(ANCHOR_GAP)
+    return x, bottom, bottom - bounds.y, { x = cx, direction = "down" }
+end
+
+--- The root item table for the tabs of an old top menu (a TouchMenu `tab_item_table`).
+function LayeredMenu.itemsFromTabs(tab_item_table, titles)
+    titles = titles or LayeredMenu.TAB_TITLES
+    local items = {}
+    for _, tab in ipairs(tab_item_table) do
+        local title = titles[tab.id] or tab.id or "?"
+        if tab.callback and #tab == 0 then
+            table.insert(items, { text = title, callback = tab.callback })
+        elseif #tab > 0 then
+            table.insert(items, { text = title, sub_item_table = tab })
+        end
+    end
+    return items
+end
+
+function LayeredMenu:init()
+    self.dimen = Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() }
+    self.bounds = self.bounds or self.dimen:copy()
+    self.layers = {}
+    if Device:isTouchDevice() then
+        self.ges_events.Tap = { GestureRange:new{ ges = "tap", range = self.dimen } }
+    end
+    if Device:hasKeys() then
+        self.key_events.Close = { { Device.input.group.Back } }
+    end
+    self:openFirstLayer()
+end
+
+function LayeredMenu:openFirstLayer()
+    local layer = MenuLayer.new{
+        menu = self, item_table = self.item_table, title = self.title,
+        width = px(self.design_width), item_table_stack = {},
+    }
+    local anchor = self.anchor or Geom:new{ x = self.dimen.w / 2, y = 0, w = 0, h = 0 }
+    local x, y, max_h, caret = LayeredMenu.placeFirstLayer(anchor, layer.w, layer:naturalHeight(), self.bounds)
+    layer:fitTo(max_h)
+    layer.x, layer.y = x, caret.direction == "down" and y - layer.h or y
+    layer.caret = caret
+    self.layers[1] = layer
+end
+
+function LayeredMenu:onShow()
+    self:refresh(self.layers[1]:outerRegion())
+end
+
+-- Repaint everything (what is under a layer must be redrawn first, as a layer's
+-- shadow darkens it), but refresh only `region`.
+function LayeredMenu:refresh(region)
+    UIManager:setDirty("all", LayeredMenu.REFRESH_MODE, region)
+end
+
+function LayeredMenu:paintTo(bb)
+    for _, layer in ipairs(self.layers) do
+        layer:paintTo(bb)
+    end
+    if self.tooltip then self.tooltip:paintTo(bb) end
+end
+
+function LayeredMenu:indexOf(layer)
+    for i, l in ipairs(self.layers) do
+        if l == layer then return i end
+    end
+end
+
+--- Open the sub-menu of item `i` of `parent` as a new layer on top.
+function LayeredMenu:openSubLayer(parent, i, item)
+    local sub_item_table = item.sub_item_table_func and item.sub_item_table_func() or item.sub_item_table
+    if not sub_item_table or #sub_item_table == 0 then return end
+    local stack = {}
+    for _, l in ipairs(self.layers) do table.insert(stack, l.item_table) end
+    local layer = MenuLayer.new{
+        menu = self, item_table = sub_item_table, title = MenuLayerRow.textOf(item),
+        width = parent.w, item_table_stack = stack, opener = i,
+    }
+    local row = parent:rowRect(i)
+    local x, y, max_h = LayeredMenu.placeSubLayer(parent:box(), row, layer:naturalHeight(), self.bounds)
+    row = parent:rowRegion(i)
+    layer.x, layer.y = x, y
+    if sub_item_table.open_on_menu_item_id_func then
+        local target = sub_item_table.open_on_menu_item_id_func()
+        for k, v in ipairs(sub_item_table) do
+            if v.menu_item_id == target then layer.target_index = k end
+        end
+    end
+    layer:fitTo(max_h)
+    if layer.target_index and layer.paged then
+        layer.page = math.floor((layer.target_index - 1) / layer.per_page) + 1
+        layer:buildRows()
+    end
+    parent.opened_row = i
+    table.insert(self.layers, layer)
+    self:refresh(layer:outerRegion())
+    self:refresh(row)
+end
+
+--- Close every layer above `layer`.
+function LayeredMenu:closeLayersAbove(layer)
+    local index = self:indexOf(layer)
+    if not index then return end
+    local regions = {}
+    while #self.layers > index do
+        local top = table.remove(self.layers)
+        table.insert(regions, top:outerRegion())
+        top:free()
+    end
+    if layer.opened_row then
+        local row = layer:rowRegion(layer.opened_row)
+        if row then table.insert(regions, row) end
+        layer.opened_row = nil
+    end
+    for _, region in ipairs(regions) do self:refresh(region) end
+end
+
+--- Close `layer` and everything above it (the first layer: the whole menu).
+function LayeredMenu:closeLayersFrom(layer)
+    local index = self:indexOf(layer)
+    if not index then return end
+    if index == 1 then return self:closeAll() end
+    self:closeLayersAbove(self.layers[index - 1])
+end
+
+function LayeredMenu:closeAll()
+    if self.closed then return end
+    self.closed = true
+    local regions = {}
+    for _, layer in ipairs(self.layers) do table.insert(regions, layer:outerRegion()) end
+    if self.tooltip then table.insert(regions, self.tooltip:region()) end
+    UIManager:close(self)
+    for _, region in ipairs(regions) do
+        UIManager:setDirty(nil, LayeredMenu.REFRESH_MODE, region)
+    end
+end
+
+-- However it was closed (closeAll, or UIManager:close by someone else).
+function LayeredMenu:onCloseWidget()
+    self.closed = true
+    for _, layer in ipairs(self.layers) do layer:free() end
+    if self.tooltip then self.tooltip:free() end
+    self.tooltip = nil
+    if self.close_callback then
+        local callback = self.close_callback
+        self.close_callback = nil
+        callback()
+    end
+end
+
+--- Re-read every row; redraw only rows that changed.
+function LayeredMenu:refreshAll()
+    if self.closed then return end
+    for index, layer in ipairs(self.layers) do
+        local changed = layer:refreshRows()
+        if changed == "relayout" then
+            -- Open choice ("Menus that change"): a menu whose rows came or went is
+            -- laid out again in place, and the layers above it close.
+            self:closeLayersAbove(layer)
+            local old = layer:outerRegion()
+            if layer.caret and layer.caret.direction == "down" then
+                local bottom = layer.y + layer.h
+                layer:fitTo(bottom - self.bounds.y)
+                layer.y = bottom - layer.h
+            else
+                layer:fitTo(self.bounds.y + self.bounds.h - layer.y)
+            end
+            self:refresh(old:combine(layer:outerRegion()))
+        else
+            for _, rect in ipairs(changed) do self:refresh(rect) end
+        end
+    end
+end
+
+-- Open choice ("Which tap closes what"): a tap on a visible part of a lower layer
+-- closes the layers above it, and does nothing else.
+function LayeredMenu:onTapOnLowerLayer(layer, pos)
+    self:closeLayersAbove(layer)
+end
+
+-- Open choice ("Which tap closes what"): a tap outside every layer closes them all.
+function LayeredMenu:onTapOutside(pos)
+    self:closeAll()
+end
+
+-- Open choice ("Which tap closes what", whether an action row closes the whole
+-- stack after it runs): as the old menu did. A switch or choice stays open and
+-- redraws; any other callback closes the whole menu, unless `keep_menu_open`.
+function LayeredMenu:afterCallback(item)
+    if item.checked or item.checked_func then
+        if not item.check_callback_closes_menu then self:refreshAll() end
+    elseif not item.keep_menu_open then
+        self:closeAll()
+    else
+        self:refreshAll()
+    end
+end
+
+-- Open choice: an item's `hold_callback` is neither run nor shown.
+function LayeredMenu.showsHoldCallback(item)
+    return false
+end
+
+function LayeredMenu:onTap(_, ges)
+    local pos = ges.pos
+    if self.tooltip then
+        -- A tap anywhere closes the tooltip, and does nothing else.
+        local region = self.tooltip:region()
+        self.tooltip:free()
+        self.tooltip = nil
+        self:refresh(region)
+        return true
+    end
+    for index = #self.layers, 1, -1 do
+        local layer = self.layers[index]
+        if layer:contains(pos) then
+            if index < #self.layers then
+                self:onTapOnLowerLayer(layer, pos)
+            else
+                self:onTapInLayer(layer, pos)
+            end
+            return true
+        end
+    end
+    self:onTapOutside(pos)
+    return true
+end
+
+function LayeredMenu:onTapInLayer(layer, pos)
+    local what, i = layer:hit(pos)
+    if what == "earlier" or what == "later" then
+        return self:turnPage(layer, what == "earlier" and -1 or 1)
+    end
+    if what ~= "row" then return end
+    local item = layer.item_table[i]
+    local row = layer.rows[i]
+    local rect = layer:rowRect(i)
+    local part = row:partAt(pos.x - rect.x, pos.y - rect.y)
+    if part == "info" then
+        local box = row:infoIconBox()
+        return self:showTooltip(MenuLayerRow.helpOf(item, layer), Geom:new{
+            x = rect.x + box.x, y = rect.y + box.y, w = box.w, h = box.h })
+    end
+    if not row.enabled then return end
+    self:activate(layer, i, item, row, part)
+end
+
+function LayeredMenu:turnPage(layer, step)
+    local page = layer.page + step
+    if page < 1 or page > layer.page_count then return end
+    self:closeLayersAbove(layer)
+    layer.page = page
+    layer:buildRows()
+    local first, last = layer:slotRect(1), layer:slotRect(layer.slots)
+    self:refresh(Geom:new{ x = layer.x, y = first.y, w = layer.w, h = last.y + last.h - first.y })
+end
+
+function LayeredMenu:showTooltip(text, icon_box)
+    if not text then return end
+    self.tooltip = MenuTooltip.new(text, icon_box, self.dimen)
+    self:refresh(self.tooltip:region())
+end
+
+-- Do what row `i` of `layer` is for.
+function LayeredMenu:activate(layer, i, item, row, part)
+    local kind = row.kind
+    if kind == "info" then return end
+    if kind == "deeper" then
+        return self:openSubLayer(layer, i, item)
+    end
+    if kind == "number" then
+        local callback = part == "minus" and item.decrease_callback or part == "plus" and item.increase_callback
+        if callback then
+            callback(layer)
+            self:refreshAll()
+        end
+        return
+    end
+    if part == "mark" and item.checkmark_callback then
+        item.checkmark_callback()
+        return self:refreshAll()
+    end
+    if item.tap_input or item.tap_input_func then
+        if not item.keep_menu_open then self:closeAll() end
+        self:onInput(item.tap_input or item.tap_input_func())
+        return
+    end
+    local callback = item.callback_func and item.callback_func() or item.callback
+    if not callback then return end
+    local before = {}
+    for _, window in ipairs(UIManager._window_stack) do before[window.widget] = true end
+    callback(layer)
+    if self.closed then return end
+    self:watchDialog(layer, i, before)
+    self:afterCallback(item)
+end
+
+-- If the callback opened a dialog over the menu, draw its row as open until the
+-- dialog closes, then re-read the rows (the dialog may have changed a value).
+function LayeredMenu:watchDialog(layer, i, before)
+    local stack = UIManager._window_stack
+    for k = #stack, 1, -1 do
+        local widget = stack[k].widget
+        if widget == self then return end
+        if not before[widget] and not widget.toast then
+            layer.dialogs = layer.dialogs or {}
+            layer.dialogs[i] = widget
+            local menu = self
+            local handleEvent = widget.handleEvent
+            widget.handleEvent = function(this, event)
+                if event.handler == "onCloseWidget" and layer.dialogs and layer.dialogs[i] == this then
+                    layer.dialogs[i] = nil
+                    if not menu.closed then
+                        local rect = layer:rowRegion(i)
+                        if rect then menu:refresh(rect) end
+                        UIManager:nextTick(function() menu:refreshAll() end)
+                    end
+                end
+                return handleEvent(this, event)
+            end
+            local rect = layer:rowRegion(i)
+            if rect then self:refresh(rect) end
+            return
+        end
+    end
+end
+
+function LayeredMenu:onClose()
+    self:closeAll()
+    return true
+end
+
+return LayeredMenu
