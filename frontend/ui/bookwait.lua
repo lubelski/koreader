@@ -7,8 +7,11 @@ When the new interface is on (see @{ui.unifiedinterface}):
    says "Opening"; nothing else on the screen changes. The screens that show books do
    that part themselves.
 2. If the wait passes `THRESHOLD_SECONDS`, the reading bars come up with the book's
-   cover and title, and an "Opening" meter sits in the page area, driven by the
-   engine's progress reports (`readerrolling.lua` calls `BookWait.progress`).
+   cover and title, and the wait's own mark sits in the page area: an open rectangle
+   that fills, with "Opening" under it, driven by the engine's progress reports
+   (`readerrolling.lua` calls `BookWait.progress`). It is not the reading meter, which
+   would read as "this far through the book". The bottom bar shows the book's place
+   as last saved, held still, or an empty track and no numbers if that is not known.
 3. When the book is ready, only the page area fills in; the bars stay up until the
    first tap, as they do after any tap (`BookWait.finish` says whether step 2 ran).
 
@@ -33,7 +36,7 @@ local time = require("ui/time")
 local _ = require("gettext")
 local Screen = Device.screen
 
-local px, face, baselineOf = DesignTokens.px, DesignTokens.face, DesignTokens.baselineOf
+local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
 local colour = DesignTokens.colour
 
 local BookWait = {
@@ -41,18 +44,25 @@ local BookWait = {
     THRESHOLD_SECONDS = 1,
     -- How often the meter may be redrawn while it moves.
     UPDATE_SECONDS = 0.5,
+    -- Open choice: the edge the wait's mark fills from, "left" or "right".
+    FILL_FROM = "left",
     -- For renders: called with the kind ("opening" or "closing") right after the
-    -- wait screen is painted, while the engine still holds the event loop.
+    -- wait screen is painted (and after each later repaint of the mark), while the
+    -- engine still holds the event loop.
     on_painted = nil,
+    on_progress_painted = nil,
 }
 
--- The meter in the page area, as drawn (design units).
-local D = { meter = { y = 362, w = 200 }, label = { size = 12, baseline = baselineOf(378, 12) } }
+-- The wait's mark in the page area, as drawn (design units): an open rectangle with
+-- a 1 px border and a solid fill inset 2 from its outer edge, and the word under it.
+local D = {
+    mark = { y = 352, w = 200, h = 14, border = 1, corner = 2, inset = 2 },
+    label = { size = 12, baseline = baselineOf(376, 12) },
+}
 
 local LABELS = { opening = _("Opening"), closing = _("Closing") }
-local BAR_LABELS = { opening = _("Opening…"), closing = _("Closing…") }
 
-local current -- the wait in progress: { kind, file, title, authors, start, shown, next_update }
+local current -- the wait in progress: { kind, file, title, authors, position, start, shown, next_update }
 
 --- Is a wait in progress?
 function BookWait.isActive()
@@ -63,12 +73,16 @@ end
 Start a wait for `book` ({ file, title, authors }; title and authors are looked up
 if missing). `kind` is "opening" or "closing". Does nothing unless the new interface
 is on. A second call for the same book keeps the first one's start time.
+`book.position` ({ page, total, chapter, ticks }) is the book's place for the bottom
+bar; when opening, it is read from the book's saved settings if not given.
 ]]
 function BookWait.begin(kind, book)
     if not UnifiedInterface.isEnabled() then return end
     if current and current.file == book.file and current.kind == kind then return end
     BookWait.finish()
-    current = { kind = kind, file = book.file, title = book.title, authors = book.authors, start = time.now() }
+    current = { kind = kind, file = book.file, title = book.title, authors = book.authors,
+        position = book.position, start = time.now() }
+    if not current.position and book.file then current.position = BookWait.savedPosition(book.file) end
     if not current.title and book.file then
         local ok, LibraryBooks = pcall(require, "apps/filemanager/librarybooks")
         if ok then
@@ -78,7 +92,32 @@ function BookWait.begin(kind, book)
     end
 end
 
--- Paint the whole wait screen: the reading bars over a blank page, and the meter.
+--- Whether the designed wait would be used.
+function BookWait.isEnabled()
+    return UnifiedInterface.isEnabled()
+end
+
+--- The open book's place ({ page, total, chapter, ticks }), read before it closes.
+function BookWait.positionOf(ui)
+    local ok, position = pcall(function()
+        local page = ui:getCurrentPage()
+        return { page = page, total = ui.document:getPageCount(),
+            chapter = ui.toc and ui.toc:getTocTitleByPage(page) or nil,
+            ticks = ui.toc and ui.toc:getTocTicksFlattened() or nil }
+    end)
+    return ok and position or nil
+end
+
+--- The book's place as last saved ({ page, total }), or nil if it was never read.
+function BookWait.savedPosition(file)
+    local ok, info = pcall(function() return require("ui/widget/booklist").getBookInfo(file) end)
+    if not ok or not info or not info.percent_finished or not info.pages then return nil end
+    local total = tonumber(info.pages)
+    if not total or total < 1 then return nil end
+    return { page = math.max(1, math.min(total, math.floor(info.percent_finished * total + 0.5))), total = total }
+end
+
+-- Paint the whole wait screen: the reading bars over a blank page, and the mark.
 local function paintScreen(fraction)
     local ReadingBarsWidget = require("ui/widget/readingbarswidget")
     local cover_bb
@@ -88,7 +127,8 @@ local function paintScreen(fraction)
         ui = { doc_props = { display_title = current.title or "", authors = current.authors } },
         icons_dir = "resources/icons/readingbars",
         cover_bb = cover_bb,
-        waiting = BAR_LABELS[current.kind],
+        waiting = true,
+        wait_position = current.position,
         actions = {},
     }
     local bb = Screen.bb
@@ -96,29 +136,35 @@ local function paintScreen(fraction)
     bars:paintTo(bb, 0, 0)
     bars:onCloseWidget()
     if cover_bb then cover_bb:free() end
-    BookWait.paintMeter(fraction)
+    local label = LibraryPieces.text(LABELS[current.kind], face(DesignTokens.font.italic, D.label.size), colour.value)
+    LibraryPieces.paintAtBaseline(bb, label, math.floor((Screen:getWidth() - label:getWidth()) / 2), px(D.label.baseline))
+    label:free()
+    BookWait.paintMark(fraction)
     Screen:refreshUI(0, 0, Screen:getWidth(), Screen:getHeight())
 end
 
--- Where the meter and its word are.
-function BookWait.meterRegion()
-    local w = px(D.meter.w)
-    local x = math.floor((Screen:getWidth() - w) / 2)
-    local top = px(D.meter.y) - px(6)
-    return Geom:new{ x = x - px(20), y = top, w = w + px(40), h = px(D.label.baseline) + px(6) - top }
+--- Where the wait's mark is: the open rectangle, and nothing else.
+function BookWait.markRegion()
+    local w = px(D.mark.w)
+    return Geom:new{ x = math.floor((Screen:getWidth() - w) / 2), y = px(D.mark.y), w = w, h = px(D.mark.h) }
 end
 
-function BookWait.paintMeter(fraction)
-    local region = BookWait.meterRegion()
-    local bb = Screen.bb
-    bb:paintRect(region.x, region.y, region.w, region.h, colour.paper)
-    local w = px(D.meter.w)
-    local x = math.floor((Screen:getWidth() - w) / 2)
-    LibraryPieces.paintMeter(bb, x, px(D.meter.y), w, fraction)
-    local label = LibraryPieces.text(LABELS[current.kind], face(DesignTokens.font.regular, D.label.size), colour.value)
-    LibraryPieces.paintAtBaseline(bb, label, math.floor((Screen:getWidth() - label:getWidth()) / 2), px(D.label.baseline))
-    label:free()
-    return region
+--- Paint the mark, filled to `fraction` (0 to 1) from the `FILL_FROM` edge. Returns its region.
+function BookWait.paintMark(fraction, bb)
+    bb = bb or Screen.bb
+    local m = D.mark
+    local r = BookWait.markRegion()
+    local corner = px(m.corner)
+    bb:paintRect(r.x, r.y, r.w, r.h, colour.paper)
+    bb:paintBorder(r.x, r.y, r.w, r.h, line(m.border), colour.ink, corner)
+    local inset = px(m.inset) -- from the outer edge, as drawn: the 1 px border, then 1 of paper
+    local inner_w, inner_h = r.w - 2 * inset, r.h - 2 * inset
+    local fill_w = math.floor(inner_w * math.max(0, math.min(1, fraction or 0)) + 0.5)
+    if fill_w > 0 then
+        local fill_x = BookWait.FILL_FROM == "right" and r.x + inset + inner_w - fill_w or r.x + inset
+        bb:paintRect(fill_x, r.y + inset, fill_w, inner_h, colour.ink)
+    end
+    return r
 end
 
 --[[--
@@ -143,9 +189,10 @@ function BookWait.progress(fraction)
         return true
     end
     if now >= current.next_update then
-        local region = BookWait.paintMeter(fraction)
+        local region = BookWait.paintMark(fraction)
         Screen:refreshUI(region.x, region.y, region.w, region.h)
         current.next_update = now + time.s(BookWait.UPDATE_SECONDS)
+        if BookWait.on_progress_painted then BookWait.on_progress_painted(current.kind, fraction) end
     end
     return true
 end
