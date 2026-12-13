@@ -147,6 +147,8 @@ local SortWidget = FocusManager:extend{
 }
 
 function SortWidget:init()
+    -- With the new interface on, this may become one of its modals (ui/widget/modaltakeovers).
+    if require("ui/widget/modaltakeovers").adoptSortWidget(self) then return end
     self:registerKeyEvents()
     self.layout = {}
     -- no item is selected on start

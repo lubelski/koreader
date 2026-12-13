@@ -58,6 +58,8 @@ local DoubleSpinWidget = FocusManager:extend{
 }
 
 function DoubleSpinWidget:init()
+    -- With the new interface on, this may become one of its modals (ui/widget/modaltakeovers).
+    if require("ui/widget/modaltakeovers").adoptDoubleSpin(self) then return end
     self.screen_width = Screen:getWidth()
     self.screen_height = Screen:getHeight()
     if not self.width then

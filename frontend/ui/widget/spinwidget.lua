@@ -53,6 +53,8 @@ local SpinWidget = FocusManager:extend{
 }
 
 function SpinWidget:init()
+    -- With the new interface on, this may become one of its modals (ui/widget/modaltakeovers).
+    if require("ui/widget/modaltakeovers").adoptSpin(self) then return end
     -- used to enable ok_button, self.value may be changed in extra callback
     self.original_value = self.value_table and self.value_table[self.value_index or 1] or self.value
 
