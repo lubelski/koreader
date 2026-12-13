@@ -61,8 +61,19 @@ function MenuLayer.heightFor(n)
     return px(D.rows_top) + n * px(MenuLayerRow.HEIGHT) + px(D.bottom_pad)
 end
 
+--- Whether some row is taller than the usual (a slider): then the layer never pages.
+function MenuLayer:hasTallRows()
+    for _, item in ipairs(self.item_table) do
+        if MenuLayerRow.heightOf(item) ~= MenuLayerRow.HEIGHT then return true end
+    end
+    return false
+end
+
 function MenuLayer:naturalHeight()
-    return MenuLayer.heightFor(#self.item_table)
+    if not self:hasTallRows() then return MenuLayer.heightFor(#self.item_table) end
+    local h = px(D.rows_top) + px(D.bottom_pad)
+    for _, item in ipairs(self.item_table) do h = h + px(MenuLayerRow.heightOf(item)) end
+    return h
 end
 
 --[[--
@@ -75,6 +86,22 @@ function MenuLayer:fitTo(max_h)
     local n = #self.item_table
     local row_h = px(MenuLayerRow.HEIGHT)
     local fits = math.floor((max_h - px(D.rows_top) - px(D.bottom_pad)) / row_h)
+    self.offsets = nil
+    if self:hasTallRows() then
+        -- Rows of more than one height (a slider): laid out one under another, never
+        -- paged (such menus are short).
+        self.offsets, self.heights = {}, {}
+        local top = 0
+        for i, item in ipairs(self.item_table) do
+            self.offsets[i], self.heights[i] = top, px(MenuLayerRow.heightOf(item))
+            top = top + self.heights[i]
+        end
+        self.paged, self.slots, self.per_page = false, n, n
+        self.shown_count, self.page_count, self.page = n, 1, 1
+        self.h = px(D.rows_top) + top + px(D.bottom_pad)
+        self:buildRows()
+        return
+    end
     if n <= fits then
         self.paged = false
         self.slots = n
@@ -119,6 +146,9 @@ function MenuLayer:slotOf(i)
 end
 
 function MenuLayer:slotRect(slot)
+    if self.offsets then
+        return Geom:new{ x = self.x, y = self.y + px(D.rows_top) + self.offsets[slot], w = self.w, h = self.heights[slot] }
+    end
     return Geom:new{
         x = self.x, y = self.y + px(D.rows_top) + (slot - 1) * px(MenuLayerRow.HEIGHT),
         w = self.w, h = px(MenuLayerRow.HEIGHT),
@@ -167,6 +197,14 @@ end
 function MenuLayer:hit(pos)
     local rows_top = self.y + px(D.rows_top)
     if pos.y < rows_top then return "title" end
+    if self.offsets then
+        for i = #self.offsets, 1, -1 do
+            if pos.y >= rows_top + self.offsets[i] then
+                if pos.y >= rows_top + self.offsets[i] + self.heights[i] then return "padding" end
+                return "row", i
+            end
+        end
+    end
     local slot = math.floor((pos.y - rows_top) / px(MenuLayerRow.HEIGHT)) + 1
     if slot < 1 or slot > self.slots then return "padding" end
     if self.paged then
