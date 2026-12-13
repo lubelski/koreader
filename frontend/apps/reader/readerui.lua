@@ -48,6 +48,7 @@ local ReaderLink = require("apps/reader/modules/readerlink")
 local ReaderMenu = require("apps/reader/modules/readermenu")
 local ReaderPageMap = require("apps/reader/modules/readerpagemap")
 local ReaderReadingBars = require("apps/reader/modules/readerreadingbars")
+local DeveloperMode = require("ui/developermode")
 local ReaderPanning = require("apps/reader/modules/readerpanning")
 local ReaderPaging = require("apps/reader/modules/readerpaging")
 local ReaderRolling = require("apps/reader/modules/readerrolling")
@@ -462,6 +463,8 @@ function ReaderUI:init()
         view = self.view,
         ui = self,
     })
+    -- developer mode (off unless turned on): SSH, keeping awake on power, remote restart
+    self:registerModule("developermode", DeveloperMode:new{ ui = self })
     -- the new interface's reading bars (off unless the new interface is on)
     self:registerModule("readingbars", ReaderReadingBars:new{
         ui = self,

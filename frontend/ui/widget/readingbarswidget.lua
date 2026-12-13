@@ -11,6 +11,7 @@ way the rest of KOReader scales on other screens.
 
 local Device = require("device")
 local DesignTokens = require("ui/designtokens")
+local DeveloperMode = require("ui/developermode")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local IconWidget = require("ui/widget/iconwidget")
@@ -59,6 +60,7 @@ local D = { -- the design, as drawn at 536 x 724
     rule = { y = 58, right = 520, h = 0.5 },
     controls = { cell_w = 56, top = 59, active_w = 46, active_h = 40, active_r = 8 },
     aa = { size = 21, baseline = baselineOf(71, 21) },
+    dev = { size = 11 }, -- developer mode's mark: row 2, at the text column, on Aa's baseline
     sun = { w = 24, h = 24 },
     dots = { w = 18, h = 4 },
     -- Bottom bar, with y measured from the top of the 724 tall design.
@@ -311,6 +313,14 @@ function ReadingBars:paintTop(bb)
     self.icon_sun.dim = not Device:hasFrontlight() or nil
     paintCentered(bb, self.icon_sun, self.cells.light)
     paintCentered(bb, self.icon_dots, self.cells.menu)
+
+    -- Developer mode's mark, in row 2's empty left part: nothing else moves for it.
+    local mark = DeveloperMode.mark()
+    if mark then
+        self.dev_widget = self.dev_widget or TextWidget:new{
+            text = mark, face = face(FONT_BOLD, D.dev.size), fgcolor = VALUE_GREY, padding = 0 }
+        paintTextAtBaseline(bb, self.dev_widget, self.text_x, px(D.aa.baseline))
+    end
 end
 
 function ReadingBars:paintBattery(bb)
@@ -409,7 +419,7 @@ end
 function ReadingBars:onCloseWidget()
     UIManager:unschedule(self.clock_tick)
     for _, field in ipairs({ "title_widget", "author_widget", "clock_widget", "pages_widget",
-                             "chapter_widget", "aa_widget", "cover_widget" }) do
+                             "chapter_widget", "aa_widget", "cover_widget", "dev_widget" }) do
         if self[field] then self[field]:free() end
     end
 end
