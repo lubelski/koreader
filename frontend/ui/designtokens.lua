@@ -88,21 +88,14 @@ function DesignTokens.clockText(seconds)
 end
 
 --[[--
-A bar's shadow over what is under it: a few rows of an even lattice of black dots,
-one pixel in four, with no fade.
+A bar's shadow over what is under it: a few rows of one flat light grey, with no fade.
 
-No grey levels on purpose. An e-ink panel reaches a grey in several steps, which
-showed on the device as the shadow flashing dark and then light. One in four is
-light enough to stand apart from the bar's ink line (a checkerboard, one in two,
-blended into it), and the lattice is fine enough to read as an even grey at 300 dpi.
+One grey level on purpose. A gradient of greys flashed dark and then light on the
+e-ink panel, and a stipple of black dots was fast but read as too dark. This is the
+trial of a single real grey.
 ]]
 function DesignTokens.paintBarShadow(bb, x, y, w, h)
-    for row = y, y + h - 1 do
-        -- Each row's dots sit halfway between the dots of the row before.
-        for col = x + (2 * row) % 4, x + w - 1, 4 do
-            bb:paintRect(col, row, 1, 1, DesignTokens.colour.ink)
-        end
-    end
+    bb:darkenRect(x, y, w, h, 0.2)
 end
 
 return DesignTokens
