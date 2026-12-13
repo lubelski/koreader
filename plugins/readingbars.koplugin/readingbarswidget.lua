@@ -9,9 +9,8 @@ passed through `px()`, which doubles it on the Clara BW and scales it the same
 way the rest of KOReader scales on other screens.
 ]]
 
-local Blitbuffer = require("ffi/blitbuffer")
 local Device = require("device")
-local Font = require("ui/font")
+local DesignTokens = require("ui/designtokens")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local IconWidget = require("ui/widget/iconwidget")
@@ -26,47 +25,23 @@ local Screen = Device.screen
 -- One place to change it while tuning on the device.
 local REFRESH_MODE = "ui"
 
--- Colours, as the nearest of the screen's 16 greys.
-local INK = Blitbuffer.COLOR_GRAY_1        -- #17171C
-local PAPER = Blitbuffer.COLOR_WHITE
-local ACTIVE_FILL = Blitbuffer.COLOR_GRAY_D -- #DDDDDD
-local VALUE_GREY = Blitbuffer.COLOR_GRAY_7  -- #73737A
-local DISABLED_GREY = Blitbuffer.COLOR_GRAY_9 -- #999999
+local INK = DesignTokens.colour.ink
+local PAPER = DesignTokens.colour.paper
+local ACTIVE_FILL = DesignTokens.colour.active
+local VALUE_GREY = DesignTokens.colour.value
+local DISABLED_GREY = DesignTokens.colour.disabled
 
--- Design units to screen pixels. Screen:scaleBySize(1000) is 1787 on the
--- Clara BW (1072 x 1448), so this is exactly x2 there.
-local CLARA_BW_SCALE_PER_1000 = 1787
-local scale = 2 * Screen:scaleBySize(1000) / CLARA_BW_SCALE_PER_1000
-local function px(v)
-    return math.floor(v * scale + 0.5)
-end
--- Lines never vanish, however small the screen.
-local function line(v)
-    return math.max(1, px(v))
-end
+local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
 
--- Font:getFace() scales the size it is given; ask for the size that lands on
--- the pixel size we want.
-local function face(name, design_size)
-    return Font:getFace(name, px(design_size) / (Screen:scaleBySize(1000) / 1000))
-end
+local FONT_REGULAR = DesignTokens.font.regular
+local FONT_BOLD = DesignTokens.font.bold
 
--- KOReader ships Noto Sans in Regular and Bold only, so Semi Bold uses Bold.
-local FONT_REGULAR = "cfont"  -- NotoSans-Regular
-local FONT_BOLD = "tfont"     -- NotoSans-Bold
-
--- The design uses Inter, whose ascender is 0.96875 em. A text box placed at
--- `top` in the design has its baseline at top + 0.96875 * size.
 -- Width of a text, for reserving room.
 local function widthOf(text, text_face)
     local widget = TextWidget:new{ text = text, face = text_face, padding = 0 }
     local w = widget:getWidth()
     widget:free()
     return w
-end
-
-local function baselineOf(top, size)
-    return top + 0.96875 * size
 end
 
 local D = { -- the design, as drawn at 536 x 724
@@ -79,7 +54,7 @@ local D = { -- the design, as drawn at 536 x 724
     title = { size = 18, baseline = baselineOf(12, 18) },
     author = { size = 12, baseline = baselineOf(37, 12) },
     clock = { size = 14, baseline = baselineOf(15, 14), right = 520 },
-    battery = { right = 457, y = 16, w = 30, h = 15, border = 2, radius = 3,
+    battery = { right = 457, y = 16, w = 30, h = 15, border = 2, corner = 3,
                 nub_w = 3, nub_h = 7, fill_inset = 4, fill_h = 7, gap_to_clock = 8 },
     rule = { y = 58, right = 520, h = 0.5 },
     controls = { cell_w = 56, top = 59, active_w = 46, active_h = 40, active_r = 8 },
@@ -332,7 +307,7 @@ function ReadingBars:paintBattery(bb)
     local b = D.battery
     local r = self.battery
     local color = self.battery_level and INK or DISABLED_GREY
-    bb:paintBorder(r.x, r.y, r.w, r.h, px(b.border), color, px(b.radius))
+    bb:paintBorder(r.x, r.y, r.w, r.h, px(b.border), color, px(b.corner))
     local nub_h = px(b.nub_h)
     bb:paintRect(r.x + r.w, r.y + math.floor((r.h - nub_h) / 2), px(b.nub_w), nub_h, color)
     if self.battery_level then
@@ -382,6 +357,14 @@ function ReadingBars:paintTo(bb, x, y)
     self:paintBottom(bb)
 end
 
+-- Where popovers and layers opened from the bars may go: between the bars, 11 below
+-- the top bar's line and 13 above the bottom bar's, 12 in from each side (design).
+function ReadingBars:layerBounds()
+    local top = self.top_h + self.top_line + px(11)
+    local bottom = self.dimen.h - self.bottom_h - self.bottom_line - px(13)
+    return Geom:new{ x = px(12), y = top, w = self.dimen.w - 2 * px(12), h = bottom - top }
+end
+
 -- Ask for a screen refresh of the bars only, never the page between them.
 function ReadingBars:refreshBars(widget)
     UIManager:setDirty(widget, REFRESH_MODE, self.top_region, self.cover_bb ~= nil)
@@ -389,7 +372,9 @@ function ReadingBars:refreshBars(widget)
 end
 
 function ReadingBars:refreshCell(name)
-    UIManager:setDirty(self, REFRESH_MODE, self.cells[name])
+    -- "all": the bars' shadows darken what is under them, so what is under them
+    -- is repainted first, or a repaint of the bars alone would darken it twice.
+    UIManager:setDirty("all", REFRESH_MODE, self.cells[name])
 end
 
 function ReadingBars:onShow()
@@ -403,7 +388,7 @@ function ReadingBars:scheduleClock()
         self:updateStatus()
         -- Clock and battery only; they keep their room, so nothing else moves.
         local r = self.battery
-        UIManager:setDirty(self, REFRESH_MODE, Geom:new{ x = r.x, y = 0, w = self.dimen.w - r.x, h = px(D.rule.y) })
+        UIManager:setDirty("all", REFRESH_MODE, Geom:new{ x = r.x, y = 0, w = self.dimen.w - r.x, h = px(D.rule.y) })
         self:scheduleClock()
     end
     -- On the next minute.
@@ -421,7 +406,7 @@ end
 -- Refresh what the bars say, after the page moved under them.
 function ReadingBars:onPageMoved()
     self:update()
-    UIManager:setDirty(self, REFRESH_MODE, self.bottom_region)
+    UIManager:setDirty("all", REFRESH_MODE, self.bottom_region)
 end
 
 function ReadingBars:hit(name, pos)

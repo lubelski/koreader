@@ -41,6 +41,7 @@ describe("Reading bars plugin", function()
 
     after_each(function()
         closeOldScreens()
+        plugin:closeLayeredMenu()
         plugin:dismiss(true)
     end)
 
@@ -88,13 +89,29 @@ describe("Reading bars plugin", function()
         assert.is_true(UIManager:isWidgetShown(bars))
     end)
 
-    it("opens the old top menu from the dots", function()
+    it("opens the reader menu as a layered menu from the dots", function()
         G_reader_settings:makeTrue("reading_bars_on_tap")
         tapTopOfPage()
         local cell = plugin.bars.cells.menu
         plugin.bars:handleEvent(tapAt(cell.x + cell.w / 2, cell.y + cell.h / 2))
-        assert.is_not_nil(readerui.menu.menu_container)
+        assert.is_not_nil(plugin.layered_menu)
+        assert.is_true(UIManager:isWidgetShown(plugin.layered_menu))
+        assert.is_nil(readerui.menu.menu_container)
         assert.is_true(plugin.bars:isActive("menu"))
+        -- One row per tab of the old menu.
+        assert.are.equal(#readerui.menu.tab_item_table, #plugin.layered_menu.layers[1].item_table)
+        -- Old code that closes the reader menu closes the layered menu too.
+        readerui.menu:onTapCloseMenu()
+        assert.is_nil(plugin.layered_menu)
+    end)
+
+    it("still opens the old menu on a swipe down", function()
+        G_reader_settings:makeTrue("reading_bars_on_tap")
+        readerui:handleEvent(Event:new("Gesture", {
+            ges = "swipe", direction = "south", distance = 100,
+            pos = Geom:new{ x = Screen:getWidth() / 2, y = 10, w = 0, h = 0 }, time = require("ui/time").now(),
+        }))
+        assert.is_not_nil(readerui.menu.menu_container)
     end)
 
     it("keeps the page count and chapter true when the page moves under the bars", function()

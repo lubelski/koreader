@@ -11,12 +11,22 @@ The setting is off by default; when it is off, nothing changes.
 ]]
 
 local Device = require("device")
+local LayeredMenu = require("ui/widget/layeredmenu")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local ReadingBarsWidget = require("readingbarswidget")
 local _ = require("gettext")
 
 local SETTING = "reading_bars_on_tap"
+
+-- A few items of the reader menu, by id, tagged with the kind of row they are,
+-- as examples of the `row_kind` field (the old tables cannot say that a callback
+-- opens a dialog).
+local EXAMPLE_ROW_KINDS = {
+    go_to = "dialog",
+    skim_to = "dialog",
+    book_info = "dialog",
+}
 
 -- The core zones whose tap opens the old top menu or bottom panel.
 local REPLACED_ZONES = {
@@ -78,6 +88,7 @@ function ReadingBars:onReaderReady()
 end
 
 function ReadingBars:onSetDimensions()
+    self:closeLayeredMenu()
     self:dismiss(true)
     self:registerZones()
 end
@@ -108,7 +119,7 @@ function ReadingBars:show()
             back = function() self:leaveBook() end,
             text = function(name) self:openOver(name, function() self.ui.config:onShowConfigMenu() end) end,
             light = function(name) self:openOver(name, function() Device:showLightDialog() end) end,
-            menu = function(name) self:openOver(name, function() self.ui.menu:onShowMenu() end) end,
+            menu = function(name) self:openOver(name, function() self:showLayeredMenu() end) end,
             contents = function(name) self:openOver(name, function() self.ui.toc:onShowToc() end) end,
         },
     }
@@ -149,6 +160,47 @@ function ReadingBars:openOver(name, open)
     end
 end
 
+-- Tag items in a menu tree (static sub-menus only) with the example row kinds.
+local function tagRowKinds(item_table)
+    for _, item in ipairs(item_table) do
+        if item.id and EXAMPLE_ROW_KINDS[item.id] and not item.row_kind then
+            item.row_kind = EXAMPLE_ROW_KINDS[item.id]
+        end
+        if type(item.sub_item_table) == "table" then tagRowKinds(item.sub_item_table) end
+    end
+end
+
+-- The reader's menu tree (the old top menu's tabs and everything under them) as
+-- a layered menu, anchored to the dots. Swiping down still opens the old menu.
+function ReadingBars:showLayeredMenu()
+    local menu = self.ui.menu
+    if not menu.tab_item_table then menu:setUpdateItemTable() end
+    for _, tab in ipairs(menu.tab_item_table) do tagRowKinds(tab) end
+    local bars = self.bars
+    self.layered_menu = LayeredMenu:new{
+        title = _("Menu"),
+        item_table = LayeredMenu.itemsFromTabs(menu.tab_item_table),
+        design_w = 274,
+        anchor = bars.cells.menu,
+        bounds = bars:layerBounds(),
+        close_callback = function() self.layered_menu = nil end,
+    }
+    UIManager:show(self.layered_menu)
+    -- Menu items written for the old menu close it through ReaderMenu; close ours too.
+    if not menu._readingbars_close_hooked then
+        menu._readingbars_close_hooked = true
+        local onCloseReaderMenu = menu.onCloseReaderMenu
+        menu.onCloseReaderMenu = function(this, ...)
+            if self.layered_menu then self.layered_menu:closeAll() end
+            return onCloseReaderMenu(this, ...)
+        end
+    end
+end
+
+function ReadingBars:closeLayeredMenu()
+    if self.layered_menu then self.layered_menu:closeAll() end
+end
+
 -- Keep what the bars say true when the page moves under them.
 function ReadingBars:onPageUpdate()
     if self.bars then self.bars:onPageMoved() end
@@ -156,6 +208,7 @@ end
 ReadingBars.onPosUpdate = ReadingBars.onPageUpdate
 
 function ReadingBars:onCloseDocument()
+    self:closeLayeredMenu()
     self:dismiss(true)
     if self.cover_bb then self.cover_bb:free() end
     self.cover_bb = nil
