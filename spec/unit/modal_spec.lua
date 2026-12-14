@@ -232,5 +232,44 @@ describe("Modals", function()
             press(box, "main")
             assert.are.equal("b", chosen)
         end)
+
+        it("pages a long pick with a strip at each end and with swipes, and counts nothing", function()
+            local items = {}
+            for i = 1, 60 do table.insert(items, { id = i, text = "Choice " .. i }) end
+            local box = ModalList.pick{ title = "Pick", items = items, current = 1 }
+            UIManager:show(box)
+            local pick, area = box.content, box:contentArea()
+            assert.are.equal(1, pick.pinned)
+            assert.are.same({ false, true }, { pick:hasMore() })
+            -- The strips are shorter than a row and sit round the page of others.
+            local up, down = pick:stripRect(true, area), pick:stripRect(false, area)
+            local first, last = pick:slotRect(2, area), pick:slotRect(1 + pick.per_page, area)
+            assert.is_true(up.h < first.h)
+            assert.are.equal(up.y + up.h, first.y)
+            assert.are.equal(last.y + last.h, down.y)
+            assert.is_true(down.y + down.h <= area.y + area.h)
+            -- A tap on the foot strip, then on the top one.
+            pick:onTap(Geom:new{ x = down.x + 20, y = down.y + 4, w = 0, h = 0 }, area)
+            assert.are.equal(2, pick.page)
+            assert.are.same({ true, true }, { pick:hasMore() })
+            pick:onTap(Geom:new{ x = up.x + 20, y = up.y + 4, w = 0, h = 0 }, area)
+            assert.are.equal(1, pick.page)
+            pick:onTap(Geom:new{ x = up.x + 20, y = up.y + 4, w = 0, h = 0 }, area)
+            assert.are.equal(1, pick.page) -- nothing earlier: nothing happens
+            -- Swipes.
+            pick:onSwipe({ direction = "north" }, area)
+            assert.are.equal(2, pick.page)
+            pick:onSwipe({ direction = "south" }, area)
+            assert.are.equal(1, pick.page)
+            pick:onSwipe({ direction = "west" }, area)
+            assert.are.equal(1, pick.page)
+            -- The last page has nothing later, and a search goes back to the first page.
+            pick.page = math.ceil(59 / pick.per_page)
+            assert.are.same({ true, false }, { pick:hasMore() })
+            pick:setQuery("Choice 5")
+            assert.are.equal(1, pick.page)
+            box:paintTo(require("device").screen.bb, 0, 0)
+            box:close()
+        end)
     end)
 end)

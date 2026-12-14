@@ -22,7 +22,6 @@ local Geom = require("ui/geometry")
 local LibraryPieces = require("ui/widget/librarypieces")
 local MenuLayerRow = require("ui/widget/menulayerrow")
 local ModalBox = require("ui/widget/modalbox")
-local T = require("ffi/util").template
 local _ = require("gettext")
 
 local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
@@ -36,7 +35,9 @@ local D = {
     arrange = { row_h = 56, top_pad = 8, label_size = 15, arrow_size = 20,
                 up_x = 376, down_x = 424, arrow_w = 20, cell_w = 48 },
     pick = { field_top = 12, field_h = 38, field_corner = 6, field_pad = 14, rows_top = 60,
-             hint_size = 15, more_size = 13 },
+             hint_size = 15, more_size = 13,
+             -- The strips that turn the page: shorter than a row, a chevron alone.
+             strip_h = 28, chevron = { half = 7, t = 1.5 } },
 }
 
 -- Paint a hairline between rows, inside the box's inset.
@@ -189,11 +190,13 @@ Pick.__index = Pick
 function Pick:height(w, max_h)
     self.w = w
     local p = D.pick
-    -- As many rows as fit: the current choice, a page of others, and the "more" row.
-    local rows = math.floor((max_h - px(p.rows_top) - px(D.bottom_pad)) / px(D.row_h))
-    self.slots = math.max(3, rows)
-    self.per_page = self.slots - 2
-    return px(p.rows_top) + self.slots * px(D.row_h) + px(D.bottom_pad)
+    -- The current choice stays at the top. Under it, a page of the others between two
+    -- strips that turn the page. The strips keep their room whether or not there is
+    -- more, so nothing moves as a search narrows the list.
+    self.pinned = self:itemById(self.current) and 1 or 0
+    local room = max_h - px(p.rows_top) - px(D.bottom_pad) - 2 * px(p.strip_h) - self.pinned * px(D.row_h)
+    self.per_page = math.max(1, math.floor(room / px(D.row_h)))
+    return px(p.rows_top) + (self.pinned + self.per_page) * px(D.row_h) + 2 * px(p.strip_h) + px(D.bottom_pad)
 end
 
 function Pick:filtered()
@@ -219,9 +222,33 @@ function Pick:fieldRect(area)
     return Geom:new{ x = area.x + px(D.inset), y = area.y + px(p.field_top), w = area.w - 2 * px(D.inset), h = px(p.field_h) }
 end
 
+-- Where row `slot` is drawn: the current choice first (when there is one), then the page
+-- of others under the strip.
 function Pick:slotRect(slot, area)
-    return Geom:new{ x = area.x + line(1), y = area.y + px(D.pick.rows_top) + (slot - 1) * px(D.row_h),
-        w = area.w - 2 * line(1), h = px(D.row_h) }
+    local y = area.y + px(D.pick.rows_top) + (slot - 1) * px(D.row_h)
+    if slot > self.pinned then y = y + px(D.pick.strip_h) end
+    return Geom:new{ x = area.x + line(1), y = y, w = area.w - 2 * line(1), h = px(D.row_h) }
+end
+
+-- The strip above the page of others (`up`), or the one below it.
+function Pick:stripRect(up, area)
+    local y = area.y + px(D.pick.rows_top) + self.pinned * px(D.row_h)
+    if not up then y = y + px(D.pick.strip_h) + self.per_page * px(D.row_h) end
+    return Geom:new{ x = area.x + line(1), y = y, w = area.w - 2 * line(1), h = px(D.pick.strip_h) }
+end
+
+--- Whether there are others before this page, and after it.
+function Pick:hasMore()
+    return self.page > 1, #self:filtered() > self.page * self.per_page
+end
+
+--- Turn the page by `step`, if there is a page that way.
+function Pick:turn(step, area)
+    local earlier, later = self:hasMore()
+    if (step < 0 and not earlier) or (step > 0 and not later) then return false end
+    self.page = self.page + step
+    self:refreshRows(area)
+    return true
 end
 
 function Pick:itemById(id)
@@ -256,21 +283,23 @@ function Pick:paintTo(bb, x, y, w)
         paintRow(bb, row, x, rect.y)
     end
     self.slot_items = rows
-    -- How many more.
-    local after = #list - (first + self.per_page - 1)
-    local more_rect = self:slotRect(self.slots, area)
-    local more_text
-    if after > 0 then
-        more_text = T(_("↓ %1 more"), after)
-    elseif self.page > 1 then
-        more_text = _("↑ Back to the first")
-    elseif #list == 0 and self.query and self.query ~= "" then
-        more_text = _("Nothing matches")
+    -- The strips: a chevron when there is more that way, and a rule on the list's side.
+    local earlier, later = self:hasMore()
+    local c = p.chevron
+    local half, t = px(c.half), math.max(2, px(c.t))
+    for _, up in ipairs({ true, false }) do
+        local rect = self:stripRect(up, area)
+        if (up and earlier) or (not up and later) then
+            DesignTokens.paintChevron(bb, rect.x + math.floor(rect.w / 2),
+                rect.y + math.floor((rect.h - half - t) / 2), half, t, up)
+        end
+        hairline(bb, x, up and rect.y + rect.h or rect.y, w)
     end
-    if more_text then
-        local more = LibraryPieces.text(more_text, face(font.italic, p.more_size), colour.value)
-        LibraryPieces.paintAtBaseline(bb, more, x + px(D.inset), more_rect.y + px(baselineOf(8, p.more_size)))
-        more:free()
+    if #list == 0 and self.query and self.query ~= "" then
+        local first_row = self:slotRect(self.pinned + 1, area)
+        local none = LibraryPieces.text(_("Nothing matches"), face(font.italic, p.more_size), colour.value)
+        LibraryPieces.paintAtBaseline(bb, none, x + px(D.inset), first_row.y + px(baselineOf(8, p.more_size)))
+        none:free()
     end
 end
 
@@ -279,14 +308,10 @@ function Pick:onTap(pos, area)
         if self.on_field_tap then self.on_field_tap() end
         return
     end
-    local more_rect = self:slotRect(self.slots, area)
-    if more_rect:contains(pos) then
-        local list = self:filtered()
-        local after = #list - (self.page * self.per_page)
-        if after > 0 then self.page = self.page + 1 elseif self.page > 1 then self.page = 1 else return end
-        self:refreshRows(area)
-        return
-    end
+    if self:stripRect(true, area):contains(pos) then return self:turn(-1, area) end
+    local foot = self:stripRect(false, area)
+    foot.h = foot.h + px(D.bottom_pad) -- the padding under it is part of the target
+    if foot:contains(pos) then return self:turn(1, area) end
     for slot, item in ipairs(self.slot_items or {}) do
         if self:slotRect(slot, area):contains(pos) then
             if self.chosen ~= item.id then
@@ -300,8 +325,14 @@ end
 
 function Pick:refreshRows(area)
     local top = self:slotRect(1, area)
-    local bottom = self:slotRect(self.slots, area)
+    local bottom = self:stripRect(false, area)
     self.box:refresh(Geom:new{ x = area.x, y = top.y, w = area.w, h = bottom.y + bottom.h - top.y })
+end
+
+-- A swipe up or down turns the page, as the strips do: up for what comes later.
+function Pick:onSwipe(ges, area)
+    if ges.direction == "north" then return self:turn(1, area) end
+    if ges.direction == "south" then return self:turn(-1, area) end
 end
 
 function Pick:setQuery(query)

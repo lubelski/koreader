@@ -312,15 +312,6 @@ function MenuLayer:paintCaret(bb, bw)
     bb:paintRect(self.caret.x - math.floor(cover / 2), edge_y, cover, bw, colour.paper)
 end
 
--- A chevron of two strokes `t` thick, pointing up or down, centred on `cx`, its top at `y`.
-local function paintChevron(bb, cx, y, half, t, up)
-    for k = 0, half do
-        local row = up and k or half - k
-        bb:paintRect(cx - k, y + row, 1, t, colour.ink)
-        bb:paintRect(cx + k, y + row, 1, t, colour.ink)
-    end
-end
-
 --- Whether there are rows before this page, and after it.
 function MenuLayer:hasMore()
     local first = self:firstIndex()
@@ -337,7 +328,7 @@ function MenuLayer:paintPager(bb)
     local function strip(slot, up, shown)
         if not shown then return end
         local rect = self:slotRect(slot)
-        paintChevron(bb, self.x + math.floor(self.w / 2), rect.y + math.floor((rect.h - half - t) / 2), half, t, up)
+        DesignTokens.paintChevron(bb, self.x + math.floor(self.w / 2), rect.y + math.floor((rect.h - half - t) / 2), half, t, up)
     end
     strip(1, true, earlier)
     strip(self.slots, false, later)
