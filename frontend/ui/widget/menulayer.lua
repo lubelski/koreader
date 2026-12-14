@@ -223,6 +223,12 @@ function MenuLayer:isActive(i)
     return dialog ~= nil and require("ui/uimanager"):isWidgetShown(dialog)
 end
 
+-- Whether row `i` takes the dotted fill across its width: an active row, unless it is a
+-- slider, whose door alone is drawn open.
+function MenuLayer:isFilled(i)
+    return self:isActive(i) and not (self.rows and self.rows[i] and self.rows[i].kind == "slider")
+end
+
 --- Paint the layers' shadow under a box (also used by the modal).
 function MenuLayer.paintBoxShadow(bb, x, y, w, h)
     DesignTokens.paintBoxShadow(bb, x, y, w, h)
@@ -245,14 +251,14 @@ function MenuLayer:paintTo(bb)
     local first = self:firstIndex()
     local last = math.min(#self.item_table, first + self.per_page - 1)
     for i = first, last do
-        if self:isActive(i) then
+        if self:isFilled(i) then
             local rect = self:rowRect(i)
             DesignTokens.paintActiveFill(bb, x + bw, rect.y, w - 2 * bw, rect.h)
         end
     end
     local inset = px(D.inset)
     for i = first + 1, last do
-        if not self:isActive(i) and not self:isActive(i - 1) then
+        if not self:isFilled(i) and not self:isFilled(i - 1) then
             local rect = self:rowRect(i)
             local thick = self.item_table[i - 1].separator and line(SEPARATOR_RULE) or line(D.hairline)
             bb:paintRect(x + inset, rect.y, w - 2 * inset, thick, colour.ink)
@@ -260,7 +266,11 @@ function MenuLayer:paintTo(bb)
     end
     for i = first, last do
         local rect = self:rowRect(i)
-        self.rows[i]:paintTo(bb, x, rect.y)
+        local row = self.rows[i]
+        if row.kind == "slider" and row.door_x and (row.door_open or false) ~= self:isActive(i) then
+            row.door_open = self:isActive(i)
+        end
+        row:paintTo(bb, x, rect.y)
     end
     if self.paged then self:paintPager(bb) end
 end

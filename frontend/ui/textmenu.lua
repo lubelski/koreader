@@ -7,9 +7,14 @@ interface off nothing changes.
 A layered menu (@{ui.widget.layeredmenu}) anchored on "Aa":
 
 * Font: the font in use; opens the font list (ReaderFont's own list) as choose-one rows.
-* Size: a rail that lands on whole sizes, and minus and plus that move by half a point.
+* Size: a rail that lands on whole sizes.
 * Margins: one stop per stock preset of the left and right margins.
-* Line spacing: a rail that lands on the stock presets, and minus and plus by 1%.
+* Line spacing: a rail that lands on the stock presets.
+
+Each of these, and Weight and Contrast, has a door at its rail's end: a layer with the
+value a fine step at a time (the stock panel's own step), "Back to the default" and
+"Make this the default" (what a long press did in the stock panel). Margins' door has
+Left and Right on their own.
 * More font styling: Weight and Contrast (one stop per stock value), the book's own
   fonts, and Rendering (hinting, kerning, render mode, zoom, image scaling).
 * Page layout: Justify, Paragraph indent and Paragraph gap (the book's own, none,
@@ -116,7 +121,7 @@ local function ticks(positions, last, middle)
 end
 
 --[[--
-A slider over an option's presets, one stop each, with no stepper: few stops, a long
+A slider over an option's presets, one stop each: few stops, a long
 rail. A value set elsewhere that is no preset shows at the nearest one.
 ]]
 function TextMenu.presetSlider(ui, name, nearest_of)
@@ -146,7 +151,7 @@ end
 
 --[[--
 A slider over a range of numbers, from `low` to `high` by `step`: the rail lands on
-multiples of `snap` (in steps), minus and plus move one step. Ticks at `marks`.
+multiples of `snap` (in steps). Finer steps are behind the slider's door. Ticks at `marks`.
 ]]
 function TextMenu.rangeSlider(ui, name, low, high, step, snap, marks, middle)
     local last = math.floor((high - low) / step + 0.5)
@@ -154,7 +159,7 @@ function TextMenu.rangeSlider(ui, name, low, high, step, snap, marks, middle)
     for _, m in ipairs(marks) do table.insert(positions, math.floor((m - low) / step + 0.5)) end
     local t, long = ticks(positions, last, middle and math.floor((middle - low) / step + 0.5))
     return {
-        stops = last + 1, snap = snap, stepper = true,
+        stops = last + 1, snap = snap,
         ticks = t, long_ticks = long,
         get = function()
             local value = tonumber(TextMenu.current(ui, name)) or low
@@ -162,6 +167,88 @@ function TextMenu.rangeSlider(ui, name, low, high, step, snap, marks, middle)
         end,
         set = function(position) TextMenu.apply(ui, name, low + position * step) end,
     }
+end
+
+--- The reader's default for option `name`: what a book never opened before gets (the
+-- default saved for all books, else the option's own), as Configurable:loadDefaults reads it.
+function TextMenu.defaultOf(name)
+    local saved = G_reader_settings:readSetting(CreOptions.prefix .. "_" .. name)
+    if saved ~= nil then return saved end
+    return TextMenu.option(name).default_value
+end
+
+--- Make the book's value of `name` the default for all books, as a long press on a
+-- value in the stock panel does (ConfigDialog:onMakeDefault), without its confirmation.
+function TextMenu.makeDefault(ui, name)
+    local value = TextMenu.current(ui, name)
+    if type(value) == "table" then
+        local copy = {}
+        for k, v in pairs(value) do copy[k] = v end
+        value = copy
+    end
+    G_reader_settings:saveSetting(CreOptions.prefix .. "_" .. name, value)
+end
+
+function TextMenu.isDefault(ui, name)
+    return same(TextMenu.current(ui, name), TextMenu.defaultOf(name))
+end
+
+--[[--
+The two rows every door ends with: "Back to the default" (showing it, through
+`label_of`) and "Make this the default". Both are off while the value is the default.
+]]
+function TextMenu.defaultRows(ui, name, label_of)
+    local function notDefault() return not TextMenu.isDefault(ui, name) end
+    return {
+        {
+            text = _("Back to the default"), row_kind = "action", keep_menu_open = true,
+            value_func = function() return label_of(TextMenu.defaultOf(name)) end,
+            enabled_func = notDefault,
+            callback = function() TextMenu.apply(ui, name, TextMenu.defaultOf(name)) end,
+        },
+        {
+            text = _("Make this the default"), row_kind = "action", keep_menu_open = true,
+            enabled_func = notDefault,
+            callback = function() TextMenu.makeDefault(ui, name) end,
+        },
+    }
+end
+
+--[[--
+A number row: `get` and `set` the value, moving by `step` between `low` and `high`,
+shown through `label_of`.
+]]
+function TextMenu.numberRow(text, get, set, step, low, high, label_of)
+    local function move(direction)
+        local value = (tonumber(get()) or low) + direction * step
+        value = math.floor(value / step + 0.5) * step -- keep to the step's grid (0.1 + 0.2)
+        value = math.max(low, math.min(high, value))
+        if value ~= get() then set(value) end
+    end
+    return {
+        text = text, row_kind = "number",
+        value_func = function() return label_of(get()) end,
+        decrease_callback = function() move(-1) end,
+        increase_callback = function() move(1) end,
+    }
+end
+
+-- A door for a single-number option: a number row, then the default rows.
+local function numberDoor(ui, text, name, step, low, high, label_of)
+    return function()
+        local rows = { TextMenu.numberRow(text,
+            function() return TextMenu.current(ui, name) end,
+            function(value) TextMenu.apply(ui, name, value) end,
+            step, low, high, label_of) }
+        for _, row in ipairs(TextMenu.defaultRows(ui, name, label_of)) do table.insert(rows, row) end
+        return rows
+    end
+end
+
+-- The stock fine step for option `name` (its "more" spin), and its range.
+local function fineStep(name)
+    local more = TextMenu.option(name).more_options_param or {}
+    return more.value_step or 1, more.value_min, more.value_max
 end
 
 local function sizeText(value)
@@ -337,28 +424,80 @@ end
 
 local function marginsNearest(v) return type(v) == "table" and v[1] or v end
 
+local function percentText(value) return math.floor((tonumber(value) or 0) + 0.5) .. "%" end
+
+local function marginsText(value)
+    local option = TextMenu.option("h_page_margins")
+    local i = indexOf(option.values, value)
+    if i then return PRESET_NAMES[i] end
+    return type(value) == "table" and (value[1] .. " / " .. value[2]) or tostring(value)
+end
+
+--[[--
+The Margins door: Left and Right on their own, a point at a time, as the stock panel's
+"more" for left and right margins sets them (one `h_page_margins` value of two
+numbers, then SetPageHorizMargins), and the default rows.
+]]
+local function marginsDoor(ui)
+    local more = TextMenu.option("h_page_margins").more_options_param
+    local function side(i, text, step, low, high)
+        return TextMenu.numberRow(text,
+            function() return (TextMenu.current(ui, "h_page_margins") or {})[i] end,
+            function(value)
+                local margins = TextMenu.current(ui, "h_page_margins")
+                local new = { margins[1], margins[2] }
+                new[i] = value
+                TextMenu.apply(ui, "h_page_margins", new)
+            end,
+            step, low, high, tostring)
+    end
+    return function()
+        local rows = {
+            side(1, _("Left"), more.left_step, more.left_min, more.left_max),
+            side(2, _("Right"), more.right_step, more.right_min, more.right_max),
+        }
+        for _, row in ipairs(TextMenu.defaultRows(ui, "h_page_margins", marginsText)) do table.insert(rows, row) end
+        return rows
+    end
+end
+
 local function fontStylingItems(ui)
     local weight_labels = { "−1", C_("Font weight", "Light"), C_("Font weight", "Regular"), "+½",
         C_("Font weight", "Medium"), "+1½", C_("Font weight", "Bold") }
     local gamma = TextMenu.option("font_gamma")
-    local contrast_labels = {}
-    for i, g in ipairs(gamma.labels) do
-        contrast_labels[i] = gamma.values[i] == gamma.default_value and C_("Contrast", "Normal") or tostring(g)
-    end
     local function rendering(text, name, labels)
         return deeper(ui, text, name, labels)
     end
+    -- Weight: a preset's name, else the stock "more" spin's own form (+0.25).
+    local weights = TextMenu.option("font_base_weight")
+    local function weightText(value)
+        local i = indexOf(weights.values, value)
+        if i then return weight_labels[i] end
+        return string.format(weights.more_options_param.precision or "%+.2f", tonumber(value) or 0)
+    end
+    -- Contrast: the gamma the value stands for (the stock "more" spin's table), "Normal" at 1.
+    local gamma_table = gamma.more_options_param.value_table
+    local gamma_shift = gamma.more_options_param.value_table_shift or 0
+    local function contrastText(value)
+        if value == gamma.default_value then return C_("Contrast", "Normal") end
+        local g = gamma_table[(tonumber(value) or 0) + gamma_shift]
+        return g and tostring(g) or tostring(value)
+    end
+    local weight_step, weight_low, weight_high = fineStep("font_base_weight")
+    local weight_slider = TextMenu.presetSlider(ui, "font_base_weight")
+    weight_slider.door = numberDoor(ui, _("Weight"), "font_base_weight", weight_step, weight_low, weight_high, weightText)
+    local contrast_slider = TextMenu.presetSlider(ui, "font_gamma")
+    contrast_slider.door = numberDoor(ui, _("Contrast"), "font_gamma", 1, 1 - gamma_shift, #gamma_table - gamma_shift, contrastText)
     return {
         {
             text = _("Weight"), row_kind = "slider",
-            slider = TextMenu.presetSlider(ui, "font_base_weight"),
-            value_func = function() return TextMenu.presetLabel(ui, "font_base_weight", weight_labels,
-                tostring(TextMenu.current(ui, "font_base_weight"))) end,
+            slider = weight_slider,
+            value_func = function() return weightText(TextMenu.current(ui, "font_base_weight")) end,
         },
         {
             text = _("Contrast"), row_kind = "slider",
-            slider = TextMenu.presetSlider(ui, "font_gamma"),
-            value_func = function() return TextMenu.presetLabel(ui, "font_gamma", contrast_labels) end,
+            slider = contrast_slider,
+            value_func = function() return contrastText(TextMenu.current(ui, "font_gamma")) end,
         },
         optionSwitch(ui, _("Use the book's fonts"), "embedded_fonts"),
         {
@@ -438,6 +577,18 @@ end
 function TextMenu.items(ui)
     local sizes = G_defaults:readSetting("DCREREADER_CONFIG_FONT_SIZES")
     local spacing = TextMenu.option("line_spacing").values
+    -- Size: the stock fine-tune step (half a point) and its range, from the panel's "more".
+    local size_more = TextMenu.option("font_fine_tune").more_options_param
+    local size_slider = TextMenu.rangeSlider(ui, "font_size", sizes[1], sizes[#sizes], SIZE_STEP,
+        math.floor(1 / SIZE_STEP + 0.5), sizes, G_defaults:readSetting("DCREREADER_CONFIG_DEFAULT_FONT_SIZE"))
+    size_slider.door = numberDoor(ui, _("Size"), "font_size", size_more.value_step, size_more.value_min,
+        size_more.value_max, function(v) return sizeText(tonumber(v) or 0) end)
+    local spacing_step, spacing_low, spacing_high = fineStep("line_spacing")
+    local spacing_slider = TextMenu.rangeSlider(ui, "line_spacing", spacing[1], spacing[#spacing], LINE_SPACING_STEP,
+        spacing[2] - spacing[1], spacing, TextMenu.option("line_spacing").default_value)
+    spacing_slider.door = numberDoor(ui, _("Line spacing"), "line_spacing", spacing_step, spacing_low, spacing_high, percentText)
+    local margins_slider = TextMenu.presetSlider(ui, "h_page_margins", marginsNearest)
+    margins_slider.door = marginsDoor(ui)
     return {
         {
             text = _("Font"),
@@ -446,20 +597,18 @@ function TextMenu.items(ui)
         },
         {
             text = _("Size"), row_kind = "slider",
-            slider = TextMenu.rangeSlider(ui, "font_size", sizes[1], sizes[#sizes], SIZE_STEP,
-                math.floor(1 / SIZE_STEP + 0.5), sizes, G_defaults:readSetting("DCREREADER_CONFIG_DEFAULT_FONT_SIZE")),
+            slider = size_slider,
             value_func = function() return sizeText(tonumber(TextMenu.current(ui, "font_size")) or 0) end,
         },
         {
             text = _("Margins"), row_kind = "slider",
-            slider = TextMenu.presetSlider(ui, "h_page_margins", marginsNearest),
-            value_func = function() return TextMenu.presetLabel(ui, "h_page_margins", PRESET_NAMES) end,
+            slider = margins_slider,
+            value_func = function() return marginsText(TextMenu.current(ui, "h_page_margins")) end,
         },
         {
             text = _("Line spacing"), row_kind = "slider",
-            slider = TextMenu.rangeSlider(ui, "line_spacing", spacing[1], spacing[#spacing], LINE_SPACING_STEP,
-                spacing[2] - spacing[1], spacing, TextMenu.option("line_spacing").default_value),
-            value_func = function() return math.floor((tonumber(TextMenu.current(ui, "line_spacing")) or 0) + 0.5) .. "%" end,
+            slider = spacing_slider,
+            value_func = function() return percentText(TextMenu.current(ui, "line_spacing")) end,
         },
         {
             text = _("More font styling"),

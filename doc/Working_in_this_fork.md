@@ -116,6 +116,21 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   defaults come from there. Watch for options whose argument is `false` (the
   `args_differ` ones): pick the argument with an `if`, not `and ... or`. Justify drives
   the stock text alignment style tweaks through `ReaderStyleTweak:onToggleStyleTweak`.
+- Slider doors: a slider row may have `slider.door`, a function returning the item
+  table of a layer with finer control. The row draws a 30-wide square with a chevron
+  at the rail's right end (the rail takes the room), and the layered menu opens that
+  layer through `openSubLayer`, with the slider row as `opened_row`, after drawing the
+  door open at the tap (`LayeredMenu:openDoor`). An open slider row is not filled
+  across its width: `MenuLayer:isFilled` leaves the dotted fill to the door alone.
+  The Text menu's doors (`TextMenu.numberRow`, `defaultRows`) step by the stock "more"
+  spin's own step (`more_options_param`), go back to the reader's default
+  (`G_reader_settings` `copt_<name>`, else the option's `default_value`, as
+  `Configurable:loadDefaults` reads it) and make the book's value the default (the
+  same key, as `ConfigDialog:onMakeDefault` writes it). Action rows show a value when
+  `row_kind = "action"` is set outright. A short sub-layer's bottom edge goes level with
+  the tip of the chevron that opened it: `Row:chevronTipY()` finds the middle of the
+  chevron's painted ink (a deeper row's, or a door's), which `openSubLayer` passes to
+  `placeSubLayer`. The slider knob has no shadow, so the ticks under it show.
 - Modals: `frontend/ui/widget/modalbox.lua` (the box: a short bar with the title at the
   left and the close mark at the right, the body, and "big button" cells across the
   foot; with the bars down it brings the shade, `DesignTokens.paintShade`, and a tap on
@@ -157,8 +172,10 @@ a tenth of a second. It then paints the wait's mark at three fills and checks th
 nothing outside the mark changes.
 
 `tools/library-render.sh text-menu` opens the "reading now" book's Text menu from the
-bars, sets the size from the rail and the stepper (checking that inside the menu only
-the Size row changes while the page re-renders under it), and opens each door.
+bars, sets the size from the rail (checking that inside the menu only the Size row
+changes while the page re-renders under it), opens Size's door and steps it (checking
+that outside the door's layer only the Size row changes in the menu), opens the
+other sliders' doors, and opens each of the two doors at the foot.
 
 `tools/library-render.sh contents` opens the "reading now" book's contents page from
 the bars, scrolls it to the top, shows the scroll control, pages down, and taps an

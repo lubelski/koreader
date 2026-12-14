@@ -123,6 +123,15 @@ local scenes = {
             tap(rect.x + row.rail_x + math.floor(row.rail_w * 0.72), rect.y + px(57))
         end)
     end },
+    { "04d-light-the-brightness-door", function()
+        tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(2))
+        UIManager:scheduleIn(0.7, function()
+            local layer = plugin().light_popover.layers[1]
+            local rect, row = layer:rowRect(2), layer.rows[2]
+            local door = row:doorRect()
+            tap(rect.x + door.x + math.floor(door.w / 2), rect.y + door.y + math.floor(door.h / 2))
+        end)
+    end },
     { "04c-light-follow-the-sun", function()
         tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(2))
         UIManager:scheduleIn(0.7, function()

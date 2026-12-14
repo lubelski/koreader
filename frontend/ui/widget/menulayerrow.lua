@@ -9,10 +9,12 @@ A row says what kind it is by what sits at its right-hand end:
 * `choose_one`: a ring, with a dot in the one in force.
 * `number`: the value, then minus and plus. Changes in place.
 * `dialog`: the label ends in "…"; the current value at the right.
-* `action`: a label and nothing else.
+* `action`: a label; with `row_kind = "action"` and a `value` or `value_func`, that
+  value at the right too.
 * `info`: a value only; a tap does nothing.
 * `slider`: a taller row, the value at the right of the label and a rail under it,
-  with a knob; optionally a boxed minus and plus at the rail's right. See `slider`.
+  with a knob; optionally a door at the rail's right: a square button with a
+  chevron that opens a layer with finer control. See `slider`.
 
 Old menu item tables map to kinds by `MenuLayerRow.kindOf()`. An item may name its
 kind outright in the optional field `row_kind`, which wins.
@@ -26,8 +28,9 @@ Fields a row reads from an item, besides the usual menu ones (`text`, `text_func
 * `decrease_callback`, `increase_callback`: the minus and plus of a `number` row.
 * `slider`: for a `slider` row, `{ stops = n, get = function() return position end,
   set = function(position) end, snap = k (optional: a tap or drag lands on a multiple
-  of k positions), stepper = true (a boxed minus and plus, one position each),
-  ticks = { positions }, long_ticks = { positions } }`. Positions run 0 to n - 1.
+  of k positions), door = function() return item_table end (optional: the layer the
+  door opens), ticks = { positions }, long_ticks = { positions } }`. Positions run 0
+  to n - 1. The layered menu draws the door open while its layer is open (`door_open`).
 
 @module ui.widget.menulayerrow
 ]]
@@ -64,11 +67,10 @@ local D = {
     info = { d = 14, centre_after_label = 14, top = 13, i_size = 10.5, tap_half = 20 },
     -- A slider row (the light popover, drawn 324 wide), y from the row's top.
     slider = { h = 92, left = 18, right_gap = 18, rail_y = 54, rail_h = 6,
-               tick_y = 67, tick_h = 4, long_tick_h = 6,
+               tick_y = 67, tick_h = 6, long_tick_h = 8, -- (75 at most, clear of the row's foot at 92)
                knob_w = 22, knob_h = 28, knob_y = 43, knob_corner = 3,
-               shadow_dx = 2, shadow_dy = 3, shadow_h = 26,
                grip_dx = { 7, 11, 15 }, grip_y = 9, grip_h = 10,
-               stepper_w = 60, stepper_h = 30, stepper_y = 41, stepper_corner = 6, sign_size = 16,
+               door_w = 30, door_y = 41, door_corner = 0, door_chevron_size = 16,
                tap_top = 32, tap_bottom = 80 },
 }
 MenuLayerRow.HEIGHT = D.h
@@ -144,7 +146,7 @@ function Row:evaluate()
     self.value = item.value_func and item.value_func() or item.value
     if self.kind == "switch" then
         self.value = self.checked and (self.value or _("On")) or _("Off")
-    elseif self.kind == "action" or self.kind == "choose_one" then
+    elseif (self.kind == "action" and item.row_kind ~= "action") or self.kind == "choose_one" then
         self.value = nil
     end
     self.value = self.value ~= nil and tostring(self.value) or nil
@@ -156,7 +158,8 @@ end
 -- A string that changes whenever what the row shows changes.
 function Row:signature()
     return table.concat({ self.kind, self.text, tostring(self.enabled), tostring(self.checked),
-                          tostring(self.value), tostring(self.has_info), tostring(self.position) }, "\1")
+                          tostring(self.value), tostring(self.has_info), tostring(self.position),
+                          tostring(self.door_open) }, "\1")
 end
 
 local function text(str, text_face, colour_value, max_width)
@@ -225,19 +228,70 @@ function Row:layout()
     end
 end
 
--- The rail, the stepper and the knob of a slider row (x relative to the row).
+-- The rail, the door and the knob of a slider row (x relative to the row).
 function Row:layoutSlider(ink)
     local sl = D.slider
     local slider = self.item.slider or {}
     self.rail_x = px(sl.left)
     local rail_right = self.w - px(sl.left)
-    if slider.stepper then
-        self.stepper_x = self.w - px(D.right) - px(sl.stepper_w)
-        rail_right = self.stepper_x - px(sl.right_gap)
-        self.minus = text("−", face(font.regular, sl.sign_size), ink)
-        self.plus = text("+", face(font.regular, sl.sign_size), ink)
+    self.door_x = nil
+    if slider.door then
+        self.door_x = self.w - px(D.right) - px(sl.door_w)
+        rail_right = self.door_x - px(sl.right_gap)
+        self.door_chevron = text("›", face(font.regular, sl.door_chevron_size), ink)
     end
     self.rail_w = rail_right - self.rail_x
+end
+
+-- The middle of a text widget's ink, from its top: where a glyph such as a chevron
+-- actually sits, which is not the middle of its line box.
+local ink_middles = {}
+local function inkMiddle(widget)
+    local key = widget.text .. "\1" .. tostring(widget.face and widget.face.size)
+    if ink_middles[key] then return ink_middles[key] end
+    local Blitbuffer = require("ffi/blitbuffer")
+    local size = widget:getSize()
+    local bb = Blitbuffer.new(math.max(1, size.w), math.max(1, size.h), Blitbuffer.TYPE_BB8)
+    bb:fill(Blitbuffer.COLOR_WHITE)
+    widget:paintTo(bb, 0, 0)
+    local first, last
+    for y = 0, size.h - 1 do
+        for x = 0, size.w - 1 do
+            if bb:getPixel(x, y):getColor8().a < 128 then
+                first = first or y
+                last = y
+                break
+            end
+        end
+    end
+    bb:free()
+    local middle = first and math.floor((first + last) / 2 + 0.5) or math.floor(size.h / 2)
+    ink_middles[key] = middle
+    return middle
+end
+
+--[[--
+The y of the tip of the row's chevron, relative to the row, where it has one: the
+middle of the ink of a deeper row's chevron, or of a slider door's chevron. A short
+layer opened from the row has its bottom edge there. Nil for a row with no chevron.
+]]
+function Row:chevronTipY()
+    if self.kind == "deeper" and self.chevron then
+        local top = px(D.label_baseline) - self.chevron:getBaseline()
+        return top + inkMiddle(self.chevron)
+    end
+    local door = self:doorRect()
+    if door and self.door_chevron then
+        local top = door.y + math.floor((door.h - self.door_chevron:getSize().h) / 2)
+        return top + inkMiddle(self.door_chevron)
+    end
+end
+
+--- The door's square, relative to the row.
+function Row:doorRect()
+    if not self.door_x then return nil end
+    local sl = D.slider
+    return Geom:new{ x = self.door_x, y = px(sl.door_y), w = px(sl.door_w), h = px(sl.door_w) }
 end
 
 --- The slider position under `x` (relative to the row), snapped as the slider asks.
@@ -275,9 +329,7 @@ function Row:partAt(x, y)
     if self.kind == "slider" then
         local sl = D.slider
         if y < px(sl.tap_top) or y >= px(sl.tap_bottom) then return "row" end
-        if self.stepper_x and x >= self.stepper_x then
-            return x >= self.stepper_x + math.floor(px(sl.stepper_w) / 2) and "plus" or "minus"
-        end
+        if self.door_x and x >= self.door_x - px(sl.right_gap) / 2 then return "door" end
         local slack = px(sl.knob_w)
         if x >= self.rail_x - slack and x < self.rail_x + self.rail_w + slack then return "rail" end
         return "row"
@@ -340,31 +392,32 @@ function Row:paintSlider(bb, x, y)
     bb:paintRect(rail_x, rail_y, self.rail_w, rail_h, colour.paper)
     bb:paintBorder(rail_x, rail_y, self.rail_w, rail_h, line(1), ink)
     if knob_cx > rail_x then bb:paintRect(rail_x, rail_y, knob_cx - rail_x, rail_h, ink) end
-    -- The knob: a small shadow, then a white key with three grip lines.
+    -- The knob: a white key with three grip lines, and no shadow (a black one would
+    -- hide the ticks under it).
     local kw, kh = px(sl.knob_w), px(sl.knob_h)
     local kx, ky = knob_cx - math.floor(kw / 2), y + px(sl.knob_y)
     local corner = px(sl.knob_corner)
-    bb:paintRoundedRect(kx + px(sl.shadow_dx), ky + px(sl.shadow_dy), kw, px(sl.shadow_h), ink, corner)
     bb:paintRoundedRect(kx, ky, kw, kh, colour.paper, corner)
     bb:paintBorder(kx, ky, kw, kh, line(1), ink, corner)
     for _, dx in ipairs(sl.grip_dx) do
         bb:paintRect(kx + px(dx), ky + px(sl.grip_y), line(1), px(sl.grip_h), ink)
     end
-    -- The stepper: minus and plus in one box, split down the middle.
-    if self.stepper_x then
-        local sx, sy, sw, sh = x + self.stepper_x, y + px(sl.stepper_y), px(sl.stepper_w), px(sl.stepper_h)
-        bb:paintBorder(sx, sy, sw, sh, line(1), ink, px(sl.stepper_corner))
-        local half = math.floor(sw / 2)
-        bb:paintRect(sx + half, sy, line(1), sh, ink)
-        for i, sign in ipairs({ self.minus, self.plus }) do
-            local cx = sx + (i - 1) * half
-            sign:paintTo(bb, cx + math.floor((half - sign:getWidth()) / 2), sy + math.floor((sh - sign:getSize().h) / 2))
-        end
+    -- The door: a square with a chevron; open (its layer showing) it takes the dotted fill.
+    local door = self:doorRect()
+    if door then
+        local dx, dy = x + door.x, y + door.y
+        bb:paintRect(dx, dy, door.w, door.h, colour.paper)
+        if self.door_open then DesignTokens.paintActiveFill(bb, dx, dy, door.w, door.h) end
+        bb:paintBorder(dx, dy, door.w, door.h, line(1), ink, px(sl.door_corner))
+        local chevron = self.door_chevron
+        chevron:paintTo(bb, dx + math.floor((door.w - chevron:getWidth()) / 2),
+            dy + math.floor((door.h - chevron:getSize().h) / 2))
     end
 end
 
 function Row:free()
-    for _, field in ipairs({ "label", "value_widget", "chevron", "mark", "minus", "plus", "number", "info_ring", "info_i" }) do
+    for _, field in ipairs({ "label", "value_widget", "chevron", "mark", "minus", "plus", "number", "info_ring", "info_i",
+                             "door_chevron" }) do
         if self[field] then
             self[field]:free()
             self[field] = nil

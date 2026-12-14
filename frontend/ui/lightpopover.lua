@@ -6,11 +6,12 @@ the stock dialog is unchanged and is still what the light gestures and menus ope
 A layered menu (@{ui.widget.layeredmenu}) with four rows:
 
 * Light: on or off.
-* Brightness: the value, a rail with a knob, ticks at the tens, and a boxed minus and
-  plus. A tap on the rail, or a drag that ends on it, lands on the nearest ten percent;
-  minus and plus move by one step of the hardware.
-* Warmth: the value and a rail with one stop per hardware position (from the power
-  daemon's `fl_warmth_min` and `fl_warmth_max`). Only on devices with natural light.
+* Brightness: the value, a rail with a knob, ticks at the tens, and a door. A tap on
+  the rail, or a drag that ends on it, lands on the nearest ten percent; the door opens
+  the level a hardware step at a time, and the scale's lowest and highest levels.
+* Warmth: the value and a full-width rail with one stop per hardware position (from the
+  power daemon's `fl_warmth_min` and `fl_warmth_max`), and no door: there is nothing
+  finer. Only on devices with natural light.
 * Follow the sun: the automatic warmth plugin's mode, opening a layer with Off, By the
   sun where I am, By a schedule, and the place and schedule. Only when that plugin is
   loaded.
@@ -56,10 +57,9 @@ function LightPopover.brightnessSlider(powerd)
     if stops - 1 > 20 then
         long = { 0, math.floor((stops - 1) / 2 + 0.5), stops - 1 }
     end
-    return {
+    local slider = {
         stops = stops,
         snap = (stops - 1) * BRIGHTNESS_SNAP_SHARE,
-        stepper = true,
         ticks = ticks, long_ticks = long,
         -- The level kept for the light, also while it is off.
         get = function() return (powerd.fl_intensity or powerd:frontlightIntensity()) - low end,
@@ -73,6 +73,41 @@ function LightPopover.brightnessSlider(powerd)
             end
             powerd:updateResumeFrontlightState()
         end,
+    }
+    slider.door = function() return LightPopover.brightnessDoor(powerd, slider) end
+    return slider
+end
+
+--[[--
+What Brightness's door opens: the level a hardware step at a time, and the two ends of
+the scale, "Lowest" (the lowest level that is still on) and "Highest". No default rows:
+the reader has no default brightness.
+]]
+function LightPopover.brightnessDoor(powerd, slider)
+    local low, high = powerd.fl_min, powerd.fl_max
+    local function levelText(level) return percent(level, low, high) .. "%" end
+    local function level() return low + slider.get() end
+    local function setLevel(l) slider.set(math.max(0, math.min(high - low, l - low))) end
+    local function goTo(l)
+        return function() if level() ~= l or not powerd:isFrontlightOn() then setLevel(l) end end
+    end
+    return {
+        {
+            text = _("Brightness"), row_kind = "number",
+            value_func = function() return levelText(level()) end,
+            decrease_callback = function() if level() > low then setLevel(level() - 1) end end,
+            increase_callback = function() if level() < high then setLevel(level() + 1) end end,
+        },
+        {
+            text = _("Lowest"), row_kind = "action", keep_menu_open = true,
+            value_func = function() return levelText(low + 1) end,
+            callback = goTo(low + 1),
+        },
+        {
+            text = _("Highest"), row_kind = "action", keep_menu_open = true,
+            value_func = function() return levelText(high) end,
+            callback = goTo(high),
+        },
     }
 end
 
