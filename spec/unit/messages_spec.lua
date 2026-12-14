@@ -310,6 +310,18 @@ describe("Messages and questions", function()
                 assert.is_false(box:bringsShade())
             end)
 
+            it("runs its close once when an answer's callback closes it too", function()
+                local closed = 0
+                local box
+                box = ConfirmBox:new{ text = "Paused", ok_text = "Abort",
+                    ok_callback = function() UIManager:close(box) end }
+                box.on_closed = function() closed = closed + 1 end
+                UIManager:show(box)
+                tapCell(box, "Abort")
+                assert.are.equal(1, closed)
+                assert.is_false(UIManager:isWidgetShown(box))
+            end)
+
             it("keeps the box open when the caller asks", function()
                 local box, log = restart{ keep_dialog_open = true }
                 UIManager:show(box)

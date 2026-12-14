@@ -290,7 +290,7 @@ function ModalBox:relayout()
 end
 
 function ModalBox:onShow()
-    self.closed = nil
+    self.closed, self.close_handled = nil, nil
     self.with_shade = nil -- decided again, by what is under the box now
     self:refresh(self:paintedRegion())
     if self.flush_events_on_show then
@@ -401,6 +401,10 @@ function ModalBox:freeHeader()
 end
 
 function ModalBox:onCloseWidget()
+    -- Once only, however it was closed: by the box, or by a caller's UIManager:close.
+    if self.close_handled then return end
+    self.close_handled = true
+    self.closed = true
     if self._timeout_func then
         UIManager:unschedule(self._timeout_func)
         self._timeout_func = nil

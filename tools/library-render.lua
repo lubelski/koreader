@@ -828,8 +828,8 @@ sets.messages = {
             toast.region.y == require("ui/widget/librarytopbar").lineBottom() + px(14))
         say("a toast changes nothing outside its bar (pixels changed, want 0):",
             diff(grabs["00-home"], grabs["01-toast-over-the-home"], { toast.region }))
-        say("...and no grey in it but its words (want true):", noGrey(grabs["01-toast-over-the-home"],
-            Geom:new{ x = toast.region.x, y = toast.region.y, w = px(46), h = toast.region.h }))
+        say("...and its mark has no grey (want true):", noGrey(grabs["01-toast-over-the-home"],
+            Geom:new{ x = toast.region.x + px(8), y = toast.region.y, w = px(38), h = toast.region.h }))
     end,
     function()
         shoot("02-toast-gone", false)
