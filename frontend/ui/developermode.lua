@@ -10,11 +10,18 @@ When it is on:
   into standby or suspend on its own, on power or on battery, and KOReader's "turn
   Wi-Fi off when idle" timer is held off, so Wi-Fi stays up. If Wi-Fi was left on
   (`wifi_was_on`) but is down, it is brought back after going on and after a resume.
-  The power button still puts it to sleep.
+  The power button still puts it to sleep. On battery that sleep is real and nothing
+  reaches the device until the button wakes it. On an MTK Kobo (a Clara BW, say) on the
+  charger, the kernel's part of a sleep is skipped and KOReader keeps running behind the
+  sleep screen; Wi-Fi, which the sleep turns off, is brought back then (`watchSleep`), so
+  the device stays reachable and a `wake` request can wake it.
 - Remote requests (`developer_mode_requests`, on by default): KOReader looks once a
   second for a request file in `REQUEST_DIR`, which an SSH session makes with `touch`:
   `restart` restarts KOReader the way the menu does, `shot` writes the screen to
-  `screen.png` there. The running state is written to `status` there.
+  `screen.png` there, `wake` and `sleep` do what the power button does (each only when
+  it would change something). The running state is written to `status` there: the pid,
+  whether it is watching, whether the device is asleep and charging, and whether a
+  sleep now would leave it reachable (`remote_wake`).
 - A small "DEV" mark shows in the library's top bar and on the reading bars. A tap on
   it opens the developer menu (ui/developermenu), with the three switches above.
 
@@ -64,6 +71,10 @@ DeveloperMode.WIFI_CHECK_SECONDS = 15
 -- How often, while holding, to put the autosuspend pause back, in seconds. Well under the
 -- shortest autosuspend time, so a cleared pause is back before autosuspend next looks.
 DeveloperMode.HOLD_CHECK_SECONDS = 30
+-- How often, while asleep with the device kept awake, to look at Wi-Fi and the charger, in
+-- seconds. Well under the 15 seconds between `Kobo:suspend`'s attempts, so Wi-Fi brought back
+-- during a sleep on the charger is taken down soon after the charger comes out.
+DeveloperMode.SLEEP_CHECK_SECONDS = 5
 
 -- The SSH plugin's pid file: shared, so its menu and ours agree on whether it runs.
 DeveloperMode.SSH_PID_FILE = "/tmp/dropbear_koreader.pid"
@@ -78,6 +89,8 @@ local state = {
     pause_before = nil,   -- PluginShare.pause_auto_suspend before we paused it
     watching = false,     -- looking for request files
     status_checked = false, -- a status file left by an earlier run was looked at
+    status_text = nil,    -- what was last written to the status file
+    wifi_kept = false,    -- Wi-Fi was brought back by us during this sleep
 }
 
 -- For specs: forget the process state.
@@ -85,7 +98,9 @@ function DeveloperMode.resetForTest()
     UIManager:unschedule(DeveloperMode.checkRequests)
     UIManager:unschedule(DeveloperMode.checkWifi)
     UIManager:unschedule(DeveloperMode.keepHold)
-    state = { ssh_checked = false, holding = false, pause_before = nil, watching = false, status_checked = false }
+    UIManager:unschedule(DeveloperMode.watchSleep)
+    state = { ssh_checked = false, holding = false, pause_before = nil, watching = false, status_checked = false,
+              status_text = nil, wifi_kept = false }
 end
 
 function DeveloperMode.state()
@@ -330,6 +345,8 @@ function DeveloperMode.setHold(hold)
         logger.info("Developer mode: letting the device sleep again")
         UIManager:unschedule(DeveloperMode.checkWifi)
         UIManager:unschedule(DeveloperMode.keepHold)
+        UIManager:unschedule(DeveloperMode.watchSleep)
+        state.wifi_kept = false
         UIManager:allowStandby()
         -- Put back what was there, unless something else changed it meanwhile.
         if PluginShare.pause_auto_suspend == true then
@@ -390,13 +407,155 @@ function DeveloperMode.checkWifi()
     end)
 end
 
+-- Asleep on the charger ---------------------------------------------------------------
+
+--- Whether the device is asleep: what the power button reads to choose between waking
+-- and sleeping (`PowerRelease` in the Kobo's event handlers). A sleep screen left up after
+-- a wake, waiting for a tap (`screen_saver_lock`), counts as awake, as it does there.
+function DeveloperMode.isAsleep()
+    return Device.screen_saver_mode and not Device.screen_saver_lock and true or false
+end
+
+--- Whether the device is on power: true, false, or nil when it cannot tell. A seam for specs.
+function DeveloperMode.isCharging()
+    local ok, charging = pcall(function() return Device:getPowerDevice():isCharging() end)
+    if not ok then return nil end
+    return charging and true or false
+end
+
+--- Whether a sleep on the charger leaves KOReader running on this device. True on MTK Kobos:
+-- `Kobo:suspend` skips the kernel's part while charging ("device is plugged in and would
+-- otherwise crash") and tries again every 15 seconds. A seam for specs.
+function DeveloperMode.skipsSleepOnCharger()
+    return Device:isKobo() and Device.isMTK ~= nil and Device:isMTK() and true or false
+end
+
+--- Whether a sleep now leaves KOReader running, so that Wi-Fi is kept up and a `wake`
+-- request is heard: Keep awake holds, and the device skips the sleep on the charger.
+function DeveloperMode.sleepKeepsRunning()
+    return state.holding and DeveloperMode.skipsSleepOnCharger() and DeveloperMode.isCharging() == true
+end
+
+-- If Wi-Fi was left on but is down, start bringing it back (not twice at once).
+local function keepWifiUp()
+    if not Device:hasWifiRestore() or not G_reader_settings:isTrue("wifi_was_on") then return end
+    local NetworkMgr = require("ui/network/manager")
+    -- Up, or on its way up. A restore that fails gives up after a while and clears
+    -- `wifi_was_on`, so this does not try again and again.
+    if NetworkMgr:isWifiOn() or NetworkMgr.pending_connectivity_check then return end
+    logger.info("Developer mode: asleep on the charger, so KOReader keeps running: bringing Wi-Fi back")
+    state.wifi_kept = true
+    NetworkMgr:restoreWifiAsync()
+    NetworkMgr:scheduleConnectivityCheck()
+end
+
+-- The charger is out, so the next attempt to sleep is a real one: take down the Wi-Fi we
+-- brought back, a restore still on its way included, before the kernel sleeps.
+-- `Kobo:suspend` turns Wi-Fi off itself when it is on; this also stops a restore that
+-- has not loaded the Wi-Fi module yet, which that check would miss.
+local function dropKeptWifi()
+    if not state.wifi_kept then return end
+    state.wifi_kept = false
+    logger.info("Developer mode: the charger is out, so the sleep will be a real one: turning Wi-Fi off again")
+    local NetworkMgr = require("ui/network/manager")
+    NetworkMgr:disableWifi()
+end
+
+--[[--
+While asleep with Keep awake on, every `SLEEP_CHECK_SECONDS`. The sleep turns Wi-Fi off
+(`Device:onPowerEvent`, before the Suspend event), and again on each charger or cover
+event while asleep. If the sleep leaves KOReader running (an MTK Kobo on the charger),
+Wi-Fi is brought back here, so SSH answers and a `wake` request is heard. If the charger
+comes out, it is turned off again. Nothing else in the sleep changes: the sleep screen,
+the frontlight and `Kobo:suspend`'s attempts every 15 seconds are KOReader's own.
+]]
+function DeveloperMode.watchSleep()
+    UIManager:unschedule(DeveloperMode.watchSleep)
+    if not state.holding or not DeveloperMode.isAsleep() then
+        state.wifi_kept = false
+        return
+    end
+    DeveloperMode.guard("keeping Wi-Fi up through the sleep", function()
+        if DeveloperMode.sleepKeepsRunning() then
+            keepWifiUp()
+        else
+            dropKeptWifi()
+        end
+    end)
+    -- Elsewhere a sleep stops everything, this timer included, until the device wakes.
+    if DeveloperMode.skipsSleepOnCharger() then
+        UIManager:scheduleIn(DeveloperMode.SLEEP_CHECK_SECONDS, DeveloperMode.watchSleep)
+    end
+end
+
+--- Wake the device the way the power button does, if it is asleep. Returns true if it asked.
+function DeveloperMode.wake()
+    if not DeveloperMode.isAsleep() then
+        logger.info("Developer mode: asked to wake, but the device is already awake")
+        return false
+    end
+    local resume = UIManager.event_handlers and UIManager.event_handlers.Resume
+    if not resume then error("this device has no Resume handler") end
+    if Device.is_cover_closed then
+        logger.info("Developer mode: waking the device, as asked over SSH; the sleep cover is closed, so it goes back to sleep, as with the power button")
+    else
+        logger.info("Developer mode: waking the device, as asked over SSH")
+    end
+    -- As UIManager:suspend does for the other way: let this round of events finish first.
+    UIManager:nextTick(function() DeveloperMode.guard("waking the device", resume) end)
+    return true
+end
+
+--- Put the device to sleep the way the power button (or the menu's Sleep) does, if it is
+-- awake. Returns true if it asked. On battery, or on a device that sleeps on the charger
+-- too, only the power button wakes it again: tools/kobo-dev.sh asks before sending this.
+function DeveloperMode.sleep()
+    if DeveloperMode.isAsleep() then
+        logger.info("Developer mode: asked to sleep, but the device is already asleep")
+        return false
+    end
+    logger.info("Developer mode: putting the device to sleep, as asked over SSH;",
+        DeveloperMode.sleepKeepsRunning() and "on the charger it stays reachable" or "it will not answer until woken by hand")
+    UIManager:suspend()
+    return true
+end
+
 -- Requests from an SSH session -------------------------------------------------------
+
+-- The requests, in the order they are handled when several wait at once.
+local REQUEST_NAMES = { "shot", "restart", "wake", "sleep" }
+
+local function yesNo(value)
+    if value == nil then return "unknown" end
+    return value and "yes" or "no"
+end
+
+-- The status file's text: one `name=value` per line.
+local function statusText()
+    local charging = DeveloperMode.isCharging()
+    return string.format("pid=%d\nwatching=%s\nasleep=%s\ncharging=%s\nremote_wake=%s\n",
+        C.getpid(),
+        yesNo(state.watching),
+        yesNo(DeveloperMode.isAsleep()),
+        yesNo(charging),
+        -- Whether a sleep now (or the one under way) leaves the device reachable and a
+        -- `wake` request heard. Only while watching: nobody hears it otherwise.
+        yesNo(state.watching and DeveloperMode.sleepKeepsRunning()))
+end
 
 local function writeStatus()
     if not exists(DeveloperMode.REQUEST_DIR) and not state.watching then return end
     ensureRequestDir()
-    local pid = C.getpid()
-    writeFile(path("status"), string.format("pid=%d\nwatching=%s\n", pid, state.watching and "yes" or "no"))
+    local text = statusText()
+    -- Noted first: if the write fails, it is not tried again every second.
+    state.status_text = text
+    writeFile(path("status"), text)
+end
+
+-- While watching: write the status again if something in it changed (asleep, charging).
+local function refreshStatus()
+    if not state.watching then return end
+    if statusText() ~= state.status_text then writeStatus() end
 end
 
 --- Look for requests (true) or stop looking (false).
@@ -404,8 +563,9 @@ function DeveloperMode.setWatching(watch)
     if watch and not state.watching then
         ensureRequestDir()
         -- A request made while nobody was looking is stale: drop it, do not act on it.
-        os.remove(path("restart"))
-        os.remove(path("shot"))
+        for _, name in ipairs(REQUEST_NAMES) do
+            os.remove(path(name))
+        end
         state.watching = true
         writeStatus()
         UIManager:scheduleIn(DeveloperMode.CHECK_SECONDS, DeveloperMode.checkRequests)
@@ -450,7 +610,22 @@ function DeveloperMode.checkRequests()
                 logger.err("Developer mode: could not remove the restart request, so not restarting")
             end
         end
+        if exists(path("wake")) then
+            if os.remove(path("wake")) then
+                DeveloperMode.guard("waking the device", DeveloperMode.wake)
+            else
+                logger.err("Developer mode: could not remove the wake request, so not waking")
+            end
+        end
+        if exists(path("sleep")) then
+            if os.remove(path("sleep")) then
+                DeveloperMode.guard("putting the device to sleep", DeveloperMode.sleep)
+            else
+                logger.err("Developer mode: could not remove the sleep request, so not sleeping")
+            end
+        end
     end)
+    DeveloperMode.guard("writing the status", refreshStatus)
     if state.watching then
         UIManager:scheduleIn(DeveloperMode.CHECK_SECONDS, DeveloperMode.checkRequests)
     end
@@ -529,6 +704,26 @@ function DeveloperMode:onResume()
         UIManager:unschedule(DeveloperMode.checkWifi)
         UIManager:scheduleIn(DeveloperMode.WIFI_CHECK_SECONDS, DeveloperMode.checkWifi)
     end
+    -- Awake again: Wi-Fi brought back during the sleep simply stays up.
+    UIManager:unschedule(DeveloperMode.watchSleep)
+    state.wifi_kept = false
+end
+
+-- Going to sleep: the sleep has just turned Wi-Fi off. Watch it while kept awake.
+function DeveloperMode:onSuspend()
+    if not state.holding then return end
+    state.wifi_kept = false
+    UIManager:unschedule(DeveloperMode.watchSleep)
+    UIManager:scheduleIn(DeveloperMode.SLEEP_CHECK_SECONDS, DeveloperMode.watchSleep)
+end
+
+-- The charger came out. If asleep with Wi-Fi brought back, turn it off now, before
+-- KOReader's own handler of this event sends the device to a real sleep.
+function DeveloperMode:onNotCharging()
+    if not state.wifi_kept or not DeveloperMode.isAsleep() then return end
+    DeveloperMode.guard("turning Wi-Fi off as the charger came out", function()
+        if DeveloperMode.isCharging() == false then dropKeptWifi() end
+    end)
 end
 
 -- Wi-Fi came up: NetworkListener has just put its idle check on the schedule (or will,
