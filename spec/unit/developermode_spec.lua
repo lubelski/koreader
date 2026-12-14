@@ -16,7 +16,7 @@ describe("Developer mode", function()
         lfs = require("libs/libkoreader-lfs")
         logger = require("logger")
         G_reader_settings:saveSetting("home_dir", home_dir)
-        for _, name in ipairs({ "execute", "hasSSHServer", "isOnPower", "startSSH", "setHold", "setWatching",
+        for _, name in ipairs({ "execute", "hasSSHServer", "startSSH", "setHold", "setWatching",
                                 "REQUEST_DIR", "SSH_PID_FILE" }) do
             saved[name] = DeveloperMode[name]
         end
@@ -49,7 +49,6 @@ describe("Developer mode", function()
         -- developer mode chose not to start it.
         DeveloperMode.execute = function(cmd) table.insert(commands, cmd) return 0 end
         DeveloperMode.hasSSHServer = function() return true end
-        DeveloperMode.isOnPower = function() return true end
         UIManager.broadcastEvent = function(this, event)
             table.insert(broadcasts, event.handler)
         end
@@ -72,6 +71,9 @@ describe("Developer mode", function()
         UIManager.broadcastEvent = saved.broadcastEvent
         logger.err = saved.err
         G_reader_settings:delSetting("developer_mode")
+        G_reader_settings:delSetting("developer_mode_keep_awake")
+        G_reader_settings:delSetting("developer_mode_requests")
+        G_reader_settings:delSetting("developer_mode_ssh")
         G_reader_settings:delSetting("unified_interface")
         for _, name in ipairs({ "status", "shot", "restart", "screen.png", "ssh-started-by-developer-mode" }) do
             os.remove(request_dir .. "/" .. name)
@@ -118,7 +120,7 @@ describe("Developer mode", function()
     end)
 
     describe("when off", function()
-        it("starts nothing, even on power", function()
+        it("starts nothing", function()
             startFileBrowser()
             fastforward_ui_events()
             assert.are.same({}, commands)
@@ -161,37 +163,75 @@ describe("Developer mode", function()
             assert.are.equal(count, #commands)
         end)
 
-        it("on battery, does not prevent standby or pause autosuspend", function()
-            DeveloperMode.isOnPower = function() return false end
-            DeveloperMode.update()
-            assert.are.equal(0, UIManager._prevent_standby_count)
-            assert.is_nil(PluginShare.pause_auto_suspend)
-            assert.is_false(scheduled(DeveloperMode.checkRequests))
-            assert.is_false(DeveloperMode.state().watching)
-        end)
-
-        it("on power, keeps the device awake, and lets go when unplugged", function()
+        it("keeps the device awake by default, whatever the power", function()
+            assert.is_true(DeveloperMode.keepsAwake())
             DeveloperMode.update()
             assert.are.equal(1, UIManager._prevent_standby_count)
             assert.is_true(PluginShare.pause_auto_suspend)
-            assert.is_true(scheduled(DeveloperMode.checkRequests))
-            DeveloperMode.update() -- a second Charging event changes nothing
+            assert.is_true(scheduled(DeveloperMode.checkWifi))
+            DeveloperMode.update() -- a second update changes nothing
             assert.are.equal(1, UIManager._prevent_standby_count)
+        end)
 
-            DeveloperMode.isOnPower = function() return false end
-            DeveloperMode:onNotCharging()
+        it("with Keep awake off, does not prevent standby or pause autosuspend", function()
+            DeveloperMode.setKeepAwake(false)
             assert.are.equal(0, UIManager._prevent_standby_count)
             assert.is_nil(PluginShare.pause_auto_suspend)
-            assert.is_false(scheduled(DeveloperMode.checkRequests))
             assert.is_false(scheduled(DeveloperMode.checkWifi))
+            DeveloperMode.setKeepAwake(true)
+            assert.are.equal(1, UIManager._prevent_standby_count)
+            DeveloperMode.setKeepAwake(false)
+            assert.are.equal(0, UIManager._prevent_standby_count)
+            assert.is_nil(PluginShare.pause_auto_suspend)
+        end)
+
+        it("holds off the Wi-Fi idle timer while awake, and gives it back", function()
+            local NetworkListener = require("ui/network/networklistener")
+            local NetworkMgr = require("ui/network/manager")
+            local connected, tx = NetworkMgr.isConnected, NetworkListener._getTxPackets
+            NetworkMgr.isConnected = function() return true end
+            NetworkListener._getTxPackets = function() return 100 end
+            G_reader_settings:makeTrue("auto_disable_wifi")
+            finally(function()
+                NetworkListener:_unscheduleActivityCheck()
+                G_reader_settings:delSetting("auto_disable_wifi")
+                NetworkMgr.isConnected, NetworkListener._getTxPackets = connected, tx
+            end)
+            UIManager:scheduleIn(300, NetworkListener._scheduleActivityCheck)
+            NetworkListener._activity_check_scheduled = true
+            DeveloperMode.update()
+            assert.is_false(scheduled(NetworkListener._scheduleActivityCheck))
+            -- Wi-Fi connects again: NetworkListener schedules its check, we take it off after.
+            UIManager:scheduleIn(300, NetworkListener._scheduleActivityCheck)
+            NetworkListener._activity_check_scheduled = true
+            DeveloperMode:onNetworkConnected()
+            fastforward_ui_events()
+            assert.is_false(scheduled(NetworkListener._scheduleActivityCheck))
+            DeveloperMode.setKeepAwake(false)
+            assert.is_true(scheduled(NetworkListener._scheduleActivityCheck))
         end)
 
         it("gives back a pause another plugin had set", function()
             PluginShare.pause_auto_suspend = true
             DeveloperMode.update()
-            DeveloperMode.isOnPower = function() return false end
-            DeveloperMode.update()
+            DeveloperMode.setKeepAwake(false)
             assert.is_true(PluginShare.pause_auto_suspend)
+        end)
+
+        it("with Remote requests off, does not look for requests", function()
+            DeveloperMode.update()
+            assert.is_true(scheduled(DeveloperMode.checkRequests))
+            DeveloperMode.setRequests(false)
+            assert.is_false(scheduled(DeveloperMode.checkRequests))
+            assert.is_false(DeveloperMode.state().watching)
+        end)
+
+        it("with its SSH switch off, does not start the SSH server", function()
+            G_reader_settings:makeFalse("developer_mode_ssh")
+            DeveloperMode.update()
+            for _, cmd in ipairs(commands) do
+                assert.is_falsy(cmd:find("dropbear", 1, true))
+            end
         end)
 
         it("lets go of everything when switched off", function()
@@ -242,6 +282,71 @@ describe("Developer mode", function()
         end)
     end)
 
+    describe("the developer menu", function()
+        local DeveloperMenu, MenuLayerRow
+        before_each(function()
+            DeveloperMenu = require("ui/developermenu")
+            MenuLayerRow = require("ui/widget/menulayerrow")
+            G_reader_settings:makeTrue("developer_mode")
+        end)
+
+        local function row(items, text)
+            for _, item in ipairs(items) do
+                if item.text == text then return item end
+            end
+        end
+
+        it("has the switches and actions, in order, with the switch to turn it all off last", function()
+            local items = DeveloperMenu.items(nil)
+            local shape = {}
+            for _, item in ipairs(items) do table.insert(shape, item.text .. ":" .. MenuLayerRow.kindOf(item)) end
+            assert.are.same({ "Keep awake:switch", "Remote requests:switch", "SSH server:switch",
+                              "Restart KOReader:action", "Take a screenshot:action", "Developer mode:switch" }, shape)
+        end)
+
+        it("switches Keep awake and Remote requests", function()
+            DeveloperMode.update()
+            local items = DeveloperMenu.items(nil)
+            row(items, "Keep awake").callback()
+            assert.is_false(DeveloperMode.keepsAwake())
+            assert.are.equal(0, UIManager._prevent_standby_count)
+            row(items, "Remote requests").callback()
+            assert.is_false(DeveloperMode.takesRequests())
+            assert.is_false(scheduled(DeveloperMode.checkRequests))
+        end)
+
+        it("shows the SSH server's address in place of On while it runs", function()
+            local running = DeveloperMode.isSSHRunning
+            local address = DeveloperMode.address
+            DeveloperMode.isSSHRunning = function() return true end
+            DeveloperMode.address = function() return "192.0.2.10:2222" end
+            local ssh = row(DeveloperMenu.items(nil), "SSH server")
+            local shown = MenuLayerRow.new(ssh, 600)
+            assert.are.equal("192.0.2.10:2222", shown.value)
+            shown:free()
+            DeveloperMode.isSSHRunning = function() return false end
+            shown = MenuLayerRow.new(ssh, 600)
+            assert.are.equal("Off", shown.value)
+            shown:free()
+            DeveloperMode.isSSHRunning, DeveloperMode.address = running, address
+        end)
+
+        it("restarts the way the menu does", function()
+            row(DeveloperMenu.items(nil), "Restart KOReader").callback()
+            fastforward_ui_events()
+            assert.are.same({ "onRestart" }, broadcasts)
+        end)
+
+        it("saves a screenshot to the screenshot folder", function()
+            local dir = request_dir .. "-shots"
+            local file = DeveloperMode.saveScreenshot({ screenshot = { getScreenshotDir = function() return dir end } })
+            assert.is_truthy(file:find(dir, 1, true))
+            assert.is_true(exists(file))
+            os.remove(file)
+            lfs.rmdir(dir)
+        end)
+    end)
+
     describe("when a step throws", function()
         before_each(function()
             G_reader_settings:makeTrue("developer_mode")
@@ -257,7 +362,7 @@ describe("Developer mode", function()
         end)
 
         it("still starts KOReader's file browser, old or new interface", function()
-            for _, step in ipairs({ "startSSH", "setHold", "setWatching", "isOnPower" }) do
+            for _, step in ipairs({ "startSSH", "setHold", "setWatching" }) do
                 DeveloperMode[step] = function() error("made to fail by a test") end
             end
             for _, new_interface in ipairs({ false, true }) do
@@ -270,7 +375,7 @@ describe("Developer mode", function()
                 fm.libraryhome:close()
                 fm:onClose()
             end
-            assert.is_true(#errors >= 4)
+            assert.is_true(#errors >= 3)
         end)
     end)
 end)

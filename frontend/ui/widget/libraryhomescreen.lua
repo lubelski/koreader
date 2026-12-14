@@ -255,6 +255,10 @@ function LibraryHomeScreen:onTap(_, ges)
         self.actions.menu(bar.dots)
         return true
     end
+    if bar.dev and bar.dev:contains(pos) and self.actions.developer then
+        self.actions.developer(bar.dev)
+        return true
+    end
     for name, rect in pairs(self:targets()) do
         if rect:contains(pos) then
             if name == "now" then

@@ -61,7 +61,9 @@ local D = { -- the design, as drawn at 536 x 724
     rule = { y = 58, right = 520, h = 0.5 },
     controls = { cell_w = 56, top = 59, active_w = 46, active_h = 40, active_r = 8 },
     aa = { size = 21, baseline = baselineOf(71, 21) },
-    dev = { size = 11 }, -- developer mode's mark: row 2, at the text column, on Aa's baseline
+    -- Developer mode's mark: row 2, at the text column, on Aa's baseline. A control: its
+    -- cell is centred on it, the width of the other controls' cells.
+    dev = { size = 11 },
     sun = { w = 24, h = 24 },
     dots = { w = 18, h = 4 },
     -- Bottom bar, with y measured from the top of the 724 tall design.
@@ -147,6 +149,12 @@ function ReadingBars:layout()
     -- Title and author run from the text column to just short of the battery.
     self.text_x = px(D.text_x)
     self.text_max_w = self.battery.x - px(12) - self.text_x
+
+    -- Developer mode's mark, and its cell (tapped only while the mark shows).
+    if self.dev_widget then self.dev_widget:free() end
+    self.dev_widget = TextWidget:new{ text = DeveloperMode.MARK, face = face(FONT_BOLD, D.dev.size), fgcolor = INK, padding = 0 }
+    local mark_centre = self.text_x + math.floor(self.dev_widget:getWidth() / 2)
+    self.cells.dev = Geom:new{ x = mark_centre - math.floor(cell_w / 2), y = row_top, w = cell_w, h = row_bottom - row_top }
 
     -- Page count: right-aligned, with room for the widest "current / total".
     self.pages_face = face(FONT_REGULAR, D.pages.size)
@@ -341,10 +349,8 @@ function ReadingBars:paintTop(bb)
     paintCentered(bb, self.icon_dots, self.cells.menu)
 
     -- Developer mode's mark, in row 2's empty left part: nothing else moves for it.
-    local mark = DeveloperMode.mark()
-    if mark then
-        self.dev_widget = self.dev_widget or TextWidget:new{
-            text = mark, face = face(FONT_BOLD, D.dev.size), fgcolor = VALUE_GREY, padding = 0 }
+    if self:showsMark() then
+        self:paintActive(bb, "dev")
         paintTextAtBaseline(bb, self.dev_widget, self.text_x, px(D.aa.baseline))
     end
 end
@@ -508,7 +514,13 @@ function ReadingBars:refreshChapterLine()
     UIManager:setDirty("all", REFRESH_MODE, self.chapter_region)
 end
 
+-- Developer mode's mark shows (and is a control) only while developer mode is on.
+function ReadingBars:showsMark()
+    return DeveloperMode.mark() ~= nil
+end
+
 function ReadingBars:hit(name, pos)
+    if name == "dev" and not self:showsMark() then return false end
     local cell = self.cells[name]
     return cell ~= nil and cell:contains(pos)
 end
@@ -519,8 +531,8 @@ function ReadingBars:onTap(_, ges)
         self.actions.way_back()
         return true
     end
-    for _, name in ipairs({ "back", "text", "light", "menu", "contents" }) do
-        if self:hit(name, pos) then
+    for _, name in ipairs({ "back", "dev", "text", "light", "menu", "contents" }) do
+        if self:hit(name, pos) and self.actions[name] then
             if name == "light" and not Device:hasFrontlight() then return true end
             self.actions[name](name)
             return true
@@ -549,8 +561,8 @@ function ReadingBars:tapOtherControl(from, pos)
         end)
         return true
     end
-    for _, name in ipairs({ "text", "light", "menu", "contents" }) do
-        if name ~= from and self:hit(name, pos) then
+    for _, name in ipairs({ "dev", "text", "light", "menu", "contents" }) do
+        if name ~= from and self:hit(name, pos) and self.actions[name] then
             if name == "light" and not Device:hasFrontlight() then return true end
             UIManager:nextTick(function()
                 if UIManager:isWidgetShown(self) then self.actions[name](name) end

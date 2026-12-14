@@ -3,17 +3,20 @@ Developer mode: one switch, off by default, for working on the device from a com
 
 When it is on:
 
-- The SSH server starts with KOReader, with key login only (dropbear's `-s`). It is
-  the same server, port and pid file as the SSH plugin's, so that plugin's menu shows
-  it and can stop it.
-- While the device is on power, it does not go into standby or suspend, so Wi-Fi
-  stays up. If Wi-Fi was left on (`wifi_was_on`) but is down, it is brought back once.
-  On battery the device sleeps as normal.
-- While the device is on power, KOReader looks once a second for a request file in
-  `REQUEST_DIR`, which an SSH session makes with `touch`: `restart` restarts KOReader
-  the way the menu does, `shot` writes the screen to `screen.png` there. The running
-  state is written to `status` there, for the computer to read.
-- A small "DEV" mark shows in the library's top bar and on the reading bars.
+- SSH server (`developer_mode_ssh`, on by default): the SSH server starts with
+  KOReader, with key login only (dropbear's `-s`). It is the same server, port and pid
+  file as the SSH plugin's, so that plugin's menu shows it and can stop it.
+- Keep awake (`developer_mode_keep_awake`, on by default): the device does not go
+  into standby or suspend on its own, on power or on battery, and KOReader's "turn
+  Wi-Fi off when idle" timer is held off, so Wi-Fi stays up. If Wi-Fi was left on
+  (`wifi_was_on`) but is down, it is brought back after going on and after a resume.
+  The power button still puts it to sleep.
+- Remote requests (`developer_mode_requests`, on by default): KOReader looks once a
+  second for a request file in `REQUEST_DIR`, which an SSH session makes with `touch`:
+  `restart` restarts KOReader the way the menu does, `shot` writes the screen to
+  `screen.png` there. The running state is written to `status` there.
+- A small "DEV" mark shows in the library's top bar and on the reading bars. A tap on
+  it opens the developer menu (ui/developermenu), with the three switches above.
 
 When it is off, none of that runs: no server started, no timer, no hold on standby,
 no mark. If an SSH server that developer mode started is still running, it is stopped.
@@ -42,6 +45,9 @@ local C = require("ffi").C
 require("ffi/posix_h")
 
 local SETTING = "developer_mode"
+local KEEP_AWAKE = "developer_mode_keep_awake"
+local REQUESTS = "developer_mode_requests"
+local SSH = "developer_mode_ssh"
 
 local DeveloperMode = WidgetContainer:extend{
     name = "developermode",
@@ -50,9 +56,9 @@ local DeveloperMode = WidgetContainer:extend{
 -- Where requests from an SSH session go. /tmp is emptied at every boot, so a request
 -- never outlives the boot it was made in.
 DeveloperMode.REQUEST_DIR = "/tmp/koreader-developer-mode"
--- How often to look for a request while on power, in seconds.
+-- How often to look for a request, in seconds.
 DeveloperMode.CHECK_SECONDS = 1
--- How long after going on power to check that Wi-Fi came up, in seconds. Long enough
+-- How long after the hold starts (or a resume) to check that Wi-Fi came up, in seconds. Long enough
 -- for KOReader's own Wi-Fi restore at start or resume to go first.
 DeveloperMode.WIFI_CHECK_SECONDS = 15
 
@@ -103,10 +109,29 @@ function DeveloperMode.setEnabled(on)
     DeveloperMode.update()
 end
 
---- Plugged in to power (charging or full). False where there is no battery.
-function DeveloperMode.isOnPower()
-    if not Device:hasBattery() then return false end
-    return Device:getPowerDevice():isCharging() == true
+--- Whether the device is kept awake while developer mode is on. On unless switched off.
+function DeveloperMode.keepsAwake()
+    return G_reader_settings:nilOrTrue(KEEP_AWAKE)
+end
+
+function DeveloperMode.setKeepAwake(on)
+    G_reader_settings:saveSetting(KEEP_AWAKE, on and true or false)
+    DeveloperMode.update()
+end
+
+--- Whether requests from an SSH session are looked for. On unless switched off.
+function DeveloperMode.takesRequests()
+    return G_reader_settings:nilOrTrue(REQUESTS)
+end
+
+function DeveloperMode.setRequests(on)
+    G_reader_settings:saveSetting(REQUESTS, on and true or false)
+    DeveloperMode.update()
+end
+
+--- Whether the SSH server starts with KOReader. On unless switched off.
+function DeveloperMode.startsSSH()
+    return G_reader_settings:nilOrTrue(SSH)
 end
 
 --- Runs a shell command; returns its status. A seam for specs.
@@ -142,12 +167,12 @@ local function ensureRequestDir()
 end
 
 --- Bring everything in line with the switch and the power state. Safe to call often:
--- it changes only what differs. Called at start, on the switch, and on power events.
+-- it changes only what differs. Called at start, on each switch, and on resume.
 function DeveloperMode.update()
     DeveloperMode.guard("applying the switch", function()
         local on = DeveloperMode.isEnabled()
         if on then
-            if not state.ssh_checked then
+            if not state.ssh_checked and DeveloperMode.startsSSH() then
                 state.ssh_checked = true
                 DeveloperMode.guard("starting the SSH server", DeveloperMode.startSSH)
             end
@@ -155,14 +180,8 @@ function DeveloperMode.update()
             state.ssh_checked = false
             DeveloperMode.guard("stopping the SSH server", DeveloperMode.stopSSHIfOurs)
         end
-        local on_power = false
-        if on then
-            DeveloperMode.guard("reading the power state", function()
-                on_power = DeveloperMode.isOnPower()
-            end)
-        end
-        DeveloperMode.guard("keeping the device awake", DeveloperMode.setHold, on and on_power)
-        DeveloperMode.guard("watching for requests", DeveloperMode.setWatching, on and on_power)
+        DeveloperMode.guard("keeping the device awake", DeveloperMode.setHold, on and DeveloperMode.keepsAwake())
+        DeveloperMode.guard("watching for requests", DeveloperMode.setWatching, on and DeveloperMode.takesRequests())
     end)
 end
 
@@ -231,12 +250,22 @@ function DeveloperMode.startSSH()
     end
 end
 
+--- Whether an SSH server is running (ours or the plugin's: they share the pid file).
+function DeveloperMode.isSSHRunning()
+    return runningSSHPid() ~= nil
+end
+
 --- Stop the SSH server if developer mode started it.
 function DeveloperMode.stopSSHIfOurs()
     if not exists(path(SSH_MARKER)) then return end
+    DeveloperMode.stopSSH()
+end
+
+--- Stop the running SSH server, whoever started it. Sessions already open stay open.
+function DeveloperMode.stopSSH()
     local pid = runningSSHPid()
     if pid then
-        logger.info("Developer mode: stopping the SSH server it started, pid", pid)
+        logger.info("Developer mode: stopping the SSH server, pid", pid)
         DeveloperMode.execute(string.format("kill -TERM %d", pid))
         for _ = 1, 20 do
             if not util.pathExists("/proc/" .. pid) then break end
@@ -249,16 +278,48 @@ function DeveloperMode.stopSSHIfOurs()
     os.remove(path(SSH_MARKER))
 end
 
+--- The developer menu's SSH switch: start or stop the server now, and remember it.
+function DeveloperMode.setSSH(on)
+    G_reader_settings:saveSetting(SSH, on and true or false)
+    if on then
+        state.ssh_checked = true
+        DeveloperMode.guard("starting the SSH server", DeveloperMode.startSSH)
+    else
+        DeveloperMode.guard("stopping the SSH server", DeveloperMode.stopSSH)
+    end
+end
+
+--- The address to reach the SSH server at, as "address:port", or nil.
+-- A wireless interface's IPv4 address first, then any other but the loopback.
+function DeveloperMode.address()
+    local ok, address = pcall(function()
+        local NetInfo = require("ffi/netinfo")
+        local ni = NetInfo:new()
+        local found, fallback
+        for _, iface in ipairs(ni:retrieve()) do
+            if iface.ipv4 and iface.name ~= "lo" then
+                if iface.wireless and not found then found = iface.ipv4 end
+                fallback = fallback or iface.ipv4
+            end
+        end
+        ni:free()
+        return found or fallback
+    end)
+    if ok and address then return address .. ":" .. sshPort() end
+    return nil
+end
+
 -- Staying awake ---------------------------------------------------------------------
 
 --- Hold standby and autosuspend off (true), or let go (false).
 function DeveloperMode.setHold(hold)
     if hold and not state.holding then
-        logger.info("Developer mode: on power, keeping the device awake")
+        logger.info("Developer mode: keeping the device awake")
         UIManager:preventStandby()
         state.pause_before = PluginShare.pause_auto_suspend
         PluginShare.pause_auto_suspend = true
         state.holding = true
+        DeveloperMode.guard("holding the Wi-Fi idle timer", DeveloperMode.holdWifiTimer)
         UIManager:scheduleIn(DeveloperMode.WIFI_CHECK_SECONDS, DeveloperMode.checkWifi)
     elseif not hold and state.holding then
         logger.info("Developer mode: letting the device sleep again")
@@ -270,10 +331,32 @@ function DeveloperMode.setHold(hold)
         end
         state.pause_before = nil
         state.holding = false
+        DeveloperMode.guard("giving back the Wi-Fi idle timer", DeveloperMode.releaseWifiTimer)
     end
 end
 
---- Once, after going on power: if Wi-Fi was left on but is down, bring it back.
+--[[--
+KOReader's "Turn Wi-Fi off when idle" (`auto_disable_wifi`, in NetworkListener) turns
+Wi-Fi off after five minutes with almost no traffic, which an idle SSH server is. While
+the device is kept awake, its check is taken off the schedule, here and each time Wi-Fi
+connects (NetworkListener schedules it again then). The setting itself is untouched.
+]]
+function DeveloperMode.holdWifiTimer()
+    local NetworkListener = require("ui/network/networklistener")
+    NetworkListener:_unscheduleActivityCheck()
+end
+
+-- Letting go: if the setting is on and Wi-Fi is up, its check starts again.
+function DeveloperMode.releaseWifiTimer()
+    if not G_reader_settings:isTrue("auto_disable_wifi") then return end
+    local NetworkMgr = require("ui/network/manager")
+    if not NetworkMgr:isConnected() then return end
+    local NetworkListener = require("ui/network/networklistener")
+    NetworkListener:_unscheduleActivityCheck()
+    NetworkListener:_scheduleActivityCheck()
+end
+
+--- Once, after the hold starts or a resume: if Wi-Fi was left on but is down, bring it back.
 function DeveloperMode.checkWifi()
     DeveloperMode.guard("bringing Wi-Fi back", function()
         if not state.holding or not Device:hasWifiRestore() then return end
@@ -353,21 +436,41 @@ end
 
 -- The mark --------------------------------------------------------------------------
 
+DeveloperMode.MARK = "DEV"
+
 --- The mark's text, or nil when developer mode is off.
 function DeveloperMode.mark()
     local ok, on = pcall(DeveloperMode.isEnabled)
-    if ok and on then return "DEV" end
+    if ok and on then return DeveloperMode.MARK end
     return nil
 end
 
--- The switch, and the module that hears power events --------------------------------
+--- Restart KOReader at once, the way the menu's Restart does (no question asked).
+function DeveloperMode.restart()
+    logger.info("Developer mode: restarting KOReader")
+    UIManager:broadcastEvent(Event:new("Restart"))
+end
+
+--- Save the screen as it is to KOReader's screenshot folder; returns the file.
+function DeveloperMode.saveScreenshot(ui)
+    local dir = ui and ui.screenshot and ui.screenshot:getScreenshotDir()
+        or DataStorage:getFullDataDir() .. "/screenshots"
+    util.makePath(dir)
+    local file = os.date(dir .. "/developer_%Y-%m-%d_%H%M%S.png")
+    local ok, err = Device.screen:shot(file)
+    if ok == false then error(err or "Screen:shot failed") end
+    logger.info("Developer mode: saved the screen to", file)
+    return file
+end
+
+-- The switch, and the module that hears resume and Wi-Fi events ---------------------
 
 --- The switch, as a menu item for both the reader's and the file browser's menus.
 function DeveloperMode.menuItem()
     return {
         text = _("Developer mode"),
         sorting_hint = "setting",
-        help_text = _([[Starts the SSH server with key login only, keeps the device awake on Wi-Fi while it is charging, and lets a computer restart KOReader and take screenshots over SSH. Leave it off for ordinary reading.]]),
+        help_text = _([[Starts the SSH server with key login only, keeps the device awake on Wi-Fi, and lets a computer restart KOReader and take screenshots over SSH. Leave it off for ordinary reading.]]),
         checked_func = function() return DeveloperMode.isEnabled() end,
         callback = function()
             DeveloperMode.setEnabled(not DeveloperMode.isEnabled())
@@ -377,7 +480,7 @@ function DeveloperMode.menuItem()
     }
 end
 
--- One instance is registered in each file browser and reader, to hear power events.
+-- One instance is registered in each file browser and reader, to hear resume and Wi-Fi events.
 function DeveloperMode:init()
     DeveloperMode.guard("adding the menu item", function()
         if self.ui and self.ui.menu then
@@ -395,8 +498,22 @@ function DeveloperMode:addToMainMenu(menu_items)
     menu_items.unified_interface_developer_mode = DeveloperMode.menuItem()
 end
 
-function DeveloperMode:onCharging() DeveloperMode.update() end
-function DeveloperMode:onNotCharging() DeveloperMode.update() end
-function DeveloperMode:onResume() DeveloperMode.update() end
+function DeveloperMode:onResume()
+    DeveloperMode.update()
+    -- The sleep turned Wi-Fi off (NetworkListener:onSuspend): bring it back.
+    if state.holding then
+        UIManager:unschedule(DeveloperMode.checkWifi)
+        UIManager:scheduleIn(DeveloperMode.WIFI_CHECK_SECONDS, DeveloperMode.checkWifi)
+    end
+end
+
+-- Wi-Fi came up: NetworkListener has just put its idle check on the schedule (or will,
+-- in this same event); take it off again after it, while the device is kept awake.
+function DeveloperMode:onNetworkConnected()
+    if not state.holding then return end
+    UIManager:nextTick(function()
+        if state.holding then DeveloperMode.guard("holding the Wi-Fi idle timer", DeveloperMode.holdWifiTimer) end
+    end)
+end
 
 return DeveloperMode

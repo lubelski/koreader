@@ -194,12 +194,14 @@ the reader. When it is on:
   it. A server already running (started by hand) is left alone, with a warning in
   `crash.log` in case it allows passwords. Developer mode starts its server before the
   plugins load, so the plugin's own "Start SSH server with KOReader" finds it running.
-- **On power, the device stays awake**: `UIManager:preventStandby()` and
-  `PluginShare.pause_auto_suspend` (which the autosuspend plugin reads), taken on the
-  `Charging` event and given back on `NotCharging`, so Wi-Fi is not dropped by a
-  suspend. If Wi-Fi was left on but is down 15 seconds after going on power, it is
-  restored in the background. On battery the device sleeps as normal.
-- **On power, requests from an SSH session**: KOReader looks once a second in
+- **Keep awake** (`developer_mode_keep_awake`, on by default), on power or on battery:
+  `UIManager:preventStandby()`, `PluginShare.pause_auto_suspend` (which the
+  autosuspend plugin reads), and NetworkListener's "turn Wi-Fi off when idle" check
+  taken off the schedule (`auto_disable_wifi`: five minutes with almost no traffic,
+  which an idle SSH server is). If Wi-Fi was left on but is down 15 seconds after the
+  hold starts or after a resume, it is restored in the background. The power button
+  still puts the device to sleep.
+- **Remote requests** (`developer_mode_requests`, on by default): KOReader looks once a second in
   `/tmp/koreader-developer-mode/` for `restart` (restarts the way the menu's Restart
   does: closes the book, exits with code 85, and `koreader.sh` starts it again; the SSH
   server is a separate process and stays up) and `shot` (writes the screen to
@@ -207,8 +209,19 @@ the reader. When it is on:
   while it was not looking, and writes `status` (`pid=`, `watching=`) there. No network
   listener: the HTTP inspector plugin has no password and binds every interface, and
   Kobos have no firewall to keep it to the device, so it is not used.
-- **A "DEV" mark** in grey, left of the search icon in the library's top bar and at the
-  left of the reading bars' second row. Nothing else moves when it shows.
+- **A "DEV" mark**, left of the search icon in the library's top bar and at the left of
+  the reading bars' second row. Nothing else moves when it shows. It is a control: a
+  tap lights it and opens the developer menu (`frontend/ui/developermenu.lua`): Keep
+  awake, Remote requests, SSH server (with the device's address in place of On while
+  it runs; `developer_mode_ssh` says whether it starts with KOReader), Restart
+  KOReader (at once), Take a screenshot (to KOReader's screenshot folder, as
+  `developer_<date>.png`), and Developer mode, which turns it all off.
+
+What can still take the device or its Wi-Fi down, from the code, and what Keep awake
+does about each: before Keep awake, the hold applied only on power; on a Clara BW (MTK) a suspend request while plugged in still runs KOReader's
+Suspend event, which shows the sleep screen and turns Wi-Fi off, and only the kernel's
+part is skipped (`Kobo:suspend`, "device is plugged in and would otherwise crash"); and
+`auto_disable_wifi` turns Wi-Fi off after five idle minutes whatever the power.
 
 When it is off none of this runs, and an SSH server developer mode started is stopped.
 Every step is guarded: an error is logged and KOReader still starts
@@ -226,7 +239,7 @@ while it runs: use the switch, which saves at once.
    restart KOReader from its menu.
 3. Turn on Settings > Developer mode. If you had started the SSH server by hand, check
    "Login with key only" in its menu, or restart KOReader so developer mode starts its own.
-4. With the device on power, check from the computer: `tools/kobo-dev.sh status`.
+4. Check from the computer: `tools/kobo-dev.sh status`.
 
 ### From the computer: `tools/kobo-dev.sh`
 
@@ -244,7 +257,10 @@ tools/kobo-dev.sh log [lines]     # the end of crash.log
 
 `push` also removes `plugins/readingbars.koplugin` on the device (it moved into core
 and would load twice), and lists files deleted here that stay there. `restart` and
-`shot` need developer mode on and the device on power.
+`shot` need developer mode and its Remote requests switch on.
 
-Renders of the mark: `tools/library-render.sh developer-mode <library template>`
-(scenes in `tools/developermode-render.lua`).
+Renders of the mark and its menu: `tools/library-render.sh developer-mode <library
+template>` (scenes in `tools/developermode-render.lua`): the home and the reading bars
+with the mark off and on, the mark lit at the tap (grabbed by wrapping
+`DeveloperMenu.show`, before the menu is drawn), the menu open, and closed again. With
+no dropbear in the emulator, the SSH server row is drawn disabled.
