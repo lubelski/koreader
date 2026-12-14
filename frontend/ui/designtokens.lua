@@ -172,4 +172,18 @@ function DesignTokens.paintActiveFill(bb, x, y, w, h)
     end
 end
 
+--[[--
+A light rule or rail without a grey: every other pixel black, as a checkerboard.
+
+For the hairline between rows of a list and the rail of a scroll bar, where a light
+grey used to be. A 1 px rule comes out as a dotted line.
+]]
+function DesignTokens.paintLightRule(bb, x, y, w, h)
+    for row = y, y + h - 1 do
+        for col = x + (x + row) % 2, x + w - 1, 2 do
+            bb:paintRect(col, row, 1, 1, DesignTokens.colour.ink)
+        end
+    end
+end
+
 return DesignTokens
