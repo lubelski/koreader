@@ -39,7 +39,9 @@ An e-ink panel has a fast way to draw and a slow way.
    step, such as a slider, holds no grey at all.
 2. **A shadow is dots, and it only darkens.** Black dots on paper. A letter's grey edge
    goes to black, since nothing is darker than black. Light fills under a shadow keep
-   their tone.
+   their tone. In night mode the screen shows the negative, so a shadow and the shade
+   are drawn in paper there: they take light out of the letters and leave the dark
+   ground alone. They never lighten.
 3. **The row of a shadow that touches an edge is the lightest,** so a line stays a line
    and the shadow reads as a region beside it.
 4. **Menus, boxes and tooltips have square corners.** Their shadow is a drop shadow,
@@ -86,7 +88,9 @@ An e-ink panel has a fast way to draw and a slow way.
     sets the value at once, and a dragged knob moves when the finger lifts.
 18. **A list scrolls by whole pages,** with a thin bar in the layout at rest and a wider
     control on touch. A tap on the bar's rail goes to that place in the list, not to
-    the next page.
+    the next page. A menu too long for its room has a strip at each end, shorter than
+    a row, with a chevron alone when there is more that way. A swipe up or down turns
+    the page in both. No words count what is out of view.
 
 ### Closing things
 
@@ -146,5 +150,5 @@ judged by eye on the Clara BW and may differ on another panel:
 - Whether a drag reaches a slider the way the emulator's gestures do.
 - How wide an edge strip has to be for a finger to find it.
 - Whether a short layer's edge across its row reads as a join or as a fault.
-- How any of this looks and draws in night mode, where the panel shows the negative:
-  a shadow becomes a glow, and the driver picks other ways to draw.
+- How any of this draws in night mode, where the panel's driver picks other ways to
+  draw, and whether dimmer letters are enough to say the page is set back.
