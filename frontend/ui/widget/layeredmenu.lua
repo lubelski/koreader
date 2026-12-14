@@ -478,10 +478,8 @@ function LayeredMenu:activate(layer, i, item, row, part)
     if kind == "slider" then
         local slider = item.slider
         if part == "door" then return self:openDoor(layer, i, item) end
-        local position = slider.get()
-        if part == "rail" then position = row:sliderPositionAt(self.slider_x or 0)
-        else return end
-        position = math.max(0, math.min(slider.stops - 1, position))
+        if part ~= "rail" then return end
+        local position = math.max(0, math.min(slider.stops - 1, row:sliderPositionAt(self.slider_x or 0)))
         if position ~= slider.get() then
             slider.set(position)
             self:refreshAll()
