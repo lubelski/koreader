@@ -128,8 +128,8 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   `args_differ` ones): pick the argument with an `if`, not `and ... or`. Justify drives
   the stock text alignment style tweaks through `ReaderStyleTweak:onToggleStyleTweak`.
 - Slider steppers: a slider row may have `slider.stepper = true`: one 60 by 30 box at
-  the rail's right, square-cornered, minus on its left half and plus on its right (the
-  rail takes the room, as for a door; a slider has one or the other, and the stepper wins
+  the rail's right, with slightly round corners and a hairline border, minus on its
+  left half and plus on its right (the rail takes the room, as for a door; a slider has one or the other, and the stepper wins
   if both are set). A press moves the knob to the next of the slider's `ticks` that way
   (`MenuLayerRow.stepPosition`; one position when there are no ticks), and at the
   lowest or highest tick does nothing. The layered menu handles it in `activate`
