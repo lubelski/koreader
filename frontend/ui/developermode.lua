@@ -401,6 +401,8 @@ function DeveloperMode.checkWifi()
         if not state.holding or not Device:hasWifiRestore() then return end
         local NetworkMgr = require("ui/network/manager")
         if NetworkMgr:isWifiOn() or not G_reader_settings:isTrue("wifi_was_on") then return end
+        -- A restore already under way (one started during a sleep on the charger, say).
+        if NetworkMgr.pending_connectivity_check then return end
         logger.info("Developer mode: Wi-Fi was left on but is down, restoring it")
         NetworkMgr:restoreWifiAsync()
         NetworkMgr:scheduleConnectivityCheck()

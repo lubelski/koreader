@@ -301,8 +301,13 @@ Keep awake brings that Wi-Fi back; and
 
 One change outside `developermode.lua` serves this: `NetworkListener:onResume` no longer
 restarts Wi-Fi (`auto_restore_wifi`) when it is already connected, as `NetworkMgr:init`
-already does at start. Without it, waking from a sleep on the charger would rerun the
-whole Wi-Fi bring-up under a live connection.
+already does at start, nor while a restore is still under way
+(`NetworkMgr.pending_connectivity_check`, set from the restore's start until it connects,
+gives up after 45 seconds, or Wi-Fi is turned off). Without the first, waking from a
+sleep on the charger would rerun the whole Wi-Fi bring-up under a live connection;
+without the second, a wake by hand in the seconds while developer mode is bringing Wi-Fi
+back would start a second `restore-wifi-async.sh` beside the first. Developer mode's own
+restores (`checkWifi`, `watchSleep`) skip a restore under way the same way.
 
 When it is off none of this runs, and an SSH server developer mode started is stopped.
 Every step is guarded: an error is logged and KOReader still starts
