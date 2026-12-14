@@ -112,8 +112,10 @@ describe("Library home", function()
         assert.is_not_nil(popover)
         assert.are.equal(popover, topWidget())
         assert.is_true(screen.top_bar.active.light)
-        local last = popover.layers[1].item_table
-        assert.are.equal("Night mode", last[#last].text)
+        local rows = popover.layers[1].item_table
+        assert.are.equal("Screen appearance", popover.title)
+        assert.are.equal("Screen light", rows[1].text)
+        assert.are.equal("Night mode", rows[#rows].text)
         popover:closeAll()
         assert.is_nil(fm.libraryhome.light_popover)
         assert.is_nil(screen.top_bar.active.light)

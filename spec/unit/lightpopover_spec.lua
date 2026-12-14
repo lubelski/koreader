@@ -42,8 +42,8 @@ describe("Light popover", function()
         G_reader_settings:delSetting("night_mode")
     end)
 
-    it("has Light, Brightness, Warmth and Night mode", function()
-        assert.are.equal("Light, Brightness, Warmth, Night mode",
+    it("has Screen light, Brightness, Warmth and Night mode", function()
+        assert.are.equal("Screen light, Brightness, Warmth, Night mode",
             texts(LightPopover.items({}, fakePowerd())))
     end)
 
@@ -52,7 +52,7 @@ describe("Light popover", function()
         Device.hasNaturalLight = function() return false end
         local items = LightPopover.items({}, fakePowerd())
         Device.hasNaturalLight = has
-        assert.are.equal("Light, Brightness, Night mode", texts(items))
+        assert.are.equal("Screen light, Brightness, Night mode", texts(items))
     end)
 
     it("gives warmth one stop per hardware position", function()
@@ -68,7 +68,7 @@ describe("Light popover", function()
         before_each(function()
             powerd = fakePowerd()
             menu = LayeredMenu:new{
-                title = "Light", item_table = LightPopover.items({}, powerd), design_w = 324,
+                title = "Screen appearance", item_table = LightPopover.items({}, powerd), design_w = 324,
                 anchor = Geom:new{ x = Screen:getWidth() - px(100), y = px(60), w = px(46), h = px(40) },
             }
             UIManager:show(menu)

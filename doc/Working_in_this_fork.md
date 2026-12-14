@@ -98,7 +98,8 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   quits.
 
 - The light popover: `frontend/ui/lightpopover.lua`, a layered menu opened by the
-  sun in the reading bars and in the home screen's top bar. Its Brightness and Warmth rows are the layered menu's `slider` row kind
+  sun in the reading bars and in the home screen's top bar. On the device it is titled
+  "Screen appearance" and its first row is "Screen light". Its Brightness and Warmth rows are the layered menu's `slider` row kind
   (`menulayerrow.lua`), the one row taller than the rest; a layer with such a row lays
   its rows out one under another and never pages (`menulayer.lua`). Drags on a slider
   arrive as `swipe`, `pan` then `pan_release`, or `hold` then `hold_release`; the
