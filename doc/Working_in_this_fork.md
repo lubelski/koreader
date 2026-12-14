@@ -102,7 +102,10 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   (`menulayerrow.lua`), the one row taller than the rest; a layer with such a row lays
   its rows out one under another and never pages (`menulayer.lua`). Drags on a slider
   arrive as `swipe`, `pan` then `pan_release`, or `hold` then `hold_release`; the
-  layered menu lands the knob where the finger lifts. "Night mode" broadcasts the
+  layered menu lands the knob where the finger lifts. Both sliders have a stepper
+  (`slider.stepper`, see below), so their rails end at the same x. Turning the light off
+  (minus from 10%, or a tap at the rail's start) keeps the level in `fl_intensity`, as
+  `BasePowerD` does, so the knob and the value stay where they were. "Night mode" broadcasts the
   reader's own `ToggleNightMode` event, as the stock menu's row does. The automatic
   warmth plugin is not in the popover; its menu is in the stock interface.
 - Pages: `frontend/ui/widget/pagescreen.lua`, a full screen that comes from somewhere
@@ -120,6 +123,16 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   defaults come from there. Watch for options whose argument is `false` (the
   `args_differ` ones): pick the argument with an `if`, not `and ... or`. Justify drives
   the stock text alignment style tweaks through `ReaderStyleTweak:onToggleStyleTweak`.
+- Slider steppers: a slider row may have `slider.stepper = true`: one 60 by 30 box at
+  the rail's right, square-cornered, minus on its left half and plus on its right (the
+  rail takes the room, as for a door; a slider has one or the other, and the stepper wins
+  if both are set). A press moves the knob to the next of the slider's `ticks` that way
+  (`MenuLayerRow.stepPosition`; one position when there are no ticks), and at the
+  lowest or highest tick does nothing. The layered menu handles it in `activate`
+  (parts `minus` and `plus` of a slider row): it sets the slider and redraws the rows
+  that changed, and the menu stays open. Only the rail counts for a drag
+  (`LayeredMenu:sliderAt`), so a drag from the stepper moves nothing. The light popover
+  uses steppers.
 - Slider doors: a slider row may have `slider.door`, a function returning the item
   table of a layer with finer control. The row draws a 30-wide square with a chevron
   at the rail's right end (the rail takes the room), and the layered menu opens that
@@ -158,7 +171,9 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
 `tools/library-render.sh modals` renders each modal over a page and the home, and the
 stock screens with the new interface off. `tools/readingbars-render.sh` opens the light
 popover with the light set as on a Clara BW (warmth 0 to 10) and checks that a tap on
-the brightness rail repaints only that row.
+the brightness rail, and a press on Brightness's plus, each repaint only that row. Its
+scenes share one emulated power daemon and nothing resets it between them, so a scene
+that needs a given level sets `fl_intensity` first.
 
 `tools/library-render.sh messages` shows the toast (over the home, replaced by a second
 one, under the reading bars) and each box over a page (Confirm from the real Restart

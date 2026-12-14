@@ -109,7 +109,7 @@ end
 local function setEnabled(on) G_reader_settings:saveSetting("reading_bars_on_tap", on) end
 
 local grabs = {}
-local light_row
+local light_row, plus_row
 local checks
 local scenes = {
     { "01-page-before-tap", function() setEnabled(true) end },
@@ -126,13 +126,18 @@ local scenes = {
             tap(rect.x + row.rail_x + math.floor(row.rail_w * 0.72), rect.y + px(57))
         end)
     end },
-    { "04d-light-the-brightness-door", function()
+    { "04d-light-plus-on-brightness-goes-from-47-to-50", function()
+        local powerd = Device:getPowerDevice()
+        powerd.fl_intensity = 47 -- the earlier scene left it at 70
         tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(2))
         UIManager:scheduleIn(0.7, function()
             local layer = plugin().light_popover.layers[1]
             local rect, row = layer:rowRect(2), layer.rows[2]
-            local door = row:doorRect()
-            tap(rect.x + door.x + math.floor(door.w / 2), rect.y + door.y + math.floor(door.h / 2))
+            local box = row:stepperRect()
+            grabs.plus_before = grab()
+            plus_row = layer:rowRegion(2)
+            tap(rect.x + box.x + math.floor(box.w * 3 / 4), rect.y + box.y + math.floor(box.h / 2))
+            say("plus on brightness from 47 (want 50):", powerd.fl_intensity)
         end)
     end },
     -- The one scene drawn in night mode: the emulator shows the negative, as the panel does.
@@ -233,6 +238,13 @@ function checks()
     if grabs.light_before and light_row then
         say("a tap on the brightness rail changes only that row (pixels changed outside it, want 0):",
             diff(grabs.light_before, grabs["04b-light-a-tap-on-the-rail-lands-on-seventy"], nil, light_row))
+    end
+    if grabs.plus_before and plus_row then
+        say("plus on brightness changes only that row (pixels changed outside it, want 0):",
+            diff(grabs.plus_before, grabs["04d-light-plus-on-brightness-goes-from-47-to-50"], nil, plus_row))
+        say("plus on brightness changes that row (pixels changed inside it, want more than 0):",
+            diff(grabs.plus_before, grabs["04d-light-plus-on-brightness-goes-from-47-to-50"], nil, nil) -
+            diff(grabs.plus_before, grabs["04d-light-plus-on-brightness-goes-from-47-to-50"], nil, plus_row))
     end
     local bars = require("ui/widget/readingbarswidget")
     local probe = bars:new{ ui = UI(), icons_dir = "resources/icons/readingbars", actions = {} }

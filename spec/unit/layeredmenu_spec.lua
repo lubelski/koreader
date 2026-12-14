@@ -288,6 +288,41 @@ describe("Layered menu", function()
         end)
     end)
 
+    describe("a slider's stepper", function()
+        local step
+        setup(function() step = MenuLayerRow.stepPosition end)
+
+        it("moves to the next tick that way, from a tick or between two", function()
+            local slider = { stops = 101, ticks = { 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 } }
+            assert.are.equal(40, step(slider, 47, -1))
+            assert.are.equal(50, step(slider, 47, 1))
+            assert.are.equal(30, step(slider, 40, -1))
+            assert.are.equal(50, step(slider, 40, 1))
+        end)
+
+        it("moves one position on a slider with no ticks", function()
+            assert.are.equal(3, step({ stops = 5 }, 2, 1))
+            assert.are.equal(1, step({ stops = 5 }, 2, -1))
+        end)
+
+        it("goes nowhere past the lowest tick or the highest, or the scale's ends", function()
+            local slider = { stops = 11, ticks = { 0, 5, 10 } }
+            assert.is_nil(step(slider, 0, -1))
+            assert.is_nil(step(slider, 10, 1))
+            assert.is_nil(step({ stops = 5 }, 0, -1))
+            assert.is_nil(step({ stops = 5 }, 4, 1))
+        end)
+
+        it("takes the place of a door, so a slider shows one or the other", function()
+            local row = MenuLayerRow.new({ text = "Both", row_kind = "slider", slider = {
+                stops = 5, get = function() return 0 end, set = function() end,
+                stepper = true, door = function() return {} end } }, px(324))
+            assert.is_not_nil(row:stepperRect())
+            assert.is_nil(row:doorRect())
+            row:free()
+        end)
+    end)
+
     describe("a menu too long for its room", function()
         local menu, layer
 
