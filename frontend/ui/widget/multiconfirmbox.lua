@@ -58,6 +58,8 @@ local MultiConfirmBox = InputContainer:extend{
 }
 
 function MultiConfirmBox:init()
+    -- With the new interface on, this may become its toast or box (ui/widget/messagetakeovers).
+    if require("ui/widget/messagetakeovers").adoptMultiConfirmBox(self) then return end
     if self.dismissable then
         if Device:isTouchDevice() then
             self.ges_events.TapClose = {

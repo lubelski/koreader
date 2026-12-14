@@ -86,6 +86,8 @@ local Notification = InputContainer:extend{
 }
 
 function Notification:init()
+    -- With the new interface on, this may become its toast or box (ui/widget/messagetakeovers).
+    if require("ui/widget/messagetakeovers").adoptNotification(self) then return end
     if not self.toast then
         -- If not toast, closing is handled in here
         self:registerKeyEvents()

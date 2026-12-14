@@ -80,6 +80,26 @@ local function diff(a, b, skip)
     return string.format("%d (in x %d..%d, y %d..%d)", n, x0, x1, y0, y1)
 end
 
+-- Pixels that changed outside `skip`, other than dots of the shade (DesignTokens.paintShade)
+-- that came: a box brings the shade over the whole screen.
+local function shadeOnly(a, b, skip)
+    local n = 0
+    local da, db = ffi.cast("uint8_t*", a.data), ffi.cast("uint8_t*", b.data)
+    for y = 0, H - 1 do
+        local ra, rb = da + y * a.stride, db + y * b.stride
+        for x = 0, W - 1 do
+            if ra[x] ~= rb[x] and not (rb[x] == 0 and (x + 2 * y) % 8 == 0) then
+                local skipped = false
+                for _, r in ipairs(skip or {}) do
+                    if x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h then skipped = true break end
+                end
+                if not skipped then n = n + 1 end
+            end
+        end
+    end
+    return n
+end
+
 local grabs = {}
 local function shoot(name, save)
     local bb = grab()
@@ -675,8 +695,8 @@ sets.modals = {
     end,
     function()
         shoot("01-number-over-the-home")
-        say("opening the modal over the home changes nothing outside it (pixels changed, want 0):",
-            diff(grabs["00-home"], grabs["01-number-over-the-home"], { current_modal:outerRegion() }))
+        say("opening the modal over the home adds only the shade outside it (other pixels changed, want 0):",
+            shadeOnly(grabs["00-home"], grabs["01-number-over-the-home"], { current_modal:outerRegion() }))
         UIManager:close(current_modal)
     end,
     function() tapIn(homeScreen():nowRegion()) end,
@@ -687,14 +707,9 @@ sets.modals = {
     end,
     function()
         shoot("11-set-a-number")
-        say("opening changes nothing outside the modal and its shadow (pixels changed, want 0):",
-            diff(grabs["10-page"], grabs["11-set-a-number"], { current_modal:outerRegion() }))
-        tap(px(14), px(14)) -- outside the box
-    end,
-    function()
-        shoot("12-after-a-tap-outside", false)
-        say("a tap outside changes nothing (pixels changed, want 0):", diff(grabs["11-set-a-number"], grabs["12-after-a-tap-outside"]))
-        say("...and the modal is still open (want true):", UIManager:isWidgetShown(current_modal))
+        say("opening adds only the shade outside the modal and its shadow (other pixels changed, want 0):",
+            shadeOnly(grabs["10-page"], grabs["11-set-a-number"], { current_modal:outerRegion() }))
+        shoot("12-before-plus", false)
         local area = current_modal:contentArea()
         tapIn(Geom:new{ x = area.x + px(394), y = area.y + px(20), w = px(64), h = px(50) }) -- plus
     end,
@@ -702,7 +717,7 @@ sets.modals = {
         shoot("13-after-plus", false)
         local area = current_modal:contentArea()
         say("a stepper tap changes only the value (pixels changed elsewhere, want 0):",
-            diff(grabs["12-after-a-tap-outside"], grabs["13-after-plus"], { current_modal.content:valueRegion(1, area) }))
+            diff(grabs["12-before-plus"], grabs["13-after-plus"], { current_modal.content:valueRegion(1, area) }))
         say("the value went up by one (want 21):", current_modal.content.numbers[1].value)
         tapIn(current_modal.close_rect) -- the close mark: cancel
     end,
@@ -785,6 +800,228 @@ sets.modals = {
         say("with the new interface off, the stock number picker is built (want true):",
             getmetatable(numberPicker()) == SpinWidget)
     end,
+}
+
+-- Messages and questions: the toast and the box in place of the stock message widgets,
+-- over the home and a page, with the bars down and up, and the stock widgets with the
+-- new interface off.
+local ConfirmBox = require("ui/widget/confirmbox")
+local InfoMessage = require("ui/widget/infomessage")
+local MultiConfirmBox = require("ui/widget/multiconfirmbox")
+local Notification = require("ui/widget/notification")
+local current_message
+local answered = {}
+local function showMessage(widget)
+    current_message = widget
+    UIManager:show(widget)
+end
+local function cellRect(box, text)
+    for _, button in ipairs(box.buttons) do
+        if button.cell and button.text == text then return button.rect end
+    end
+    error("no cell " .. text)
+end
+-- Pixels that changed inside `box` but outside each rect in `keep`.
+local function changedOutside(a, b, box, keep)
+    local n = 0
+    local da, db = ffi.cast("uint8_t*", a.data), ffi.cast("uint8_t*", b.data)
+    for y = box.y, box.y + box.h - 1 do
+        local ra, rb = da + y * a.stride, db + y * b.stride
+        for x = box.x, box.x + box.w - 1 do
+            if ra[x] ~= rb[x] then
+                local inside = false
+                for _, r in ipairs(keep) do
+                    if x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h then inside = true break end
+                end
+                if not inside then n = n + 1 end
+            end
+        end
+    end
+    return n
+end
+-- Every pixel in a rect is black or white (want true): no grey.
+local function noGrey(bb, rect)
+    local data = ffi.cast("uint8_t*", bb.data)
+    for y = rect.y, rect.y + rect.h - 1 do
+        local row = data + y * bb.stride
+        for x = rect.x, rect.x + rect.w - 1 do
+            if row[x] ~= 0 and row[x] ~= 255 then return false end
+        end
+    end
+    return true
+end
+local function removeBook()
+    return ConfirmBox:new{
+        text = "Remove this book?\nTreasure Island",
+        ok_text = "Remove from the library", ok_callback = function() table.insert(answered, "library") end,
+        cancel_callback = function() table.insert(answered, "cancel") end,
+        other_buttons = { {
+            { text = "Remove, and delete its notes", callback = function() table.insert(answered, "notes") end },
+            { text = "Mark as finished instead", callback = function() table.insert(answered, "finished") end },
+        } },
+    }
+end
+local function restartQuestion()
+    require("ui/waysout").askToRestart()
+    return topWidget()
+end
+
+sets.messages = {
+    function()
+        shoot("00-home", false)
+        showMessage(Notification:new{ text = "Screenshot saved" })
+    end,
+    function()
+        shoot("01-toast-over-the-home")
+        local toast = current_message
+        say("the toast took the notification's place (want true):", getmetatable(toast) == require("ui/widget/toast"))
+        say("it floats 14 under the top bar's line (want true):",
+            toast.region.y == require("ui/widget/librarytopbar").lineBottom() + px(14))
+        say("a toast changes nothing outside its bar (pixels changed, want 0):",
+            diff(grabs["00-home"], grabs["01-toast-over-the-home"], { toast.region }))
+        say("...and its mark has no grey (want true):", noGrey(grabs["01-toast-over-the-home"],
+            Geom:new{ x = toast.region.x + px(8), y = toast.region.y, w = px(38), h = toast.region.h }))
+    end,
+    function()
+        shoot("02-toast-gone", false)
+        say("the toast went by itself after 2 s (want false):", UIManager:isWidgetShown(current_message))
+        say("its going restores the home exactly (pixels changed, want 0):", diff(grabs["00-home"], grabs["02-toast-gone"]))
+        showMessage(InfoMessage:new{ text = "Wi-Fi is off. Turn it on to look up words in the online dictionary." })
+    end,
+    function()
+        shoot("03-a-toast-that-stays")
+        local wait = current_message
+        say("a toast that stays changes nothing outside its bar (pixels changed, want 0):",
+            diff(grabs["00-home"], grabs["03-a-toast-that-stays"], { wait.region }))
+        showMessage(Notification:new{ text = "Bookmark added" })
+        say("a new toast closed the one that stayed (want false):", UIManager:isWidgetShown(wait))
+        say("...and took its place (same top, want true):", current_message.region.y == wait.region.y)
+    end,
+    function()
+        shoot("04-a-new-toast-takes-its-place")
+    end,
+    function()
+        shoot("05-both-gone", false)
+        say("the toasts' going restores the home exactly (pixels changed, want 0):", diff(grabs["00-home"], grabs["05-both-gone"]))
+        tapIn(homeScreen():nowRegion())
+    end,
+    function() end,
+    function()
+        shoot("10-page", false)
+        current_message = restartQuestion()
+    end,
+    function()
+        shoot("11-confirm-restart-over-a-page")
+        local box = current_message
+        say("Restart asks with the new box (want Confirm):", box.title)
+        say("opening adds only the shade outside the box and its shadow (other pixels changed, want 0):",
+            shadeOnly(grabs["10-page"], grabs["11-confirm-restart-over-a-page"], { box:outerRegion() }))
+        say("...and the box has no grey in it but its words (want true):",
+            noGrey(grabs["11-confirm-restart-over-a-page"], Geom:new{ x = box.x, y = box.y + px(31), w = box.w, h = px(10) }))
+        tap(px(14), H - px(14)) -- the shade
+    end,
+    function()
+        shoot("12-after-a-tap-on-the-shade", false)
+        say("a tap on the shade cancelled (the box is gone, want false):", UIManager:isWidgetShown(current_message))
+        say("closing restores the page exactly (pixels changed, want 0):", diff(grabs["10-page"], grabs["12-after-a-tap-on-the-shade"]))
+        showMessage(InfoMessage:new{ text = "This book could not be opened\nThe file is damaged, or it is not a book.",
+            icon = "notice-warning" })
+    end,
+    function()
+        shoot("13-error")
+        tapIn(cellRect(current_message, "OK"))
+    end,
+    function()
+        shoot("14-error-closed", false)
+        say("OK closes the error and restores the page (pixels changed, want 0):", diff(grabs["10-page"], grabs["14-error-closed"]))
+        showMessage(InfoMessage:new{ text = "Highlights and notes are kept in a file beside the book, in a folder that ends in .sdr. If the book is moved with a computer, move that folder with it, or use the reader's own move, so both go together. A book copied to a new device starts without them." })
+    end,
+    function()
+        shoot("15-note")
+        say("a message too long for a toast is a Note (want Note):", current_message.title)
+        current_message:onClose()
+    end,
+    function()
+        showMessage(MultiConfirmBox:new{ text = "Go to the furthest page read?\nPage 214, read on another device.",
+            choice1_text = "Stay here", choice1_callback = function() end,
+            choice2_text = "Go to page 214", choice2_callback = function() end })
+    end,
+    function()
+        shoot("16-choose-from-two")
+        tapIn(current_message.close_rect)
+    end,
+    function() showMessage(removeBook()) end,
+    function()
+        shoot("17-choose-from-three")
+        local box = current_message
+        local row = box.content:rowRect(3, box:contentArea())
+        tap(row.x + px(60), row.y + math.floor(row.h / 2))
+    end,
+    function()
+        shoot("18-a-tap-moves-the-mark")
+        local box = current_message
+        local area = box:contentArea()
+        say("a tap on a row moved the mark there (want 3):", box.content.marked)
+        say("...and ran nothing (answers, want none):", #answered == 0 and "none" or table.concat(answered, ", "))
+        say("...and changed only the two marks (pixels changed elsewhere in the box, want 0):",
+            changedOutside(grabs["17-choose-from-three"], grabs["18-a-tap-moves-the-mark"], box:box(),
+                { box.content:markRect(1, area), box.content:markRect(3, area) }))
+        tapIn(cellRect(box, "OK"))
+    end,
+    function()
+        shoot("19-answered", false)
+        say("OK ran the marked answer (want finished):", table.concat(answered, ", "))
+        say("...and closing restores the page exactly (pixels changed, want 0):", diff(grabs["10-page"], grabs["19-answered"]))
+        readingBars():show()
+    end,
+    function()
+        shoot("20-bars", false)
+        current_message = restartQuestion()
+    end,
+    function()
+        shoot("21-confirm-with-the-bars-up")
+        local box = current_message
+        say("with the bars up the box brings no shade of its own (pixels changed outside it, want 0):",
+            diff(grabs["20-bars"], grabs["21-confirm-with-the-bars-up"], { box:outerRegion() }))
+        tapIn(box.close_rect)
+    end,
+    function()
+        shoot("22-closed-over-the-bars", false)
+        say("the close mark restores the bars and the page exactly (pixels changed, want 0):",
+            diff(grabs["20-bars"], grabs["22-closed-over-the-bars"]))
+        showMessage(Notification:new{ text = "Bookmark added" })
+    end,
+    function()
+        shoot("23-toast-under-the-bars")
+        local toast = current_message
+        say("under the bars, the toast floats 14 under the top bar's line (want true):",
+            toast.region.y == readingBars().bars:toastTop() + px(14))
+        say("...and changes nothing outside its bar (pixels changed, want 0):",
+            diff(grabs["20-bars"], grabs["23-toast-under-the-bars"], { toast.region }))
+    end,
+    function()
+        shoot("24-toast-gone-from-the-bars", false)
+        say("...and its going restores the bars exactly (pixels changed, want 0):", diff(grabs["20-bars"], grabs["24-toast-gone-from-the-bars"]))
+        readingBars():dismiss()
+    end,
+    -- The stock widgets, with the new interface off.
+    function()
+        G_reader_settings:saveSetting("unified_interface", false)
+        G_reader_settings:saveSetting("reading_bars_on_tap", false)
+        current_message = restartQuestion()
+        say("with the new interface off, the stock question is built (want true):", getmetatable(current_message) == ConfirmBox)
+    end,
+    function() shoot("30-stock-confirm"); UIManager:close(current_message) end,
+    function()
+        showMessage(InfoMessage:new{ text = "Wi-Fi is off. Turn it on to look up words in the online dictionary." })
+        say("...the stock info message (want true):", getmetatable(current_message) == InfoMessage)
+    end,
+    function() shoot("31-stock-info-message"); UIManager:close(current_message) end,
+    function()
+        showMessage(Notification:new{ text = "Bookmark added" })
+        say("...and the stock notification (want true):", getmetatable(current_message) == Notification)
+    end,
+    function() shoot("32-stock-notification") end,
 }
 
 local function run(steps, i)

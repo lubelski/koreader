@@ -131,17 +131,40 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   the tip of the chevron that opened it: `Row:chevronTipY()` finds the middle of the
   chevron's painted ink (a deeper row's, or a door's), which `openSubLayer` passes to
   `placeSubLayer`. The slider knob has no shadow, so the ticks under it show.
-- Modals: `frontend/ui/widget/modalbox.lua` (the box, its header with the close mark,
-  and its one footer button), `modalnumber.lua` (numbers), `modallist.lua` (values, arranging, long picks).
+- Modals: `frontend/ui/widget/modalbox.lua` (the box: a short bar with the title at the
+  left and the close mark at the right, the body, and "big button" cells across the
+  foot; with the bars down it brings the shade, `DesignTokens.paintShade`, and a tap on
+  the shade is the close mark), `modalnumber.lua` (numbers), `modallist.lua` (values, arranging, long picks).
   `modaltakeovers.lua` turns a stock `SpinWidget`, `DoubleSpinWidget`, short
   `KeyValuePage` or short `SortWidget` into a modal from inside the stock widget's
   `init`, so none of their callers change; the widget object stays the one its
   callbacks receive. `translator.lua` opens its language lists as a long pick.
+- Messages and questions: `frontend/ui/widget/toast.lua` (the toast) and
+  `messagebox.lua` (Confirm, Choose, Error and Note boxes, on `ModalBox`).
+  `messagetakeovers.lua` turns a stock `ConfirmBox`, `MultiConfirmBox`, `InfoMessage`
+  or `Notification` into one of them from inside its `init`, the same way, and gives
+  a `ConfirmBox` back to its stock class when a caller adds a widget to it
+  (`addWidget`). A toast that goes away is a UIManager `toast` window: events pass on
+  past it, so a tap reaches what is under it. Toasts do not stack (`Toast.current`).
+  A toast floats under the bar of the topmost window that has `toastTop()`. Three
+  callers reach into the stock InfoMessage's parts: `trapper.lua` and the cover
+  browser's `bookinfomanager.lua` now call the toast's `setText` when there is one, and
+  the sleep screen's message is `readonly`, which keeps the stock widget.
 
 `tools/library-render.sh modals` renders each modal over a page and the home, and the
 stock screens with the new interface off. `tools/readingbars-render.sh` opens the light
 popover with the light set as on a Clara BW (warmth 0 to 10) and checks that a tap on
 the brightness rail repaints only that row.
+
+`tools/library-render.sh messages` shows the toast (over the home, replaced by a second
+one, under the reading bars) and each box over a page (Confirm from the real Restart
+question, Error, Note, Choose from two, Choose from three with a tap that moves the
+mark), then the stock widgets with the new interface off. Its checks: a toast changes
+nothing outside its bar and its going restores the screen exactly; a box adds only
+the shade's dots outside itself (`shadeOnly`); a tap on the shade cancels and closing
+restores the page exactly. Steps run 1.5 s apart and a toast lasts 2 s, so a frame of
+a toast is taken in the step after it is shown, and the check that it went two steps
+after.
 
 `tools/library-render.sh opening` forces the slow path (a threshold of 0) and grabs
 the wait screen from the `BookWait.on_painted` hook, since the emulator opens books in
@@ -178,7 +201,8 @@ PATH="/opt/homebrew/opt/gnu-getopt/bin:/opt/homebrew/bin:$PATH" \
 ```
 
 Name spec files by their path under `spec/front/`. The layered menu's specs are
-`spec/front/unit/layeredmenu_spec.lua`.
+`spec/front/unit/layeredmenu_spec.lua`; the toast's, the boxes' and each rule for which
+stock message becomes what are `spec/front/unit/messages_spec.lua`.
 
 ## The Lint job (CI)
 

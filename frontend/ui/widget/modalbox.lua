@@ -1,32 +1,40 @@
 --[[--
-The modal: a focused box for a task that needs more than a menu row, with the page
-still showing around it. 28 in from each side of the screen (design units), as tall as
-its content, centred; white, a 1 px border, square corners, the layers' shadow.
+The box: one focused box over the page, for a setting, a question, an error, a note or
+a choice. Square corners, white, a 1 px ink border, the dotted drop shadow, centred.
 
-A title (Bold 19, sentence case, centred) with a close mark at the top right, an
-optional line under it (Regular 13, grey), a rule, the content, a matching rule, and a
-footer with one button.
+* A short title bar (30 high): one brief word or a setting's name at the LEFT
+  (semi-bold 13), the close mark at the right, a 1 px ink rule under it.
+* The body: an optional line of the caller's (`subtitle`, regular 15, in line with the
+  settings contents, 22 in), then the content.
+* Extra buttons (`extra_buttons`, such as "Use default"): rows above the footer.
+* The footer: a 1 px ink rule, then "big buttons": cells 48 high across the whole
+  width, equal widths, 1 px ink dividers, labels semi-bold 14, centred.
 
 One closing motif: the close mark is always there and always cancels (leaves with
-nothing changed; for a modal that only shows things, or applies each change at once,
-it simply closes). The footer's one button is the way out that keeps the work, at the
-right in a rounded box with the active grey fill (`closing`):
+nothing changed; for a box that only shows things, or applies each change at once, it
+simply closes). The footer is the way out that keeps the work:
 
-* `"done"`: the modal only shows things, or applies each change at once: "Done".
-* `"commit"`: the modal commits a change: one plainly named action, `action_text`
-  ("Set" for a number, "Apply" for several changes that take effect together).
+* `closing = "done"`: the box only shows things, or applies each change at once: one
+  cell, "Done".
+* `closing = "commit"`: the box commits a change: one cell, `action_text` ("Set" for a
+  number, "Apply" for several changes that take effect together).
+* `cells`: the caller's own cells, `{ { id =, text =, run = function(box) end }, ... }`,
+  for a question with one or two answers (see @{ui.widget.messagebox}). `run` may
+  return false to keep the box open.
 
-Other things a caller offers (`extra_buttons`, such as "Use default") are rows at the
-end of the content, above the footer's rule. A tap outside the box does nothing, so a
-stray tap cannot lose work.
+A box blocks the reader, so when the reading bars are not up it brings the shade (the
+lattice the bars paint over the page, `DesignTokens.paintShade`) over the whole screen
+behind it. A tap on the shade is the same as the close mark, unless the caller said
+the box cannot be dismissed (`dismissable = false`). With the bars up the shade is
+already there, and the box paints none.
 
-The content is an object with `height(box_w)`, `paintTo(bb, x, y, w)`, and optionally
-`onTap(pos, area)`, `onHold(pos, area)`, `onSwipe(ges, area)` and `free()`; `area` is
-the content's rect on the screen. A content asks for a repaint of part of itself with
-`box:refresh(rect)`.
+The content is an object with `height(box_w, max_h)`, `paintTo(bb, x, y, w)`, and
+optionally `onTap(pos, area)`, `onHold(pos, area)`, `onSwipe(ges, area)` and `free()`;
+`area` is the content's rect on the screen. A content asks for a repaint of part of
+itself with `box:refresh(rect)`.
 
-Only the box and its shadow are refreshed when it opens and closes, and closing
-restores what was under it (the windows under it are repainted).
+Opening refreshes the box and its shadow, and the screen when the shade comes with it;
+closing restores what was under it (the windows under it are repainted).
 
 @module ui.widget.modalbox
 ]]
@@ -38,7 +46,6 @@ local GestureRange = require("ui/gesturerange")
 local IconWidget = require("ui/widget/iconwidget")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local LibraryPieces = require("ui/widget/librarypieces")
-local MenuLayer = require("ui/widget/menulayer")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local UIManager = require("ui/uimanager")
 local _ = require("gettext")
@@ -50,29 +57,34 @@ local font = DesignTokens.font
 
 -- The box, as drawn at 536 x 724 (design units).
 local D = {
-    side = 28, edge = 28, corner = 0, border = 1,
-    inset = 22,                                       -- text and rules inside the box
-    title = { size = 19, baseline = baselineOf(18, 19) },
-    close = { size = 16, right = 28, top = 21, tap = 48 },       -- the close mark, top right
+    side = 28, edge = 28,                             -- a settings box: 28 in from each side
+    inset = 22,                                       -- the settings contents' own inset
+    pad_x = 24,                                       -- a cell's label keeps this clear of its edges
+    bar = { h = 30, title_x = 14, size = 13, baseline = baselineOf(7, 13) },
+    close = { size = 14, centre_from_right = 17.5, tap = 44 },
+    note = { top = 19, size = 15, line_h = 18, after = 4 }, -- the caller's line, at the top of the body
     extra = { h = 40, size = 15, baseline = baselineOf(10.5, 15) }, -- a row per extra button
-    subtitle = { size = 13, top = 44, after = 13 },   -- the rule sits 13 under the line
-    header_h = 56,                                    -- to the rule, with no line under the title
-    footer = { h = 57, button_top = 11, button_h = 36, button_min_w = 63, button_pad = 18,
-               corner = 8, size = 15, baseline = baselineOf(8, 15) },
+    footer = { h = 48, size = 14, baseline = baselineOf(15, 14) },
 }
 local MODAL_REFRESH = "ui"
 
 local ModalBox = InputContainer:extend{
     name = "modalbox",
     title = "",
-    subtitle = nil,
+    subtitle = nil,                 -- a line at the top of the body
     closing = "done",               -- "done" or "commit"
     action_text = _("Set"),
     done_text = _("Done"),
+    cells = nil,                    -- the footer's cells, in place of the one from `closing`
     extra_buttons = nil,            -- { { text = , callback = function(box) end }, ... }: rows above the footer
     content = nil,
+    design_w = nil,                 -- the box's width in design units; nil: 28 in from each side
     placement = "centre",           -- or "top", leaving room under it (for the keyboard)
     room_below = 0,                 -- screen px kept free under the box when placed at the top
+    shade = true,                   -- bring the shade when the bars are not up
+    dismissable = true,             -- false: a tap on the shade does nothing (the close mark still cancels)
+    timeout = nil,                  -- seconds, then the box closes by itself
+    flush_events_on_show = false,   -- drop taps already queued, so none lands on the new box
     on_done = nil, on_cancel = nil, on_action = nil, -- on_action may return false to stay open
 }
 ModalBox.D = D
@@ -86,7 +98,7 @@ function ModalBox:init()
         self.ges_events.Hold = { GestureRange:new{ ges = "hold", range = range } }
         self.ges_events.Swipe = { GestureRange:new{ ges = "swipe", range = range } }
     end
-    if Device:hasKeys() then
+    if Device:hasKeys() and self.dismissable ~= false then
         self.key_events.Close = { { Device.input.group.Back } }
     end
     self:layout()
@@ -109,22 +121,31 @@ function ModalBox:availableHeight()
     return self.dimen.h - 2 * edge
 end
 
+--- The bar, its rule, and the caller's line under it: everything above the content.
 function ModalBox:headerHeight()
-    if not self.subtitle_widget then return px(D.header_h) end
-    return px(D.subtitle.top) + self.subtitle_widget:getSize().h + px(D.subtitle.after)
+    local h = px(D.bar.h)
+    if self.note_widget then
+        -- The rule under the bar, then the line: the content starts under it.
+        h = h + px(D.note.top) + self.note_widget:getSize().h + px(D.note.after)
+    end
+    return h
 end
 
 function ModalBox:layout()
     self:freeHeader()
-    self.w = self.dimen.w - 2 * px(D.side)
-    self.x = px(D.side)
-    -- The title is centred on the box, clear of the close mark on either side.
-    local title_w = self.w - 2 * (px(D.close.right) + px(D.close.size) + px(D.inset) / 2)
-    self.title_widget = LibraryPieces.text(self.title or "", face(font.bold, D.title.size), colour.ink, title_w)
+    if self.design_w then
+        self.w = math.min(px(self.design_w), self.dimen.w)
+    else
+        self.w = self.dimen.w - 2 * px(D.side)
+    end
+    self.x = math.floor((self.dimen.w - self.w) / 2)
+    local title_w = self.w - px(D.bar.title_x) - px(D.close.centre_from_right) - px(D.close.size)
+    self.title_widget = LibraryPieces.text(self.title or "", face(font.semibold, D.bar.size), colour.ink, title_w)
     if self.subtitle and self.subtitle ~= "" then
-        self.subtitle_widget = TextBoxWidget:new{
-            text = self.subtitle, face = face(font.regular, D.subtitle.size), fgcolor = colour.value,
-            width = title_w, alignment = "center",
+        self.note_widget = TextBoxWidget:new{
+            text = self.subtitle, face = face(font.regular, D.note.size), fgcolor = colour.ink,
+            width = self.w - 2 * px(D.inset),
+            line_height = D.note.line_h / D.note.size - 1,
         }
     end
     self.close_icon = self.close_icon or IconWidget:new{ file = "resources/icons/modal/close.svg",
@@ -138,25 +159,33 @@ function ModalBox:layout()
         self.y = math.floor((self.dimen.h - self.h) / 2)
     end
     local tap = px(D.close.tap)
-    local cx = self.x + self.w - px(D.close.right) - math.floor(px(D.close.size) / 2)
-    local cy = self.y + px(D.close.top) + math.floor(px(D.close.size) / 2)
+    local cx = self.x + self.w - px(D.close.centre_from_right)
+    local cy = self.y + math.floor(px(D.bar.h) / 2)
     self.close_rect = Geom:new{ x = cx - math.floor(tap / 2), y = cy - math.floor(tap / 2), w = tap, h = tap }
     self:layoutFooter()
 end
 
--- Where the footer's one button is, and where the extra rows are.
+--- The footer's cells: the caller's, or one from `closing`.
+function ModalBox:footerCells()
+    if self.cells then return self.cells end
+    return { { id = "main", text = self.closing == "commit" and self.action_text or self.done_text } }
+end
+
+-- Where the footer's cells are, and where the extra rows are.
 function ModalBox:layoutFooter()
     local f = D.footer
     local footer_top = self.y + self.h - px(f.h)
-    local right = self.x + self.w - px(D.inset)
-    local by, bh = footer_top + px(f.button_top), px(f.button_h)
-    local main_text = self.closing == "commit" and self.action_text or self.done_text
-    local main_face = face(font.semibold, f.size)
-    local main_w = math.max(px(f.button_min_w), LibraryPieces.widthOf(main_text, main_face) + 2 * px(f.button_pad))
-    self.buttons = {
-        { id = "main", text = main_text, face = main_face,
-          rect = Geom:new{ x = right - main_w, y = by, w = main_w, h = bh }, boxed = true },
-    }
+    local cells = self:footerCells()
+    local cell_face = face(font.semibold, f.size)
+    self.buttons = {}
+    local n = #cells
+    for i, cell in ipairs(cells) do
+        local left = self.x + math.floor(self.w * (i - 1) / n)
+        local right = self.x + math.floor(self.w * i / n)
+        table.insert(self.buttons, { id = cell.id or ("cell" .. i), text = cell.text, face = cell_face,
+            run = cell.run, cell = true, divider = i > 1,
+            rect = Geom:new{ x = left, y = footer_top, w = right - left, h = px(f.h) } })
+    end
     local row_top = self.y + self.header_h + line(1) + self.content_h
     for i, extra in ipairs(self.extra_buttons or {}) do
         table.insert(self.buttons, { id = "extra" .. i, text = extra.text, face = face(font.regular, D.extra.size),
@@ -165,10 +194,16 @@ function ModalBox:layoutFooter()
     end
 end
 
---- The box and its shadow: everything the modal draws on.
+--- The box and its shadow: everything the box draws on, but for the shade.
 function ModalBox:outerRegion()
     local s = px(DesignTokens.layer_shadow.depth)
     return Geom:new{ x = self.x, y = self.y, w = self.w + s, h = self.h + s }
+end
+
+--- What opening and closing refresh: the screen when the box brings the shade.
+function ModalBox:paintedRegion()
+    if self:bringsShade() then return Geom:new{ x = 0, y = 0, w = self.dimen.w, h = self.dimen.h } end
+    return self:outerRegion()
 end
 
 function ModalBox:box()
@@ -179,21 +214,41 @@ function ModalBox:contentArea()
     return Geom:new{ x = self.x, y = self.y + self.header_h + line(1), w = self.w, h = self.content_h }
 end
 
+--- Whether the reading bars are up under the box (their shade is then already there).
+function ModalBox.readingBarsUp()
+    for w in UIManager:topdown_widgets_iter() do
+        if w.name == "readingbars" then return true end
+    end
+    return false
+end
+
+--- Whether this box paints the shade: it asks for it, and the bars are not up. Decided
+-- when it is shown, so that opening and closing refresh the same region.
+function ModalBox:bringsShade()
+    if self.with_shade == nil then
+        self.with_shade = self.shade ~= false and not ModalBox.readingBarsUp()
+    end
+    return self.with_shade
+end
+
 function ModalBox:paintTo(bb)
     local x, y, w, h = self.x, self.y, self.w, self.h
-    local r = px(D.corner)
-    MenuLayer.paintBoxShadow(bb, x, y, w, h)
-    bb:paintRoundedRect(x, y, w, h, colour.paper, r)
-    bb:paintBorder(x, y, w, h, line(D.border), colour.ink, r)
-    local title = self.title_widget
-    LibraryPieces.paintAtBaseline(bb, title, x + math.floor((w - title:getWidth()) / 2), y + px(D.title.baseline))
-    if self.subtitle_widget then
-        local sub = self.subtitle_widget
-        sub:paintTo(bb, x + math.floor((w - sub:getSize().w) / 2), y + px(D.subtitle.top))
+    if self:bringsShade() then
+        DesignTokens.paintShade(bb, 0, 0, self.dimen.w, self.dimen.h)
     end
-    self.close_icon:paintTo(bb, x + w - px(D.close.right) - px(D.close.size), y + px(D.close.top))
-    -- The rule under the title and the rule over the footer match: 1 px of ink.
-    bb:paintRect(x, y + self.header_h, w, line(1), colour.ink)
+    DesignTokens.paintBoxShadow(bb, x, y, w, h)
+    bb:paintRect(x, y, w, h, colour.paper)
+    bb:paintBorder(x, y, w, h, line(1), colour.ink)
+    -- The bar: the title at the left, the close mark at the right, a rule under it.
+    LibraryPieces.paintAtBaseline(bb, self.title_widget, x + px(D.bar.title_x), y + px(D.bar.baseline))
+    local size = px(D.close.size)
+    local cx, cy = x + w - px(D.close.centre_from_right) - math.floor(size / 2), y + math.floor((px(D.bar.h) - size) / 2)
+    self.close_icon:paintTo(bb, cx, cy)
+    DesignTokens.snapToInk(bb, cx, cy, size, size)
+    bb:paintRect(x, y + px(D.bar.h), w, line(1), colour.ink)
+    if self.note_widget then
+        self.note_widget:paintTo(bb, x + px(D.inset), y + px(D.bar.h) + line(1) + px(D.note.top))
+    end
     local area = self:contentArea()
     if self.content then self.content:paintTo(bb, area.x, area.y, area.w) end
     bb:paintRect(x, y + h - px(D.footer.h) - line(1), w, line(1), colour.ink)
@@ -204,30 +259,30 @@ function ModalBox:paintFooter(bb)
     local f = D.footer
     for _, button in ipairs(self.buttons) do
         local rect = button.rect
-        local label = LibraryPieces.text(button.text, button.face)
+        local label = LibraryPieces.text(button.text, button.face, colour.ink, rect.w - px(D.pad_x))
         if button.row then
-            -- An extra button: a row with a hairline above it, the label at the left.
-            bb:paintRect(rect.x + px(D.inset), rect.y, rect.w - 2 * px(D.inset), line(0.5), colour.rule)
+            -- An extra button: a row with a dotted hairline above it, the label at the left.
+            DesignTokens.paintLightRule(bb, rect.x + px(D.inset), rect.y, rect.w - 2 * px(D.inset), line(0.5))
             LibraryPieces.paintAtBaseline(bb, label, rect.x + px(D.inset), rect.y + px(D.extra.baseline))
-        elseif button.boxed then
-            local corner = px(f.corner)
-            bb:paintRoundedRect(rect.x, rect.y, rect.w, rect.h, colour.active, corner)
-            bb:paintBorder(rect.x, rect.y, rect.w, rect.h, line(1), colour.ink, corner)
-            LibraryPieces.paintAtBaseline(bb, label, rect.x + math.floor((rect.w - label:getWidth()) / 2), rect.y + px(f.baseline))
         else
-            LibraryPieces.paintAtBaseline(bb, label, rect.x, rect.y + px(f.baseline))
+            -- A cell: lit while it is pressed, a divider before all but the first.
+            if self.pressed == button then
+                DesignTokens.paintActiveFill(bb, rect.x + line(1), rect.y, rect.w - 2 * line(1), rect.h - line(1))
+            end
+            if button.divider then bb:paintRect(rect.x, rect.y, line(1), rect.h, colour.ink) end
+            LibraryPieces.paintAtBaseline(bb, label, rect.x + math.floor((rect.w - label:getWidth()) / 2), rect.y + px(f.baseline))
         end
         label:free()
     end
 end
 
---- Ask for a repaint of part of the modal (what is under it is repainted first,
--- since the shadow darkens it), refreshing only `rect`.
+--- Ask for a repaint of part of the box (what is under it is repainted first, since
+-- the shadow and the shade darken it), refreshing only `rect`.
 function ModalBox:refresh(rect)
     UIManager:setDirty("all", MODAL_REFRESH, rect)
 end
 
---- Lay the modal out again (its content changed size), refreshing old and new places.
+--- Lay the box out again (its content changed size), refreshing old and new places.
 function ModalBox:relayout()
     local old = self:outerRegion()
     self:layout()
@@ -235,45 +290,70 @@ function ModalBox:relayout()
 end
 
 function ModalBox:onShow()
-    self:refresh(self:outerRegion())
+    self.closed, self.close_handled = nil, nil
+    self.with_shade = nil -- decided again, by what is under the box now
+    self:refresh(self:paintedRegion())
+    if self.flush_events_on_show then
+        -- Discard queued and upcoming input events, so none lands on the new box.
+        Device.input:inhibitInputUntil(true)
+    end
+    if self.timeout then
+        UIManager:unschedule(self._timeout_func)
+        self._timeout_func = function()
+            self._timeout_func = nil
+            self:close()
+        end
+        UIManager:scheduleIn(self.timeout, self._timeout_func)
+    end
 end
 
 function ModalBox:close()
     if self.closed then return end
     self.closed = true
-    UIManager:close(self, MODAL_REFRESH, self:outerRegion())
+    UIManager:close(self, MODAL_REFRESH, self:paintedRegion())
 end
 
 function ModalBox:pressButton(button)
-    if button.id == "main" then
+    if button.id == "main" and not button.run then
         if self.closing == "commit" then
             if self.on_action and self.on_action(self) == false then return end
         elseif self.on_done then
             self.on_done(self)
         end
         self:close()
+    elseif button.cell then
+        if button.run and button.run(self) == false then return end
+        self:close()
     elseif button.extra then
         button.extra.callback(self)
     end
 end
 
--- Taps with a small margin around the footer's words, so they are easy to hit.
-local function hits(rect, pos)
-    local m = px(8)
-    return pos.x >= rect.x - m and pos.x < rect.x + rect.w + m and pos.y >= rect.y - m and pos.y < rect.y + rect.h + m
+--- A cell lights at the tap, before what it does is done and drawn.
+function ModalBox:pressCell(button)
+    self.pressed = button
+    self:refresh(button.rect)
+    UIManager:forceRePaint()
+    self:pressButton(button)
+    if self.pressed == button then
+        self.pressed = nil
+        if not self.closed then self:refresh(button.rect) end
+    end
 end
 
 function ModalBox:onTap(_, ges)
     local pos = ges.pos
-    if not self:box():contains(pos) then
-        return true -- a tap outside does nothing
-    end
     if self.close_rect:contains(pos) then
         return self:onClose()
     end
+    if not self:box():contains(pos) then
+        -- A tap on the shade: the same as the close mark, if the box may be dismissed.
+        if self.dismissable ~= false then return self:onClose() end
+        return true
+    end
     for _, button in ipairs(self.buttons) do
-        if (button.row and button.rect:contains(pos)) or (not button.row and hits(button.rect, pos)) then
-            self:pressButton(button)
+        if button.rect:contains(pos) then
+            if button.cell then self:pressCell(button) else self:pressButton(button) end
             return true
         end
     end
@@ -300,7 +380,8 @@ function ModalBox:onSwipe(_, ges)
     return true
 end
 
---- The close mark (and the Back key): always cancel, leaving with nothing changed.
+--- The close mark (and the Back key, and a tap on the shade): always cancel, leaving
+-- with nothing changed.
 function ModalBox:onClose()
     if self.closing == "commit" then
         if self.on_cancel then self.on_cancel(self) end
@@ -315,11 +396,19 @@ function ModalBox:freeHeader()
     if self.close_icon then self.close_icon:free() end
     self.close_icon = nil
     if self.title_widget then self.title_widget:free() end
-    if self.subtitle_widget then self.subtitle_widget:free() end
-    self.title_widget, self.subtitle_widget = nil, nil
+    if self.note_widget then self.note_widget:free() end
+    self.title_widget, self.note_widget = nil, nil
 end
 
 function ModalBox:onCloseWidget()
+    -- Once only, however it was closed: by the box, or by a caller's UIManager:close.
+    if self.close_handled then return end
+    self.close_handled = true
+    self.closed = true
+    if self._timeout_func then
+        UIManager:unschedule(self._timeout_func)
+        self._timeout_func = nil
+    end
     self:freeHeader()
     if self.content and self.content.free then self.content:free() end
     if self.on_closed then self.on_closed(self) end

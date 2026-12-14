@@ -950,27 +950,35 @@ Do you want to prune the cache of removed books?]]
         local filepath = files[i]
         local filename = FFIUtil.basename(filepath)
 
-        local orig_moved_offset = info.movable:getMovedOffset()
-        info:free()
-        info.text = T(_("Indexing %1 / %2…\n\n%3"), i, nb_files, BD.filename(filename))
-        info:init()
-        local text_widget = table.remove(info.movable[1][1], 3)
-        local text_widget_size = text_widget:getSize()
-        if text_widget_size.h > info_max_seen_height then
-            info_max_seen_height = text_widget_size.h
+        local text = T(_("Indexing %1 / %2…\n\n%3"), i, nb_files, BD.filename(filename))
+        local orig_moved_offset
+        if info.setText then
+            -- The new interface's toast (ui/widget/toast): redrawn in place, on the fast refresh.
+            info:setText(text)
+            UIManager:forceRePaint()
+        else
+            orig_moved_offset = info.movable:getMovedOffset()
+            info:free()
+            info.text = text
+            info:init()
+            local text_widget = table.remove(info.movable[1][1], 3)
+            local text_widget_size = text_widget:getSize()
+            if text_widget_size.h > info_max_seen_height then
+                info_max_seen_height = text_widget_size.h
+            end
+            table.insert(info.movable[1][1], TopContainer:new{
+                dimen = Geom:new{
+                    w = text_widget_size.w,
+                    h = info_max_seen_height,
+                },
+                text_widget
+            })
+            info.movable[1][1]._size = nil -- reset HorizontalGroup size
+            info.movable:setMovedOffset(orig_moved_offset)
+            info:paintTo(Screen.bb, 0,0)
+            local d = info.movable[1].dimen
+            Screen.refreshUI(Screen, d.x, d.y, d.w, d.h)
         end
-        table.insert(info.movable[1][1], TopContainer:new{
-            dimen = Geom:new{
-                w = text_widget_size.w,
-                h = info_max_seen_height,
-            },
-            text_widget
-        })
-        info.movable[1][1]._size = nil -- reset HorizontalGroup size
-        info.movable:setMovedOffset(orig_moved_offset)
-        info:paintTo(Screen.bb, 0,0)
-        local d = info.movable[1].dimen
-        Screen.refreshUI(Screen, d.x, d.y, d.w, d.h)
 
         completed, success = Trapper:dismissableRunInSubprocess(function()
             return self:extractBookInfo(filepath, cover_specs)
@@ -981,7 +989,7 @@ Do you want to prune the cache of removed books?]]
             end
             -- Recreate the infomessage that was dismissed
             info = InfoMessage:new{text = "dummy"}
-            info.movable:setMovedOffset(orig_moved_offset)
+            if info.movable then info.movable:setMovedOffset(orig_moved_offset) end
             UIManager:show(info) -- but not yet painted
             -- don't increment i, re-process the one we interrupted
         else

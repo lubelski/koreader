@@ -2,7 +2,7 @@
 # Windowless renders of the new interface's library screens, at the Kobo Clara BW's size.
 #
 # Usage: tools/library-render.sh <scene set> <library template>
-#   scene set: a set of scenes in tools/library-render.lua (home, list, opening, modals,
+#   scene set: a set of scenes in tools/library-render.lua (home, list, opening, modals, messages,
 #     reader-taps, contents or text-menu), or developer-mode, whose scenes are in
 #     tools/developermode-render.lua.
 #   library template: a folder holding `Books/` (public-domain books) and `home/` (a
@@ -13,7 +13,7 @@
 # Needs a built emulator (see tools/emulator-from-worktree.sh for worktrees) and sqlite3.
 set -euo pipefail
 
-set_name="${1:?scene set: home, list, opening, modals, reader-taps, contents, text-menu or developer-mode}"
+set_name="${1:?scene set: home, list, opening, modals, messages, reader-taps, contents, text-menu or developer-mode}"
 template="${2:-${LIBRARY_TEMPLATE:-}}"
 [ -d "${template}/Books" ] && [ -d "${template}/home" ] || {
     echo "Pass a library template folder holding Books/ and home/." >&2
