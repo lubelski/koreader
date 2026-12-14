@@ -10,7 +10,11 @@ A layered menu (@{ui.widget.layeredmenu}) titled "Screen appearance", with four 
 * Brightness: the value, a rail with a knob, ticks at the tens, and a stepper (minus
   and plus). A tap on the rail, or a drag that ends on it, lands on the nearest ten
   percent; a press on minus or plus moves to the next ten that way (from 47%, to 40% or
-  50%). Nothing finer than a tick is offered here.
+  50%). Nothing finer than a tick is offered here. The rail's start, or minus from the
+  lowest ten, turns the light off; the level is kept, and the knob shows it. While the
+  light is off, plus turns it on at that level without moving the knob, and minus does
+  nothing: from 30%, minus, minus, minus, plus, plus reads 20%, 10%, off at 10%, on at
+  10%, 20%.
 * Warmth: the value, a rail with one stop and one tick per hardware position (from the
   power daemon's `fl_warmth_min` and `fl_warmth_max`), and a stepper that moves one
   stop a press. Only on devices with natural light.
@@ -74,6 +78,18 @@ function LightPopover.brightnessSlider(powerd)
                 if not powerd:isFrontlightOn() then powerd:turnOnFrontlight() end
             end
             powerd:updateResumeFrontlightState()
+        end,
+        -- While the light is off, the knob shows the kept level: plus turns the light on
+        -- there, without moving the knob, and minus does nothing. While it is on (or
+        -- off with no level kept above the lowest) a press steps as usual.
+        handle_step = function(direction)
+            if powerd:isFrontlightOn() then return false end
+            local kept = powerd.fl_intensity or low
+            if direction < 0 then return true end
+            if kept <= low then return false end
+            powerd:turnOnFrontlight()
+            powerd:updateResumeFrontlightState()
+            return true
         end,
     }
 end

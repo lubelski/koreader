@@ -31,7 +31,11 @@ Fields a row reads from an item, besides the usual menu ones (`text`, `text_func
 * `slider`: for a `slider` row, `{ stops = n, get = function() return position end,
   set = function(position) end, snap = k (optional: a tap or drag lands on a multiple
   of k positions), stepper = true (optional: a minus and a plus, see
-  `MenuLayerRow.stepPosition`), door = function() return item_table end (optional: the
+  `MenuLayerRow.stepPosition`), handle_step = function(direction) return handled end
+  (optional: asked first on a press of minus, -1, or plus, 1; when it returns true it
+  has dealt with the press and the step to the next tick is skipped; for a slider
+  whose press can mean more than a move along the rail), door =
+  function() return item_table end (optional: the
   layer the door opens), ticks = { positions }, long_ticks = { positions } }`.
   Positions run 0 to n - 1. A slider has a stepper or a door, not both: with both
   given, the stepper is drawn and the door is not. The layered menu draws the door

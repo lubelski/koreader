@@ -106,7 +106,10 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   layered menu lands the knob where the finger lifts. Both sliders have a stepper
   (`slider.stepper`, see below), so their rails end at the same x. Turning the light off
   (minus from 10%, or a tap at the rail's start) keeps the level in `fl_intensity`, as
-  `BasePowerD` does, so the knob and the value stay where they were. "Night mode" broadcasts the
+  `BasePowerD` does, so the knob and the value stay where they were. Brightness's
+  stepper agrees through its `handle_step`: while the light is off, plus turns it on at
+  that level without moving the knob, and minus does nothing (from 30%: minus, minus,
+  minus, plus, plus reads 20%, 10%, off at 10%, on at 10%, 20%). "Night mode" broadcasts the
   reader's own `ToggleNightMode` event, as the stock menu's row does. The automatic
   warmth plugin is not in the popover; its menu is in the stock interface.
 - Pages: `frontend/ui/widget/pagescreen.lua`, a full screen that comes from somewhere
@@ -131,7 +134,10 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   (`MenuLayerRow.stepPosition`; one position when there are no ticks), and at the
   lowest or highest tick does nothing. The layered menu handles it in `activate`
   (parts `minus` and `plus` of a slider row): it sets the slider and redraws the rows
-  that changed, and the menu stays open. Only the rail counts for a drag
+  that changed, and the menu stays open. A slider may have `handle_step(direction)`,
+  asked first: when it returns true it has dealt with the press and no step follows.
+  It keeps what a press means beyond moving the knob (such as a light that is off) out
+  of the row and the menu. Only the rail counts for a drag
   (`LayeredMenu:sliderAt`), so a drag from the stepper moves nothing. The light popover
   uses steppers.
 - Slider doors: a slider row may have `slider.door`, a function returning the item

@@ -510,8 +510,13 @@ function LayeredMenu:activate(layer, i, item, row, part)
         if part == "rail" then
             position = math.max(0, math.min(slider.stops - 1, row:sliderPositionAt(self.slider_x or 0)))
         elseif part == "minus" or part == "plus" then
-            -- The stepper: to the next tick that way; nothing at the ends.
-            position = MenuLayerRow.stepPosition(slider, slider.get(), part == "minus" and -1 or 1)
+            -- The stepper: the slider's own `handle_step` first, if it has one; else to
+            -- the next tick that way, and nothing at the ends.
+            local direction = part == "minus" and -1 or 1
+            if slider.handle_step and slider.handle_step(direction) then
+                return self:refreshAll()
+            end
+            position = MenuLayerRow.stepPosition(slider, slider.get(), direction)
         end
         if position and position ~= slider.get() then
             slider.set(position)

@@ -321,6 +321,38 @@ describe("Layered menu", function()
             assert.is_nil(row:doorRect())
             row:free()
         end)
+
+        it("asks the slider's handle_step first, and steps to the next tick only when it declines", function()
+            local position, asked, handled = 2, {}, false
+            local menu = LayeredMenu:new{
+                title = "Test", design_w = 324,
+                item_table = { { text = "Slider", row_kind = "slider", slider = {
+                    stops = 5, stepper = true,
+                    get = function() return position end, set = function(p) position = p end,
+                    handle_step = function(direction)
+                        table.insert(asked, direction)
+                        return handled
+                    end,
+                } } },
+                anchor = Geom:new{ x = Screen:getWidth() - px(100), y = 0, w = px(46), h = px(100) },
+            }
+            UIManager:show(menu)
+            local function press(sign)
+                local layer = menu.layers[1]
+                local rect, box = layer:rowRect(1), layer.rows[1]:stepperRect()
+                local x = box.x + math.floor(box.w / 4) + (sign > 0 and math.floor(box.w / 2) or 0)
+                menu:handleEvent(Event:new("Gesture", { ges = "tap",
+                    pos = Geom:new{ x = rect.x + x, y = rect.y + box.y + math.floor(box.h / 2), w = 0, h = 0 } }))
+            end
+            press(1)
+            assert.are.equal(3, position) -- declined: the usual step
+            handled = true
+            press(-1)
+            assert.are.equal(3, position) -- dealt with: no step
+            assert.are.same({ 1, -1 }, asked)
+            assert.are.equal(1, #menu.layers)
+            menu:closeAll()
+        end)
     end)
 
     describe("a menu too long for its room", function()

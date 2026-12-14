@@ -144,12 +144,40 @@ describe("Light popover", function()
             assert.are.equal(100, powerd.warmth)
         end)
 
-        it("turns the light off with minus from the lowest ten, and on again with plus", function()
-            powerd.fl_intensity = 10
+        it("turns the light off with minus from the lowest ten, and on again at that ten with plus", function()
+            local function row() return menu.layers[1].rows[2] end
+            powerd.fl_intensity = 30
+            menu:refreshAll()
             press(2, -1)
+            assert.are.equal(20, powerd.fl_intensity)
+            press(2, -1)
+            assert.are.equal(10, powerd.fl_intensity)
+            assert.are.equal(10, row().position)
+            press(2, -1) -- off: the level is kept, and the knob shows it
             assert.is_false(powerd.on)
+            assert.are.equal(10, powerd.fl_intensity)
+            assert.are.equal(10, row().position)
+            assert.is_false(menu.layers[1].item_table[1].checked_func()) -- Screen light reads off
+            press(2, -1) -- minus while off changes nothing
+            assert.is_false(powerd.on)
+            assert.are.equal(10, powerd.fl_intensity)
+            assert.are.equal(10, row().position)
+            press(2, 1) -- on again at the kept level; the knob does not move
+            assert.is_true(powerd.on)
+            assert.are.equal(10, powerd.fl_intensity)
+            assert.are.equal(10, row().position)
             press(2, 1)
             assert.is_true(powerd.on)
+            assert.are.equal(20, powerd.fl_intensity)
+            assert.are.equal(20, row().position)
+            assert.are.equal(1, #menu.layers)
+        end)
+
+        it("turns the light on at the lowest ten with plus, when it is off with no level kept", function()
+            powerd.fl_intensity, powerd.on = 0, false
+            press(2, 1)
+            assert.is_true(powerd.on)
+            assert.are.equal(10, powerd.fl_intensity)
         end)
 
         it("gives both sliders a stepper and no door, and rails that end at the same x", function()
