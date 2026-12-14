@@ -17,8 +17,6 @@ local Geom = require("ui/geometry")
 local IconWidget = require("ui/widget/iconwidget")
 local MenuLayerRow = require("ui/widget/menulayerrow")
 local TextWidget = require("ui/widget/textwidget")
-local T = require("ffi/util").template
-local _ = require("gettext")
 
 local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
 local colour = DesignTokens.colour
@@ -31,7 +29,8 @@ local D = {
     rows_top = 28, bottom_pad = 6,
     hairline = 0.5, inset = 12,
     caret_w = 18, caret_h = 9, caret_base_cover = 16,
-    pager_size = 12, pager_baseline = baselineOf(12.5, 12),
+    -- The strips that turn the page of a long menu: shorter than a row, a chevron alone.
+    pager_h = 28, pager_chevron = { half = 7, t = 1.5 },
     track_right = 8, track_w = 0.5, track_block_w = 4, track_pad = 6,
 }
 
@@ -78,9 +77,9 @@ end
 
 --[[--
 Fix the layer's size, at most `max_h` tall. A menu longer than that is shown a
-page at a time (an open choice: "Moving through a long list"). The first and last
-row places then hold the "earlier" and "later" rows, on every page, so rows keep
-their places from page to page.
+page at a time. A strip above the rows and one below them then turn the page: each is
+shorter than a row and holds only a chevron, shown when there is more that way. The
+strips keep their room on every page, so rows keep their places from page to page.
 ]]
 function MenuLayer:fitTo(max_h)
     local n = #self.item_table
@@ -108,13 +107,19 @@ function MenuLayer:fitTo(max_h)
         self.per_page = n
     else
         self.paged = true
-        self.slots = math.max(3, fits)
-        self.per_page = self.slots - 2
+        -- A strip at each end, and whole rows between them.
+        local room = max_h - px(D.rows_top) - px(D.bottom_pad) - 2 * px(D.pager_h)
+        self.per_page = math.max(1, math.floor(room / row_h))
+        self.slots = self.per_page + 2
     end
     self.shown_count = n
     self.page_count = math.max(1, math.ceil(n / math.max(1, self.per_page)))
     self.page = math.max(1, math.min(self.page, self.page_count))
-    self.h = MenuLayer.heightFor(self.slots)
+    if self.paged then
+        self.h = px(D.rows_top) + 2 * px(D.pager_h) + self.per_page * row_h + px(D.bottom_pad)
+    else
+        self.h = MenuLayer.heightFor(self.slots)
+    end
     self:buildRows()
 end
 
@@ -149,10 +154,18 @@ function MenuLayer:slotRect(slot)
     if self.offsets then
         return Geom:new{ x = self.x, y = self.y + px(D.rows_top) + self.offsets[slot], w = self.w, h = self.heights[slot] }
     end
-    return Geom:new{
-        x = self.x, y = self.y + px(D.rows_top) + (slot - 1) * px(MenuLayerRow.HEIGHT),
-        w = self.w, h = px(MenuLayerRow.HEIGHT),
-    }
+    local top, row_h = self.y + px(D.rows_top), px(MenuLayerRow.HEIGHT)
+    if self.paged then
+        -- The first and last places are the strips that turn the page.
+        local pager_h = px(D.pager_h)
+        if slot == 1 then
+            return Geom:new{ x = self.x, y = top, w = self.w, h = pager_h }
+        elseif slot == self.slots then
+            return Geom:new{ x = self.x, y = top + pager_h + self.per_page * row_h, w = self.w, h = pager_h }
+        end
+        return Geom:new{ x = self.x, y = top + pager_h + (slot - 2) * row_h, w = self.w, h = row_h }
+    end
+    return Geom:new{ x = self.x, y = top + (slot - 1) * row_h, w = self.w, h = row_h }
 end
 
 function MenuLayer:rowRect(i)
@@ -193,7 +206,8 @@ function MenuLayer:contains(pos)
     return self:box():contains(pos) or (self.caret ~= nil and self:caretRect():contains(pos))
 end
 
---- What is at `pos`: "title", "earlier", "later", or "row" with the item index.
+--- What is at `pos`: "title", "earlier" or "later" (a paged layer's strips), or "row"
+-- with the item index.
 function MenuLayer:hit(pos)
     local rows_top = self.y + px(D.rows_top)
     if pos.y < rows_top then return "title" end
@@ -205,12 +219,19 @@ function MenuLayer:hit(pos)
             end
         end
     end
-    local slot = math.floor((pos.y - rows_top) / px(MenuLayerRow.HEIGHT)) + 1
-    if slot < 1 or slot > self.slots then return "padding" end
+    local row_h = px(MenuLayerRow.HEIGHT)
+    local slot
     if self.paged then
-        if slot == 1 then return "earlier" end
-        if slot == self.slots then return "later" end
-        slot = slot - 1
+        -- The strips: the one at the foot takes the padding under it too.
+        local y, pager_h = pos.y - rows_top, px(D.pager_h)
+        if y < pager_h then return "earlier" end
+        slot = math.floor((y - pager_h) / row_h) + 1
+        if slot > self.per_page then
+            return pos.y < self.y + self.h and "later" or "padding"
+        end
+    else
+        slot = math.floor((pos.y - rows_top) / row_h) + 1
+        if slot < 1 or slot > self.slots then return "padding" end
     end
     local i = self:firstIndex() + slot - 1
     if i > #self.item_table then return "padding" end
@@ -291,22 +312,35 @@ function MenuLayer:paintCaret(bb, bw)
     bb:paintRect(self.caret.x - math.floor(cover / 2), edge_y, cover, bw, colour.paper)
 end
 
--- The "earlier" and "later" rows of a paged layer, and the track at the right.
+-- A chevron of two strokes `t` thick, pointing up or down, centred on `cx`, its top at `y`.
+local function paintChevron(bb, cx, y, half, t, up)
+    for k = 0, half do
+        local row = up and k or half - k
+        bb:paintRect(cx - k, y + row, 1, t, colour.ink)
+        bb:paintRect(cx + k, y + row, 1, t, colour.ink)
+    end
+end
+
+--- Whether there are rows before this page, and after it.
+function MenuLayer:hasMore()
+    local first = self:firstIndex()
+    return first > 1, #self.item_table > first + self.per_page - 1
+end
+
+-- The strips of a paged layer that turn its page, and the track at the right. A strip
+-- holds a chevron when there is more that way, and nothing when there is not: no words.
 function MenuLayer:paintPager(bb)
     local before = self:firstIndex() - 1
-    local after = #self.item_table - (self:firstIndex() + self.per_page - 1)
+    local earlier, later = self:hasMore()
     local inset = px(D.inset)
-    local function pagerRow(slot, str)
+    local half, t = px(D.pager_chevron.half), math.max(2, px(D.pager_chevron.t))
+    local function strip(slot, up, shown)
+        if not shown then return end
         local rect = self:slotRect(slot)
-        if str then
-            local widget = TextWidget:new{ text = str, face = face(font.italic, D.pager_size), fgcolor = colour.value, padding = 0 }
-            widget:paintTo(bb, self.x + math.floor((self.w - widget:getWidth()) / 2),
-                rect.y + px(D.pager_baseline) - widget:getBaseline())
-            widget:free()
-        end
+        paintChevron(bb, self.x + math.floor(self.w / 2), rect.y + math.floor((rect.h - half - t) / 2), half, t, up)
     end
-    pagerRow(1, before > 0 and T(_("↑ %1 earlier"), before) or nil)
-    pagerRow(self.slots, after > 0 and T(_("↓ %1 later"), math.max(0, after)) or nil)
+    strip(1, true, earlier)
+    strip(self.slots, false, later)
     local first_rect, last_rect = self:slotRect(1), self:slotRect(self.slots)
     bb:paintRect(self.x + inset, first_rect.y + first_rect.h, self.w - 2 * inset, line(D.hairline), colour.ink)
     bb:paintRect(self.x + inset, last_rect.y, self.w - 2 * inset, line(D.hairline), colour.ink)

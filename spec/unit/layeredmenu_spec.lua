@@ -287,4 +287,104 @@ describe("Layered menu", function()
             assert.are.equal(4, layer.rows[1].position)
         end)
     end)
+
+    describe("a menu too long for its room", function()
+        local menu, layer
+
+        local function gesture(ges)
+            menu:handleEvent(Event:new("Gesture", ges))
+        end
+        local function at(x, y) return Geom:new{ x = x, y = y, w = 0, h = 0 } end
+
+        before_each(function()
+            local items = {}
+            for i = 1, 30 do
+                table.insert(items, { text = "Item " .. i, keep_menu_open = true, callback = function() end })
+            end
+            menu = LayeredMenu:new{
+                title = "Long",
+                item_table = items,
+                anchor = Geom:new{ x = Screen:getWidth() - px(56), y = 0, w = px(56), h = px(112) },
+                bounds = Geom:new{ x = px(12), y = px(124), w = Screen:getWidth() - 2 * px(12), h = px(420) },
+            }
+            UIManager:show(menu)
+            layer = menu.layers[1]
+        end)
+        after_each(function()
+            if not menu.closed then menu:closeAll() end
+        end)
+
+        it("pages, with a strip shorter than a row at each end and whole rows between", function()
+            assert.is_true(layer.paged)
+            assert.is_true(layer.page_count > 1)
+            local top, bottom = layer:slotRect(1), layer:slotRect(layer.slots)
+            local row_h = px(MenuLayerRow.HEIGHT)
+            assert.is_true(top.h < row_h)
+            assert.are.equal(top.h, bottom.h)
+            assert.are.equal(top.y + top.h, layer:rowRect(1).y)
+            assert.are.equal(layer:rowRect(layer.per_page).y + row_h, bottom.y)
+            assert.is_true(layer.y + layer.h <= menu.bounds.y + menu.bounds.h)
+            -- The strips are the targets, the rows keep theirs.
+            assert.are.equal("earlier", (layer:hit(at(layer.x + 20, top.y + 2))))
+            assert.are.equal("later", (layer:hit(at(layer.x + 20, bottom.y + 2))))
+            local what, i = layer:hit(at(layer.x + 20, top.y + top.h + 2))
+            assert.are.same({ "row", 1 }, { what, i })
+        end)
+
+        it("says there is more with a chevron, and only that way", function()
+            assert.are.same({ false, true }, { layer:hasMore() })
+            menu:turnPage(layer, 1)
+            assert.are.same({ true, true }, { layer:hasMore() })
+            menu:turnPage(layer, layer.page_count)
+            assert.are.equal(2, layer.page) -- a step past the end does nothing
+            layer.page = layer.page_count
+            assert.are.same({ true, false }, { layer:hasMore() })
+        end)
+
+        it("turns the page on a tap on a strip", function()
+            local top, bottom = layer:slotRect(1), layer:slotRect(layer.slots)
+            gesture({ ges = "tap", pos = at(layer.x + px(40), bottom.y + math.floor(bottom.h / 2)) })
+            assert.are.equal(2, layer.page)
+            assert.is_not_nil(layer:rowRect(layer.per_page + 1))
+            gesture({ ges = "tap", pos = at(layer.x + px(40), top.y + math.floor(top.h / 2)) })
+            assert.are.equal(1, layer.page)
+            gesture({ ges = "tap", pos = at(layer.x + px(40), top.y + math.floor(top.h / 2)) })
+            assert.are.equal(1, layer.page) -- nothing earlier: nothing happens
+            assert.are.equal(1, #menu.layers)
+        end)
+
+        it("turns the page on a swipe up or down, and on a slow drag", function()
+            local mid = at(layer.x + px(60), layer:rowRect(2).y + 4)
+            gesture({ ges = "swipe", direction = "north", pos = mid })
+            assert.are.equal(2, layer.page)
+            gesture({ ges = "swipe", direction = "south", pos = mid })
+            assert.are.equal(1, layer.page)
+            gesture({ ges = "swipe", direction = "east", pos = mid })
+            assert.are.equal(1, layer.page)
+            -- A drag too slow to be a swipe, up by more than a row.
+            gesture({ ges = "pan", pos = mid, start_pos = mid })
+            gesture({ ges = "pan_release", pos = at(mid.x + 6, mid.y - px(MenuLayerRow.HEIGHT) - 10) })
+            assert.are.equal(2, layer.page)
+            -- A small wobble is not a scroll.
+            gesture({ ges = "pan", pos = mid, start_pos = mid })
+            gesture({ ges = "pan_release", pos = at(mid.x, mid.y + 8) })
+            assert.are.equal(2, layer.page)
+        end)
+
+        it("leaves a swipe on a menu that fits alone", function()
+            menu:closeAll()
+            menu = LayeredMenu:new{
+                title = "Short",
+                item_table = { { text = "One", callback = function() end }, { text = "Two", callback = function() end } },
+                anchor = Geom:new{ x = Screen:getWidth() - px(56), y = 0, w = px(56), h = px(112) },
+                bounds = Geom:new{ x = px(12), y = px(124), w = Screen:getWidth() - 2 * px(12), h = px(420) },
+            }
+            UIManager:show(menu)
+            local short = menu.layers[1]
+            assert.is_false(short.paged)
+            gesture({ ges = "swipe", direction = "north", pos = at(short.x + px(40), short:rowRect(1).y + 4) })
+            assert.are.equal(1, short.page)
+            assert.are.equal(1, #menu.layers)
+        end)
+    end)
 end)
