@@ -61,8 +61,10 @@ local LayeredMenu = InputContainer:extend{
 -- closing a layer, and for a row that changes.
 LayeredMenu.REFRESH_MODE = "ui"
 
--- A sub-layer steps this far left of its parent.
+-- A sub-layer steps this far left of its parent...
 LayeredMenu.SUB_LAYER_STEP_LEFT = 28
+-- ...and starts no higher than this far below its parent's top.
+LayeredMenu.SUB_LAYER_DROP = 13
 
 -- The gap between the control and the first layer's box (the caret spans it).
 local ANCHOR_GAP = 12 -- the default, as drawn under the reading bars' controls
@@ -80,12 +82,15 @@ LayeredMenu.TAB_TITLES = {
 }
 
 --[[--
-Where a sub-layer goes: attached to the row that opened it.
+Where a sub-layer goes: over the row that opened it, and as high as that allows.
 
-Its top edge sits at the vertical middle of that row, stepped left of its parent. If
-it would run past the bottom of `bounds` there, it slides up only as far as it must
-to fit, so it still lies over its row. It never starts above `bounds`: a layer taller
-than that pages. Returns x, y and the most height it may take.
+Two aims, in this order. First, the finger that tapped the row should already be on
+the new layer, so the layer always covers that whole row. Second, within that, the
+layer opens as high as it can, down to just below its parent's top, so it covers as
+much of the parent as it can. A tall layer therefore starts near its parent's top. A
+short one that could not reach its row from there starts lower, its last row on the
+row that opened it. It stays inside `bounds`: a layer taller than that pages.
+Returns x, y and the most height it may take.
 
 @param parent Geom the parent layer's box
 @param row Geom the row that opened it
@@ -94,11 +99,10 @@ than that pages. Returns x, y and the most height it may take.
 ]]
 function LayeredMenu.placeSubLayer(parent, row, height, bounds)
     local x = math.max(bounds.x, parent.x - px(LayeredMenu.SUB_LAYER_STEP_LEFT))
-    local y = row.y + math.floor(row.h / 2)
     local bottom = bounds.y + bounds.h
-    if y + height > bottom then
-        y = math.max(bounds.y, bottom - height)
-    end
+    local highest = parent.y + px(LayeredMenu.SUB_LAYER_DROP)
+    local y = math.max(highest, row.y + row.h - height) -- still over its whole row
+    y = math.max(bounds.y, math.min(y, bottom - height))
     return x, y, bounds.y + bounds.h - y
 end
 
