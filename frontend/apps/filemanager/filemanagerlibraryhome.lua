@@ -19,6 +19,7 @@ local LibraryHomeScreen = require("ui/widget/libraryhomescreen")
 local LibraryTopBar = require("ui/widget/librarytopbar")
 local BookWait = require("ui/bookwait")
 local DesignTokens = require("ui/designtokens")
+local Device = require("device")
 local Geom = require("ui/geometry")
 local UIManager = require("ui/uimanager")
 local UnifiedInterface = require("ui/unifiedinterface")
@@ -169,6 +170,7 @@ function FileManagerLibraryHome:actions()
     return {
         open = function(file, which) self:openBook(file, which) end,
         search = function() self:openOver(function() self:showSearch() end) end,
+        light = function(anchor) self:showLightPopover(anchor) end,
         menu = function(anchor) self:showMenu(anchor) end,
         developer = function(anchor) self:showDeveloperMenu(anchor) end,
         row = function(id) self:openRow(id) end,
@@ -266,6 +268,29 @@ function FileManagerLibraryHome:showMenu(anchor, screen)
             return onClose(this, ...)
         end
     end
+end
+
+-- The sun opens the light popover (ui/lightpopover), the one the reading bars' sun
+-- opens, lit at the tap; if that fails, the stock dialog.
+function FileManagerLibraryHome:showLightPopover(anchor, screen)
+    screen = screen or self.screen
+    if not screen or self.light_popover then return end
+    screen:setBarActive("light", true)
+    UIManager:forceRePaint()
+    local top = LibraryTopBar.height() + px(MENU.edge)
+    local margin = px(MENU.edge)
+    local function closed()
+        self.light_popover = nil
+        if UIManager:isWidgetShown(screen) then screen:setBarActive("light", false) end
+    end
+    UnifiedInterface.try("the light popover", function()
+        self.light_popover = require("ui/lightpopover").show(self.ui, anchor,
+            Geom:new{ x = margin, y = top, w = screen.dimen.w - 2 * margin, h = screen.dimen.h - margin - top },
+            closed, MENU.anchor_gap)
+    end, function()
+        closed()
+        Device:showLightDialog()
+    end)
 end
 
 -- Developer mode's mark opens the developer menu (ui/developermenu), lit at the tap.
@@ -370,6 +395,7 @@ function FileManagerLibraryHome:listActions()
             if self.list then UIManager:close(self.list) end
         end,
         search = function() self:showSearch() end,
+        light = function(anchor) self:showLightPopover(anchor, self.list) end,
         menu = function(anchor) self:showMenu(anchor, self.list) end,
         developer = function(anchor) self:showDeveloperMenu(anchor, self.list) end,
         filterChanged = function(filter)

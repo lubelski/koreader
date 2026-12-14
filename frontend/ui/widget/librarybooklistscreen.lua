@@ -274,6 +274,10 @@ function LibraryBookListScreen:onTap(_, ges)
     local bar = self.top_bar.cells
     if bar.back:contains(pos) then return self.actions.back() or true end
     if bar.search:contains(pos) then return self.actions.search() or true end
+    if bar.light:contains(pos) then
+        if self.actions.light and Device:hasFrontlight() then self.actions.light(bar.light) end
+        return true
+    end
     if bar.dots:contains(pos) then return self.actions.menu(bar.dots) or true end
     if bar.dev and bar.dev:contains(pos) and self.actions.developer then
         return self.actions.developer(bar.dev) or true
