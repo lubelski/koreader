@@ -10,9 +10,12 @@ squarer handle with a thin border and three grip lines. Nothing is written on it
 handle's place and size say where the screen sits in the list.
 
 Scrolling moves a page of rows at a time, since an e-ink screen cannot animate: the
-arrows, a tap on the rail above or below the handle, and a swipe up or down on the
-list each move one page; a drag of the handle lands on the page nearest where the
-finger lifts. A tap on the list hides the control.
+arrows and a swipe up or down on the list each move one page; a tap on the rail goes
+to the page at that place, however far; a drag of the handle lands on the page nearest
+where the finger lifts. A tap on the list hides the control.
+
+Nothing here is grey: light rules and rails are dotted, so the panel can draw the list
+and the control with its fast refresh (doc/Interface_leans.md).
 
 A body for @{ui.widget.pagescreen}. Rows are `{ text, value, depth, current }`;
 `on_select(i)` runs when row `i` is tapped.
@@ -37,7 +40,7 @@ local D = {
     -- At rest: a rail 3 wide and a thumb 4 wide, both square, at the right edge.
     rest = { rail_x = 529, rail_w = 3, thumb_x = 528.5, thumb_w = 4, bottom_pad = 4, touch_w = 28, min_thumb = 12 },
     -- In use: the control over the list.
-    control = { x = 472, shadow = { { w = 1, strength = 0.06 }, { w = 2, strength = 0.12 } },
+    control = { x = 472, shadow = { { w = 1, every = 4 }, { w = 2, every = 8 } },
                 arrow_w = 13, arrow_h = 11, arrow_top = 13, arrow_bottom = 17, arrow_tap = 36,
                 rail_x = 502, rail_w = 4, rail_top = 37, rail_bottom = 44,
                 handle_x = 484, handle_w = 40, handle_min_h = 40, handle_corner = 2,
@@ -144,7 +147,7 @@ function ScrollList:paintTo(bb)
         end
         local value_left = px(r.right)
         if row.value then
-            local value = LibraryPieces.text(tostring(row.value), face(font.italic, r.value_size), colour.value)
+            local value = LibraryPieces.text(tostring(row.value), face(font.italic, r.value_size), colour.ink)
             value_left = px(r.right) - value:getWidth()
             LibraryPieces.paintAtBaseline(bb, value, value_left, rect.y + px(r.value_baseline))
             value:free()
@@ -154,11 +157,11 @@ function ScrollList:paintTo(bb)
             math.max(px(r.size), value_left - px(r.value_gap) - x))
         LibraryPieces.paintAtBaseline(bb, label, x, rect.y + px(r.baseline))
         label:free()
-        bb:paintRect(px(r.x), rect.y + rect.h - line(1), px(r.right) - px(r.x), line(1), colour.rule)
+        DesignTokens.paintLightRule(bb, px(r.x), rect.y + rect.h - line(1), px(r.right) - px(r.x), line(1))
     end
     if self:scrolls() then
         local rail = self:restRail()
-        bb:paintRect(rail.x, rail.y, rail.w, rail.h, colour.rule)
+        DesignTokens.paintLightRule(bb, rail.x, rail.y, rail.w, rail.h)
         local top, h = self:proportion(rail, px(D.rest.min_thumb))
         local over = ScrollList.thumbOverhang(rail)
         bb:paintRect(rail.x - over, top, rail.w + 2 * over, h, colour.ink)
@@ -186,8 +189,13 @@ function ScrollList:paintOver(bb)
     -- A faint shadow to its left, then the column with its 1 px left border.
     local x = box.x
     for _, band in ipairs(c.shadow) do
+        -- Dots, not a grey: one pixel in `band.every`, thinner away from the control.
+        for col = x - px(band.w), x - 1 do
+            for row = box.y + (col * 2) % band.every, box.y + box.h - 1, band.every do
+                bb:paintRect(col, row, 1, 1, colour.ink)
+            end
+        end
         x = x - px(band.w)
-        bb:darkenRect(x, box.y, px(band.w), box.h, band.strength)
     end
     bb:paintRect(box.x, box.y, box.w, box.h, colour.paper)
     bb:paintRect(box.x, box.y, line(1), box.h, colour.ink)
@@ -195,7 +203,7 @@ function ScrollList:paintOver(bb)
     paintArrow(bb, cx, box.y + px(c.arrow_top), px(c.arrow_w), px(c.arrow_h), true)
     paintArrow(bb, cx, box.y + box.h - px(c.arrow_bottom) - px(c.arrow_h), px(c.arrow_w), px(c.arrow_h), false)
     local rail = self:controlRail()
-    bb:paintRect(rail.x, rail.y, rail.w, rail.h, colour.rule)
+    DesignTokens.paintLightRule(bb, rail.x, rail.y, rail.w, rail.h)
     local handle = self:handleRect()
     local corner = px(c.handle_corner)
     bb:paintRoundedRect(handle.x, handle.y, handle.w, handle.h, colour.paper, corner)
@@ -220,15 +228,15 @@ function ScrollList:showControl(shown)
     if self.page then self.page:refresh(self:controlRegion()) end
 end
 
--- A tap on the control: the arrows and the rail move a page; the handle does nothing.
+-- A tap on the control: an arrow moves one page; a tap on the rail goes to the page
+-- at that place, however far; the handle does nothing.
 function ScrollList:tapControl(pos)
     local c = D.control
     local box = self:controlBox()
     if pos.y < box.y + px(c.arrow_tap) then return self:turn(-1) end
     if pos.y >= box.y + box.h - px(c.arrow_tap) then return self:turn(1) end
     local handle = self:handleRect()
-    if pos.y < handle.y then return self:turn(-1) end
-    if pos.y >= handle.y + handle.h then return self:turn(1) end
+    if pos.y < handle.y or pos.y >= handle.y + handle.h then return self:dragHandleTo(pos.y) end
 end
 
 function ScrollList:onTap(pos)
