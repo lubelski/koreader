@@ -240,4 +240,17 @@ function DesignTokens.paintLightRule(bb, x, y, w, h)
     end
 end
 
+--[[--
+A chevron of two strokes, pointing up or down: the mark on the strips that turn the
+page of a long menu or a long pick. Centred on `cx`, its top at `y`, `half` pixels to
+each side and `t` pixels thick. Painted, not a glyph, so it holds no grey.
+]]
+function DesignTokens.paintChevron(bb, cx, y, half, t, up)
+    for k = 0, half do
+        local row = up and k or half - k
+        bb:paintRect(cx - k, y + row, 1, t, DesignTokens.colour.ink)
+        bb:paintRect(cx + k, y + row, 1, t, DesignTokens.colour.ink)
+    end
+end
+
 return DesignTokens
