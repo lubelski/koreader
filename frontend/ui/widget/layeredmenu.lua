@@ -61,8 +61,10 @@ local LayeredMenu = InputContainer:extend{
 -- closing a layer, and for a row that changes.
 LayeredMenu.REFRESH_MODE = "ui"
 
--- A sub-layer steps this far left of its parent.
+-- A sub-layer steps this far left of its parent...
 LayeredMenu.SUB_LAYER_STEP_LEFT = 28
+-- ...and starts no higher than this far below its parent's top.
+LayeredMenu.SUB_LAYER_DROP = 13
 
 -- The gap between the control and the first layer's box (the caret spans it).
 local ANCHOR_GAP = 12 -- the default, as drawn under the reading bars' controls
@@ -80,12 +82,22 @@ LayeredMenu.TAB_TITLES = {
 }
 
 --[[--
-Where a sub-layer goes: attached to the row that opened it.
+Where a sub-layer goes: on the row that opened it, and as high as that allows.
 
-Its top edge sits at the vertical middle of that row, stepped left of its parent. If
-it would run past the bottom of `bounds` there, it slides up only as far as it must
-to fit, so it still lies over its row. It never starts above `bounds`: a layer taller
-than that pages. Returns x, y and the most height it may take.
+Two aims, in this order. First, the finger that tapped the row should have next to no
+way to travel to the new layer. Second, within that, the layer opens as high as it
+can, down to just below its parent's top, so it covers as much of the parent as it
+can. Three cases follow:
+
+- A tall layer starts just below its parent's top and runs down over its row.
+- A short layer, which could not reach its row from there, rises from the row: its
+  bottom edge lies on the row's vertical middle, through the row's label. Half the
+  label still shows under it, which says where the layer came from.
+- In between (it would end part of the way down its row), it starts a little lower,
+  far enough to cover the whole row.
+
+It stays inside `bounds`: a layer taller than that pages.
+Returns x, y and the most height it may take.
 
 @param parent Geom the parent layer's box
 @param row Geom the row that opened it
@@ -94,11 +106,19 @@ than that pages. Returns x, y and the most height it may take.
 ]]
 function LayeredMenu.placeSubLayer(parent, row, height, bounds)
     local x = math.max(bounds.x, parent.x - px(LayeredMenu.SUB_LAYER_STEP_LEFT))
-    local y = row.y + math.floor(row.h / 2)
     local bottom = bounds.y + bounds.h
-    if y + height > bottom then
-        y = math.max(bounds.y, bottom - height)
+    local highest = parent.y + px(LayeredMenu.SUB_LAYER_DROP)
+    local row_bottom = row.y + row.h
+    local row_middle = row.y + math.floor(row.h / 2)
+    local y
+    if highest + height >= row_bottom then
+        y = highest -- tall
+    elseif row_middle - height >= highest then
+        y = row_middle - height -- short: its bottom edge through the row's label
+    else
+        y = row_bottom - height -- in between
     end
+    y = math.max(bounds.y, math.min(y, bottom - height))
     return x, y, bounds.y + bounds.h - y
 end
 

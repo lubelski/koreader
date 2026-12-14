@@ -70,20 +70,37 @@ describe("Layered menu", function()
             bounds = Geom:new{ x = px(12), y = px(124), w = Screen:getWidth() - 2 * px(12), h = px(490) }
         end)
 
-        it("starts at the middle of the row that opened it, stepped left", function()
+        it("starts just below its parent's top when it is tall enough to reach its row from there", function()
             local parent = Geom:new{ x = px(250), y = px(124), w = px(274), h = px(352) }
             local row = Geom:new{ x = px(250), y = px(232), w = px(274), h = px(40) }
-            local x, y, max_h = LayeredMenu.placeSubLayer(parent, row, px(100), bounds)
+            local x, y, max_h = LayeredMenu.placeSubLayer(parent, row, px(300), bounds)
             assert.are.equal(px(250) - px(28), x)
-            assert.are.equal(px(232) + math.floor(px(40) / 2), y)
+            assert.are.equal(px(124) + px(13), y)
             assert.are.equal(bounds.y + bounds.h - y, max_h)
         end)
-        it("slides up only as far as it must when it would run past the bottom, and stays on its row", function()
+        it("rises from its row when it is short, its bottom edge on the row's middle", function()
+            local parent = Geom:new{ x = px(250), y = px(124), w = px(274), h = px(352) }
+            local row = Geom:new{ x = px(250), y = px(400), w = px(274), h = px(40) }
+            local _, y = LayeredMenu.placeSubLayer(parent, row, px(100), bounds)
+            assert.are.equal(row.y + math.floor(row.h / 2) - px(100), y)
+        end)
+        it("covers its whole row when it would end part of the way down it", function()
+            local parent = Geom:new{ x = px(250), y = px(124), w = px(274), h = px(352) }
+            local row = Geom:new{ x = px(250), y = px(232), w = px(274), h = px(40) }
+            local _, y = LayeredMenu.placeSubLayer(parent, row, px(125), bounds)
+            assert.are.equal(row.y + row.h - px(125), y)
+        end)
+        it("always reaches the middle of the row that opened it, and never starts above its parent's drop", function()
             local parent = Geom:new{ x = px(222), y = px(252), w = px(274), h = px(312) }
-            local row = Geom:new{ x = px(222), y = px(400), w = px(274), h = px(40) }
-            local _, y = LayeredMenu.placeSubLayer(parent, row, px(232), bounds)
-            assert.are.equal(bounds.y + bounds.h - px(232), y)
-            assert.is_true(y <= row.y + row.h and y + px(232) >= row.y)
+            for _, h in ipairs({ px(66), px(146), px(232), px(330) }) do
+                for _, top in ipairs({ px(280), px(400), px(520) }) do
+                    local row = Geom:new{ x = px(222), y = top, w = px(274), h = px(40) }
+                    local _, y = LayeredMenu.placeSubLayer(parent, row, h, bounds)
+                    local middle = row.y + math.floor(row.h / 2)
+                    assert.is_true(y <= middle and y + h >= middle)
+                    assert.is_true(y >= bounds.y and y + h <= bounds.y + bounds.h)
+                end
+            end
         end)
         it("never starts above the bounds", function()
             local parent = Geom:new{ x = px(222), y = px(252), w = px(274), h = px(312) }
