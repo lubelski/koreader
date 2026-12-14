@@ -173,6 +173,39 @@ function DesignTokens.paintActiveFill(bb, x, y, w, h)
 end
 
 --[[--
+The shade: the page set back behind the bars or a box. A sparse, even lattice of
+black dots, one pixel in eight, anchored to the screen, so that two shades that meet
+or overlap line up and painting it twice changes nothing.
+
+Black dots only, so the panel can use its fast refresh.
+]]
+function DesignTokens.paintShade(bb, x, y, w, h)
+    local ink = DesignTokens.colour.ink
+    for row = y, y + h - 1 do
+        for col = x + (-2 * row - x) % 8, x + w - 1, 8 do
+            bb:paintRect(col, row, 1, 1, ink)
+        end
+    end
+end
+
+--[[--
+Turn every pixel in a rect to black or white: for a mark drawn from an icon (the close
+mark, a choose-one ring) where no grey may be, so it comes and goes on the fast
+refresh. Pixels darker than light grey go to black.
+]]
+function DesignTokens.snapToInk(bb, x, y, w, h)
+    local ink, paper = DesignTokens.colour.ink, DesignTokens.colour.paper
+    for row = y, y + h - 1 do
+        for col = x, x + w - 1 do
+            local value = bb:getPixel(col, row):getColor8().a
+            if value ~= 0x00 and value ~= 0xFF then
+                bb:paintRect(col, row, 1, 1, value < 0xC0 and ink or paper)
+            end
+        end
+    end
+end
+
+--[[--
 A light rule or rail without a grey: every other pixel black, as a checkerboard.
 
 For the hairline between rows of a list and the rail of a scroll bar, where a light

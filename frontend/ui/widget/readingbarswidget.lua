@@ -422,14 +422,15 @@ end
 
 -- While the bars are up the whole page is dimmed a little: a sparse, even lattice
 -- of black dots, one pixel in eight. It says the page is set back, in place of a
--- shadow under each bar. Black dots only, so the panel can use its fast refresh.
+-- shadow under each bar. The same shade a box brings (DesignTokens.paintShade).
 function ReadingBars:paintScrim(bb)
     local r = self:pageRegion()
-    for row = r.y, r.y + r.h - 1 do
-        for col = r.x + (-2 * row) % 8, r.x + r.w - 1, 8 do
-            bb:paintRect(col, row, 1, 1, INK)
-        end
-    end
+    DesignTokens.paintShade(bb, r.x, r.y, r.w, r.h)
+end
+
+--- The screen y a toast floats under while the bars are up: the top bar's line.
+function ReadingBars:toastTop()
+    return self.top_h + self.top_line
 end
 
 function ReadingBars:paintTo(bb, x, y)
