@@ -15,7 +15,8 @@ beside it.
 | L0 | The book page. |
 | L1 | The two bars a tap on the page brings up, and the shade over the page between them. |
 | L2 and up | A popover or menu opened from a control in a bar, and the layers stacked on it. |
-| Modal | A box over the page for one setting, closed with its close mark or its one button. |
+| Box | A box over the page for one setting or one question, closed with its close mark or a cell in its footer. |
+| Toast | A short message that passes. It floats at the top and asks for nothing. |
 | Page | A full screen that came from somewhere, with a way back that names where. |
 
 ## What the panel can do
@@ -38,10 +39,12 @@ An e-ink panel has a fast way to draw and a slow way.
    step, such as a slider, holds no grey at all.
 2. **A shadow is dots, and it only darkens.** Black dots on paper. A letter's grey edge
    goes to black, since nothing is darker than black. Light fills under a shadow keep
-   their tone.
+   their tone. In night mode the screen shows the negative, so a shadow and the shade
+   are drawn in paper there: they take light out of the letters and leave the dark
+   ground alone. They never lighten.
 3. **The row of a shadow that touches an edge is the lightest,** so a line stays a line
    and the shadow reads as a region beside it.
-4. **Menus, modals and tooltips have square corners.** Their shadow is a drop shadow,
+4. **Menus, boxes and tooltips have square corners.** Their shadow is a drop shadow,
    down and to the right.
 5. **One full refresh when the reader goes back to reading after a menu was open.** A
    plain look at the bars does not earn one.
@@ -79,20 +82,49 @@ An e-ink panel has a fast way to draw and a slow way.
 15. **A row says what kind it is by how it looks:** deeper, switch, choose one, number,
     slider, action.
 16. **Where two rows differ, the reason should show.** A scale with few stops gets a
-    long rail and no stepper. A scale with many gets a rail that lands on round values
-    and a stepper for single steps.
+    long rail and nothing more. A scale with many gets a rail that lands on round
+    values, and single steps behind its door (see 22).
 17. **A slider does not follow the finger.** The panel cannot keep up. A tap on the rail
     sets the value at once, and a dragged knob moves when the finger lifts.
 18. **A list scrolls by whole pages,** with a thin bar in the layout at rest and a wider
-    control on touch.
+    control on touch. A tap on the bar's rail goes to that place in the list, not to
+    the next page. A menu too long for its room has a strip at each end, shorter than
+    a row, with a chevron alone when there is more that way. A swipe up or down turns
+    the page in both. No words count what is out of view.
 
 ### Closing things
 
-19. **A modal's close mark is always there and always cancels.** Its footer has exactly
-    one button: Done, Set or Apply. The rule under the title matches the rule above the
-    footer.
+19. **A box's close mark is always there and always cancels.** There is no Cancel
+    button. Its bar is short, with the title at the left and the close mark at the
+    right. Its footer is one row of big cells: one for a setting (Done, Set or Apply),
+    one or two for a question.
 20. **A page says where it goes back to.** Its bar has a back chevron with the name of
     the place beside it, and the title centred. No battery and no clock.
+
+### Going deeper
+
+21. **A deeper layer opens on the row that opened it.** The first aim is a short path
+    for the finger from that row onto the new layer. The second is to cover as much of
+    the layer beneath as the first allows. So a tall layer starts near the top of its
+    parent, and a short one sits beside its row, with its bottom edge level with the
+    row's chevron.
+22. **A slider has a door.** One cell with a chevron at the end of the rail, in place
+    of a minus and a plus. It opens a small layer with single steps, the default, and
+    any presets worth having. It is what a long press used to hide, where it can be
+    seen. On trial: built, not yet judged on the device.
+
+### Messages
+
+23. **A message that passes is a toast.** A solid black bar that floats at the top. It
+    takes no tap and brings no shade or bars. A new one takes the place of the one
+    showing, so toasts never stack. One that reports work in progress stays until the
+    work ends, and its words can change in place.
+24. **A message that needs an answer is a box.** A question, an error, a note or a
+    choice. One or two answers are cells across the foot, the usual answer last. Three
+    or more are a choose-one list with one OK cell, so a tap on a row only moves the
+    mark.
+25. **A box brings the shade when the bars are down,** since it blocks reading. A tap
+    on the shade cancels it, as the close mark does. A toast never brings the shade.
 
 ## The dot patterns in use
 
@@ -101,7 +133,7 @@ meet line up.
 
 | Use | Density | Where |
 |---|---|---|
-| The shade over the page | 1 in 8 | `ReadingBars:paintScrim` |
+| The shade over the page | 1 in 8 | `DesignTokens.paintShade` |
 | Open and chosen fill | 1 in 4 | `DesignTokens.paintActiveFill` |
 | A shadow's region | 1 in 3 | `DesignTokens.paintBarShadow`, `paintBoxShadow` |
 | A shadow's row against its edge | 1 in 8 | the same |
@@ -117,3 +149,6 @@ judged by eye on the Clara BW and may differ on another panel:
 - Which dot density reads as an even tone and which shows as a pattern.
 - Whether a drag reaches a slider the way the emulator's gestures do.
 - How wide an edge strip has to be for a finger to find it.
+- Whether a short layer's edge across its row reads as a join or as a fault.
+- How any of this draws in night mode, where the panel's driver picks other ways to
+  draw, and whether dimmer letters are enough to say the page is set back.
