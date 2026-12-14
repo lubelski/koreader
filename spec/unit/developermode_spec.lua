@@ -540,11 +540,13 @@ describe("Developer mode", function()
             assert.is_truthy(readStatus():find("remote_wake=no\n", 1, true))
         end)
 
-        it("leaves a connected Wi-Fi alone on resume, and restores one that is down", function()
-            -- NetworkListener only has onResume on devices that restore Wi-Fi: load it as on one.
+        -- NetworkListener only has onResume on devices that restore Wi-Fi: load it as on one,
+        -- with auto_restore_wifi on and Wi-Fi on before the sleep. Returns it, and a setter for
+        -- whether Wi-Fi is connected.
+        local function stockListener()
             local loaded = package.loaded["ui/network/networklistener"]
             local connected = NetworkMgr.isConnected
-            local is_connected = true
+            local is_connected = false
             NetworkMgr.isConnected = function() return is_connected end
             package.loaded["ui/network/networklistener"] = nil
             local NetworkListener = require("ui/network/networklistener")
@@ -558,11 +560,39 @@ describe("Developer mode", function()
                 NetworkMgr.pending_connectivity_check = false
                 G_reader_settings:delSetting("auto_restore_wifi")
             end)
+            return NetworkListener, function(value) is_connected = value end
+        end
+
+        it("leaves a connected Wi-Fi alone on resume, and restores one that is down", function()
+            local NetworkListener, setConnected = stockListener()
+            setConnected(true)
             NetworkListener:onResume()
             assert.are.equal(0, restores)
-            is_connected = false
+            setConnected(false)
             NetworkListener:onResume()
             assert.are.equal(1, restores)
+        end)
+
+        it("starts no second restore on a wake by hand while Wi-Fi is still coming back", function()
+            local NetworkListener, setConnected = stockListener()
+            DeveloperMode.update()
+            goToSleep()
+            DeveloperMode.watchSleep()
+            assert.are.equal(1, restores)
+            assert.is_true(NetworkMgr.pending_connectivity_check)
+            -- The power button, before the restore has an address: neither KOReader's
+            -- resume nor developer mode's check after it starts another.
+            asleep = false
+            NetworkListener:onResume()
+            DeveloperMode:onResume()
+            DeveloperMode.checkWifi()
+            assert.are.equal(1, restores)
+            -- That restore gave up (its check is no longer pending): the next resume
+            -- restores as before.
+            NetworkMgr.pending_connectivity_check = false
+            setConnected(false)
+            NetworkListener:onResume()
+            assert.are.equal(2, restores)
         end)
     end)
 
