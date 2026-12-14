@@ -82,14 +82,21 @@ LayeredMenu.TAB_TITLES = {
 }
 
 --[[--
-Where a sub-layer goes: over the row that opened it, and as high as that allows.
+Where a sub-layer goes: on the row that opened it, and as high as that allows.
 
-Two aims, in this order. First, the finger that tapped the row should already be on
-the new layer, so the layer always covers that whole row. Second, within that, the
-layer opens as high as it can, down to just below its parent's top, so it covers as
-much of the parent as it can. A tall layer therefore starts near its parent's top. A
-short one that could not reach its row from there starts lower, its last row on the
-row that opened it. It stays inside `bounds`: a layer taller than that pages.
+Two aims, in this order. First, the finger that tapped the row should have next to no
+way to travel to the new layer. Second, within that, the layer opens as high as it
+can, down to just below its parent's top, so it covers as much of the parent as it
+can. Three cases follow:
+
+- A tall layer starts just below its parent's top and runs down over its row.
+- A short layer, which could not reach its row from there, rises from the row: its
+  bottom edge lies on the row's vertical middle, through the row's label. Half the
+  label still shows under it, which says where the layer came from.
+- In between (it would end part of the way down its row), it starts a little lower,
+  far enough to cover the whole row.
+
+It stays inside `bounds`: a layer taller than that pages.
 Returns x, y and the most height it may take.
 
 @param parent Geom the parent layer's box
@@ -101,7 +108,16 @@ function LayeredMenu.placeSubLayer(parent, row, height, bounds)
     local x = math.max(bounds.x, parent.x - px(LayeredMenu.SUB_LAYER_STEP_LEFT))
     local bottom = bounds.y + bounds.h
     local highest = parent.y + px(LayeredMenu.SUB_LAYER_DROP)
-    local y = math.max(highest, row.y + row.h - height) -- still over its whole row
+    local row_bottom = row.y + row.h
+    local row_middle = row.y + math.floor(row.h / 2)
+    local y
+    if highest + height >= row_bottom then
+        y = highest -- tall
+    elseif row_middle - height >= highest then
+        y = row_middle - height -- short: its bottom edge through the row's label
+    else
+        y = row_bottom - height -- in between
+    end
     y = math.max(bounds.y, math.min(y, bottom - height))
     return x, y, bounds.y + bounds.h - y
 end

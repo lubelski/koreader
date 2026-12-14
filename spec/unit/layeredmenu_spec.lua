@@ -78,19 +78,26 @@ describe("Layered menu", function()
             assert.are.equal(px(124) + px(13), y)
             assert.are.equal(bounds.y + bounds.h - y, max_h)
         end)
-        it("starts lower when it is short, its last row on the row that opened it", function()
+        it("rises from its row when it is short, its bottom edge on the row's middle", function()
             local parent = Geom:new{ x = px(250), y = px(124), w = px(274), h = px(352) }
             local row = Geom:new{ x = px(250), y = px(400), w = px(274), h = px(40) }
             local _, y = LayeredMenu.placeSubLayer(parent, row, px(100), bounds)
-            assert.are.equal(row.y + row.h - px(100), y)
+            assert.are.equal(row.y + math.floor(row.h / 2) - px(100), y)
         end)
-        it("always covers the row that opened it", function()
+        it("covers its whole row when it would end part of the way down it", function()
+            local parent = Geom:new{ x = px(250), y = px(124), w = px(274), h = px(352) }
+            local row = Geom:new{ x = px(250), y = px(232), w = px(274), h = px(40) }
+            local _, y = LayeredMenu.placeSubLayer(parent, row, px(125), bounds)
+            assert.are.equal(row.y + row.h - px(125), y)
+        end)
+        it("always reaches the middle of the row that opened it, and never starts above its parent's drop", function()
             local parent = Geom:new{ x = px(222), y = px(252), w = px(274), h = px(312) }
-            for _, h in ipairs({ px(66), px(146), px(232), px(400) }) do
+            for _, h in ipairs({ px(66), px(146), px(232), px(330) }) do
                 for _, top in ipairs({ px(280), px(400), px(520) }) do
                     local row = Geom:new{ x = px(222), y = top, w = px(274), h = px(40) }
                     local _, y = LayeredMenu.placeSubLayer(parent, row, h, bounds)
-                    assert.is_true(y <= row.y and y + h >= row.y + row.h)
+                    local middle = row.y + math.floor(row.h / 2)
+                    assert.is_true(y <= middle and y + h >= middle)
                     assert.is_true(y >= bounds.y and y + h <= bounds.y + bounds.h)
                 end
             end
