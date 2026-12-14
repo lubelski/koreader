@@ -83,9 +83,10 @@ An e-ink panel has a fast way to draw and a slow way.
     label saying so.
 15. **A row says what kind it is by how it looks:** deeper, switch, choose one, number,
     slider, action.
-16. **Where two rows differ, the reason should show.** A scale with few stops gets a
-    long rail and nothing more. A scale with many gets a rail that lands on round
-    values, and single steps behind its door (see 22).
+16. **Where two rows differ, the reason should show.** Where nothing differs, they
+    match. In the screen's menu Brightness and Warmth each have a rail and a minus and
+    plus, so the two rails line up. A press moves one tick mark, and a tap on the rail
+    lands on one. Steps finer than a tick have no home there yet (see 22).
 17. **A slider does not follow the finger.** The panel cannot keep up. A tap on the rail
     sets the value at once, and a dragged knob moves when the finger lifts.
 18. **A list scrolls by whole pages,** with a thin bar in the layout at rest and a wider
@@ -110,10 +111,13 @@ An e-ink panel has a fast way to draw and a slow way.
     the layer beneath as the first allows. So a tall layer starts near the top of its
     parent, and a short one sits beside its row, with its bottom edge level with the
     row's chevron.
-22. **A slider has a door.** One cell with a chevron at the end of the rail, in place
-    of a minus and a plus. It opens a small layer with single steps, the default, and
-    any presets worth having. It is what a long press used to hide, where it can be
-    seen. On trial: built, not yet judged on the device.
+22. **A slider's door was tried, and it missed on the screen's menu.** A door is one
+    cell with a chevron at the end of the rail. It opens a small layer with single
+    steps, the default, and any presets worth having. On the device, a chevron beside
+    a rail read as a control that moves the value, not as a way in. Brightness and
+    Warmth went back to a minus and a plus. The Text menu's sliders still have doors,
+    not yet judged. How finer steps and defaults are reached is open. Something like a
+    tooltip has been named, and nothing is built.
 
 ### Messages
 
