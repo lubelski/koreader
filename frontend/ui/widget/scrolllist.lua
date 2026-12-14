@@ -188,11 +188,12 @@ function ScrollList:paintOver(bb)
     local box = self:controlBox()
     -- A faint shadow to its left, then the column with its 1 px left border.
     local x = box.x
+    local dark = DesignTokens.darkening() -- paper in night mode, so the shadow still darkens
     for _, band in ipairs(c.shadow) do
         -- Dots, not a grey: one pixel in `band.every`, thinner away from the control.
         for col = x - px(band.w), x - 1 do
             for row = box.y + (col * 2) % band.every, box.y + box.h - 1, band.every do
-                bb:paintRect(col, row, 1, 1, colour.ink)
+                bb:paintRect(col, row, 1, 1, dark)
             end
         end
         x = x - px(band.w)
