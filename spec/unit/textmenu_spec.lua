@@ -64,17 +64,24 @@ describe("Text menu", function()
             local rect, row = rowNamed(text)
             return at(rect.x + row.rail_x + math.floor(row.rail_w * fraction + 0.5), rect.y + px(57))
         end
-        local function stepper(text, sign)
+        -- Open the door of slider row `text` in the top layer.
+        local function openDoor(text)
             local rect, row = rowNamed(text)
-            local quarter = math.floor(px(60) / 4)
-            return at(rect.x + row.stepper_x + (sign < 0 and quarter or 3 * quarter), rect.y + px(56))
+            local door = row:doorRect()
+            gesture({ ges = "tap", pos = at(rect.x + door.x + math.floor(door.w / 2), rect.y + door.y + math.floor(door.h / 2)) })
+        end
+        -- Tap minus (-1) or plus (1) on number row `text` in the top layer.
+        local function step(text, sign)
+            local rect, row = rowNamed(text)
+            local x = sign < 0 and row.minus_x or row.plus_x
+            gesture({ ges = "tap", pos = at(rect.x + x + px(10), rect.y + px(20)) })
         end
         local function tapRow(text)
             local rect = rowNamed(text)
             gesture({ ges = "tap", pos = at(rect.x + px(40), rect.y + px(20)) })
         end
 
-        it("sets the size on whole points from the rail, and by half a point from the stepper", function()
+        it("sets the size on whole points from the rail, and by half a point behind its door", function()
             local sizes = G_defaults:readSetting("DCREREADER_CONFIG_FONT_SIZES")
             local low, high = sizes[1], sizes[#sizes]
             -- 30% along: the nearest whole size to low + 0.3 * (high - low)
@@ -82,9 +89,71 @@ describe("Text menu", function()
             local expected = math.floor(low + 0.3 * (high - low) + 0.5)
             assert.are.equal(expected, c("font_size"))
             assert.are.equal(expected, readerui.document.configurable.font_size)
-            gesture({ ges = "tap", pos = stepper("Size", 1) })
+            openDoor("Size")
+            assert.are.equal(2, #menu.layers)
+            assert.are.equal("Size, Back to the default, Make this the default", texts(layer().item_table))
+            local size_row = menu.layers[1].rows[2]
+            assert.are.equal(2, menu.layers[1].opened_row) -- the slider row opened it
+            step("Size", 1)
             assert.are.equal(expected + 0.5, c("font_size"))
-            assert.are.equal(expected + 0.5, readerui.font.configurable and readerui.font.configurable.font_size or c("font_size"))
+            -- The slider row under the door shows the new value.
+            assert.are.equal(tostring(expected + 0.5), menu.layers[1].rows[2].value)
+            assert.is_true(size_row.door_open or menu.layers[1]:isActive(2))
+        end)
+
+        it("goes back to the default, and makes a value the default, behind a door", function()
+            local key = "copt_font_size"
+            local saved = G_reader_settings:readSetting(key)
+            G_reader_settings:delSetting(key)
+            local default = TextMenu.option("font_size").default_value
+            TextMenu.apply(readerui, "font_size", default)
+            menu:refreshAll()
+            openDoor("Size")
+            local _, back = rowNamed("Back to the default")
+            local _, make = rowNamed("Make this the default")
+            assert.are.equal(tostring(default), back.value)
+            assert.is_false(back.enabled)
+            assert.is_false(make.enabled)
+            step("Size", 1)
+            _, back = rowNamed("Back to the default")
+            assert.is_true(back.enabled)
+            tapRow("Make this the default")
+            assert.are.equal(default + 0.5, G_reader_settings:readSetting(key))
+            _, back = rowNamed("Back to the default")
+            assert.are.equal(tostring(default + 0.5), back.value)
+            assert.is_false(back.enabled)
+            step("Size", 1)
+            tapRow("Back to the default")
+            assert.are.equal(default + 0.5, c("font_size"))
+            if saved ~= nil then G_reader_settings:saveSetting(key, saved) else G_reader_settings:delSetting(key) end
+        end)
+
+        it("sets left and right margins on their own behind Margins' door", function()
+            gesture({ ges = "tap", pos = railPoint("Margins", 0.15) }) -- the second preset
+            local start = c("h_page_margins")
+            openDoor("Margins")
+            assert.are.equal("Left, Right, Back to the default, Make this the default", texts(layer().item_table))
+            step("Left", 1)
+            assert.are.same({ start[1] + 1, start[2] }, c("h_page_margins"))
+            step("Right", -1)
+            assert.are.same({ start[1] + 1, start[2] - 1 }, c("h_page_margins"))
+            assert.are.same({ start[1] + 1, start[3] or start[2] - 1 },
+                { readerui.typeset.unscaled_margins[1], readerui.typeset.unscaled_margins[3] })
+        end)
+
+        it("steps weight and contrast by the stock fine steps behind their doors", function()
+            tapRow("More font styling")
+            TextMenu.apply(readerui, "font_base_weight", 0)
+            menu:refreshAll()
+            openDoor("Weight")
+            step("Weight", 1)
+            assert.are.equal(0.25, c("font_base_weight"))
+            menu:closeLayersAbove(menu.layers[2])
+            TextMenu.apply(readerui, "font_gamma", 15)
+            menu:refreshAll()
+            openDoor("Contrast")
+            step("Contrast", 1)
+            assert.are.equal(16, c("font_gamma"))
         end)
 
         it("steps the margins one stock preset per stop", function()
@@ -95,10 +164,11 @@ describe("Text menu", function()
             assert.are.same(values[1], c("h_page_margins"))
         end)
 
-        it("lands line spacing on the presets, and steps it by 1%", function()
+        it("lands line spacing on the presets, and steps it by 1% behind its door", function()
             gesture({ ges = "tap", pos = railPoint("Line spacing", 0.68) })
             assert.are.equal(110, c("line_spacing")) -- 70 + 0.68 * 60 = 110.8, nearest preset 110
-            gesture({ ges = "tap", pos = stepper("Line spacing", -1) })
+            openDoor("Line spacing")
+            step("Line spacing", -1)
             assert.are.equal(109, c("line_spacing"))
         end)
 

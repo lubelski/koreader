@@ -93,11 +93,19 @@ describe("Light popover", function()
             local rect, row = layer:rowRect(i), layer.rows[i]
             return at(rect.x + row.rail_x + math.floor(row.rail_w * fraction), rect.y + px(57))
         end
-        local function stepperPoint(sign)
+        local function openDoor(i)
             local layer = menu.layers[1]
-            local rect, row = layer:rowRect(2), layer.rows[2]
-            local quarter = math.floor(px(60) / 4)
-            return at(rect.x + row.stepper_x + (sign < 0 and quarter or 3 * quarter), rect.y + px(56))
+            local rect, row = layer:rowRect(i), layer.rows[i]
+            local door = row:doorRect()
+            gesture({ ges = "tap", pos = at(rect.x + door.x + 4, rect.y + door.y + 4) })
+        end
+        local function doorRow(i)
+            local layer = menu.layers[#menu.layers]
+            return layer:rowRect(i), layer.rows[i]
+        end
+        local function step(sign)
+            local rect, row = doorRow(1)
+            gesture({ ges = "tap", pos = at(rect.x + (sign < 0 and row.minus_x or row.plus_x) + px(10), rect.y + px(20)) })
         end
 
         it("lands a tap on the brightness rail on the nearest ten", function()
@@ -107,12 +115,29 @@ describe("Light popover", function()
             assert.are.equal(10, powerd.fl_intensity)
         end)
 
-        it("moves brightness by one with minus and plus", function()
-            gesture({ ges = "tap", pos = stepperPoint(1) })
+        it("moves brightness by one hardware step behind its door, and to either end", function()
+            openDoor(2)
+            assert.are.equal(2, #menu.layers)
+            assert.are.equal("Brightness, Lowest, Highest", texts(menu.layers[2].item_table))
+            step(1)
             assert.are.equal(48, powerd.fl_intensity)
-            gesture({ ges = "tap", pos = stepperPoint(-1) })
-            gesture({ ges = "tap", pos = stepperPoint(-1) })
+            step(-1)
+            step(-1)
             assert.are.equal(46, powerd.fl_intensity)
+            local rect = doorRow(2) -- Lowest
+            gesture({ ges = "tap", pos = at(rect.x + px(40), rect.y + px(20)) })
+            assert.are.equal(1, powerd.fl_intensity)
+            assert.are.equal("1%", menu.layers[1].rows[2].value)
+            rect = doorRow(3) -- Highest
+            gesture({ ges = "tap", pos = at(rect.x + px(40), rect.y + px(20)) })
+            assert.are.equal(100, powerd.fl_intensity)
+        end)
+
+        it("gives warmth no door, and its rail the full width", function()
+            local warmth, brightness = menu.layers[1].rows[3], menu.layers[1].rows[2]
+            assert.is_nil(warmth:doorRect())
+            assert.is_not_nil(brightness:doorRect())
+            assert.is_true(warmth.rail_w > brightness.rail_w)
         end)
 
         it("turns the light off at the rail's start, and on again further along", function()
