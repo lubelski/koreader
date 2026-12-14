@@ -107,6 +107,15 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   a page at a time, with the thin scroll bar at rest and the wider control in use.
   `frontend/ui/contentspage.lua` puts the book's contents on them; the bars' contents
   mark opens it.
+- The Text menu: `frontend/ui/textmenu.lua`, a layered menu opened by "Aa" for a
+  reflowable book (`TextMenu.isFor`; PDFs and other fixed layouts keep the stock bottom
+  panel). Each control sets a stock option the way `configdialog.lua` does:
+  `ConfigChange` with the option's value (the book's settings keep it), then the
+  option's event with `args` at the value's place, or the value itself off the presets.
+  `TextMenu.option(name)` reads the option from `creoptions.lua`, so stops, presets and
+  defaults come from there. Watch for options whose argument is `false` (the
+  `args_differ` ones): pick the argument with an `if`, not `and ... or`. Justify drives
+  the stock text alignment style tweaks through `ReaderStyleTweak:onToggleStyleTweak`.
 - Modals: `frontend/ui/widget/modalbox.lua` (the box, its header with the close mark,
   and its one footer button), `modalnumber.lua` (numbers), `modallist.lua` (values, arranging, long picks).
   `modaltakeovers.lua` turns a stock `SpinWidget`, `DoubleSpinWidget`, short
@@ -123,6 +132,10 @@ the brightness rail repaints only that row.
 the wait screen from the `BookWait.on_painted` hook, since the emulator opens books in
 a tenth of a second. It then paints the wait's mark at three fills and checks that
 nothing outside the mark changes.
+
+`tools/library-render.sh text-menu` opens the "reading now" book's Text menu from the
+bars, sets the size from the rail and the stepper (checking that inside the menu only
+the Size row changes while the page re-renders under it), and opens each door.
 
 `tools/library-render.sh contents` opens the "reading now" book's contents page from
 the bars, scrolls it to the top, shows the scroll control, pages down, and taps an

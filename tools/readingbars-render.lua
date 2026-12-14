@@ -111,7 +111,7 @@ local checks
 local scenes = {
     { "01-page-before-tap", function() setEnabled(true) end },
     { "02-l1-after-tap", function() tap(TOP_ZONE[1], TOP_ZONE[2]) end },
-    { "03-l1-aa-opens-old-panel", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(1)) end },
+    { "03-l1-aa-opens-the-text-menu", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(1)) end },
     { "04-l1-sun-opens-the-light-popover", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(2)) end },
     { "04b-light-a-tap-on-the-rail-lands-on-seventy", function()
         tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(2))

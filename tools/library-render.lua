@@ -476,6 +476,105 @@ sets.contents = {
     end,
 }
 
+-- The Text menu behind "Aa", over a reflowable book.
+local function textMenu() return readingBars().text_menu end
+-- Pixels that differ inside `box`, leaving out `skip`.
+local function diffInside(a, b, box, skip)
+    local n = 0
+    local da, db = ffi.cast("uint8_t*", a.data), ffi.cast("uint8_t*", b.data)
+    for y = box.y, box.y + box.h - 1 do
+        local ra, rb = da + y * a.stride, db + y * b.stride
+        for x = box.x, box.x + box.w - 1 do
+            if ra[x] ~= rb[x] and not (skip and x >= skip.x and x < skip.x + skip.w and y >= skip.y and y < skip.y + skip.h) then
+                n = n + 1
+            end
+        end
+    end
+    return n
+end
+local function textRow(text)
+    local menu = textMenu()
+    local layer = menu.layers[#menu.layers]
+    for i, item in ipairs(layer.item_table) do
+        if item.text == text then return layer:rowRect(i), layer.rows[i], layer, i end
+    end
+    error("no row " .. text)
+end
+local function tapTextRow(text)
+    local rect = textRow(text)
+    tap(rect.x + px(40), rect.y + px(20))
+end
+sets["text-menu"] = {
+    function() tapIn(homeScreen():nowRegion()) end,
+    function() end,
+    function() readingBars():show() end,
+    function() tapIn(readingBars().bars.cells.text) end,
+    function()
+        say("Aa opened the Text menu (want true):", textMenu() ~= nil)
+        shoot("01-the-text-menu")
+        local rect, row = textRow("Size")
+        tap(rect.x + row.rail_x + math.floor(row.rail_w * 0.5 + 0.5), rect.y + px(57))
+    end,
+    function()
+        shoot("02-size-set-from-the-rail")
+        local menu = textMenu()
+        local layer = menu.layers[1]
+        local box = layer:box()
+        local _, _, _, i = textRow("Size")
+        say("the size changed (want 28):", RD().document.configurable.font_size)
+        say("in the menu, only the Size row changed (pixels changed elsewhere in it, want 0):",
+            diffInside(grabs["01-the-text-menu"], grabs["02-size-set-from-the-rail"], box, layer:rowRegion(i)))
+        local rect, row = textRow("Size")
+        local quarter = math.floor(px(60) / 4)
+        tap(rect.x + row.stepper_x + 3 * quarter, rect.y + px(56))
+    end,
+    function()
+        say("plus moved the size by half a point (want 28.5):", RD().document.configurable.font_size)
+        shoot("03-size-plus-a-half")
+        tapTextRow("More font styling")
+    end,
+    function()
+        shoot("04-more-font-styling")
+        tapTextRow("Rendering")
+    end,
+    function()
+        shoot("05-rendering")
+        local menu = textMenu()
+        menu:closeLayersAbove(menu.layers[1])
+    end,
+    function() tapTextRow("Page layout") end,
+    function()
+        shoot("06-page-layout")
+        tapTextRow("Paragraph indent")
+    end,
+    function()
+        shoot("06b-paragraph-indent")
+        local menu = textMenu()
+        local layer = menu.layers[#menu.layers]
+        local rect = layer:rowRect(4) -- Large
+        tap(rect.x + px(40), rect.y + px(20))
+    end,
+    function()
+        say("Large indent is the 2.4em tweak (want true):",
+            (RD().styletweak:isTweakEnabled("paragraph_indent_large")))
+        shoot("06c-paragraph-indent-large")
+        local menu = textMenu()
+        menu:closeLayersAbove(menu.layers[2])
+    end,
+    function() tapTextRow("Page") end,
+    function()
+        shoot("07-page")
+        local menu = textMenu()
+        menu:closeLayersAbove(menu.layers[1])
+    end,
+    function() tapTextRow("Font") end,
+    function()
+        shoot("08-fonts")
+        local menu = textMenu()
+        menu:closeAll()
+    end,
+}
+
 -- Modals: each kind over a reading page, one over the home, and the stock screen
 -- with the new interface off, for comparison.
 local SpinWidget = require("ui/widget/spinwidget")
