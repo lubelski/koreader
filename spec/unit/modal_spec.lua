@@ -79,14 +79,40 @@ describe("Modals", function()
             assert.is_true(UIManager:isWidgetShown(box))
             box:close()
         end)
-        it("does nothing on a tap outside the box", function()
-            local done = false
-            local box = ModalBox:new{ title = "x", on_done = function() done = true end }
+        it("takes a tap on the shade as the close mark", function()
+            local cancelled = false
+            local box = ModalBox:new{ title = "x", closing = "commit", on_cancel = function() cancelled = true end }
+            UIManager:show(box)
+            tapAt(box, 1, 1)
+            assert.is_true(cancelled)
+            assert.is_false(UIManager:isWidgetShown(box))
+        end)
+        it("does nothing on a tap on the shade when it may not be dismissed", function()
+            local cancelled = false
+            local box = ModalBox:new{ title = "x", closing = "commit", dismissable = false,
+                on_cancel = function() cancelled = true end }
             UIManager:show(box)
             tapAt(box, 1, 1)
             assert.is_true(UIManager:isWidgetShown(box))
-            assert.is_false(done)
-            box:close()
+            assert.is_false(cancelled)
+            press(box, "close")
+            assert.is_true(cancelled)
+        end)
+        it("has a short bar with the title at the left, and its one button as a cell across the foot", function()
+            local box = ModalBox:new{ title = "A number", closing = "commit" }
+            local D = ModalBox.D
+            local px = require("ui/designtokens").px
+            assert.are.equal(px(D.bar.h), box.header_h)
+            local cell = box.buttons[1]
+            assert.are.equal(box.x, cell.rect.x)
+            assert.are.equal(box.w, cell.rect.w)
+            assert.are.equal(box.y + box.h - px(D.footer.h), cell.rect.y)
+        end)
+        it("puts the caller's line at the top of the body", function()
+            local box = ModalBox:new{ title = "A number", subtitle = "Applies to dictionary pop-ups" }
+            assert.is_not_nil(box.note_widget)
+            assert.is_true(box.header_h > require("ui/designtokens").px(ModalBox.D.bar.h))
+            assert.is_true(box:contentArea().y > box.y + box.header_h)
         end)
     end)
 
