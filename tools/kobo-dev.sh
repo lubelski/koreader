@@ -99,7 +99,7 @@ need_requests() {
     status="$(remote "cat ${request_dir}/status 2>/dev/null || true")"
     pid="$(printf '%s\n' "${status}" | sed -n 's/^pid=\([0-9][0-9]*\)$/\1/p')"
     if [ -z "${pid}" ] || ! printf '%s\n' "${status}" | grep -qx 'watching=yes'; then
-        die "KOReader is not taking requests: developer mode is off, the device is on battery, or KOReader is not running (try: $0 status)"
+        die "KOReader is not taking requests: developer mode or its Remote requests switch is off, or KOReader is not running (try: $0 status)"
     fi
     if ! remote "[ -d /proc/${pid} ]"; then
         die "KOReader (pid ${pid}) is not running (try: $0 log)"
@@ -240,7 +240,7 @@ cmd_status() {
         if [ -n \"\$pid\" ] && [ -d /proc/\$pid ] && grep -qx 'watching=yes' ${request_dir}/status; then
             echo \"Requests:        taken (KOReader pid \$pid): restart and shot work\"
         else
-            echo 'Requests:        not taken (developer mode off, on battery, or KOReader not running)'
+            echo 'Requests:        not taken (developer mode or Remote requests off, or KOReader not running)'
         fi
         for s in /sys/class/power_supply/*/status; do
             [ -f \"\$s\" ] && printf 'Power:           %s (%s)\n' \"\$(cat \"\$s\")\" \"\$(basename \"\$(dirname \"\$s\")\")\"

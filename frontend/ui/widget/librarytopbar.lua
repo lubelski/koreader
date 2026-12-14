@@ -29,9 +29,10 @@ local D = {
     cell = { y = 12, w = 46, h = 40, corner = 8 },
     battery = { x = 438, y = 24, w = 30, h = 15, border = 1, corner = 3, inset = 3, fill_h = 9, nub_w = 2, nub_h = 5 },
     clock = { right = 510, size = 14, baseline = baselineOf(24, 14) },
-    -- Developer mode's mark: small and grey, ending just short of the search cell,
-    -- on the title's baseline. Always in this place, so nothing moves when it shows.
-    dev = { right = 326, size = 11, gap_before = 8 },
+    -- Developer mode's mark: small, on the title's baseline, left of the search cell.
+    -- A control: its cell is a control cell centred on it, clear of the search cell.
+    -- Always in this place, so nothing moves when it shows.
+    dev = { right = 318, size = 11, gap_before = 4 },
 }
 
 local LibraryTopBar = {}
@@ -76,13 +77,20 @@ function LibraryTopBar.new(o)
     return bar
 end
 
--- The title, cut short of the search cell, or of developer mode's mark when it shows.
+-- The title, cut short of the search cell, or of developer mode's mark and its cell
+-- when it shows. The mark's cell (`cells.dev`) is there only while it shows.
 function LibraryTopBar:makeTitle(leave_room_for_mark)
     if self.title_widget then self.title_widget:free() end
     local right = px(D.search.cell_x) - self.shift - px(8)
+    self.cells.dev = nil
     if leave_room_for_mark then
-        self.dev_widget = self.dev_widget or LibraryPieces.text(DeveloperMode.mark(), face(font.bold, D.dev.size), colour.value)
-        right = math.min(right, px(D.dev.right) - self.shift - self.dev_widget:getWidth() - px(D.dev.gap_before))
+        self.dev_widget = self.dev_widget or LibraryPieces.text(DeveloperMode.MARK, face(font.bold, D.dev.size), colour.ink)
+        local mark_w = self.dev_widget:getWidth()
+        self.dev_x = px(D.dev.right) - self.shift - mark_w
+        local cw = px(D.cell.w)
+        local cell_x = self.dev_x + math.floor(mark_w / 2) - math.floor(cw / 2)
+        self.cells.dev = Geom:new{ x = cell_x, y = px(D.cell.y), w = cw, h = px(D.cell.h) }
+        right = math.min(right, cell_x - px(D.dev.gap_before))
     end
     self.title_widget = LibraryPieces.text(self.title, face(font.bold, D.title.size), colour.ink, right - self.title_x)
     self.title_leaves_room = leave_room_for_mark
@@ -118,12 +126,12 @@ function LibraryTopBar:paintTo(bb)
     local mark = DeveloperMode.mark() ~= nil
     if mark ~= self.title_leaves_room then self:makeTitle(mark) end -- switched since the bar was made
     LibraryPieces.paintAtBaseline(bb, self.title_widget, self.title_x, px(D.title.baseline))
-    if mark then
-        LibraryPieces.paintAtBaseline(bb, self.dev_widget, px(D.dev.right) - self.shift - self.dev_widget:getWidth(), px(D.title.baseline))
-    end
     if self.back_icon then paintCentred(bb, self.back_icon, self.cells.back) end
     for name, cell in pairs(self.cells) do
         if self.active[name] then paintCell(bb, cell) end
+    end
+    if mark then
+        LibraryPieces.paintAtBaseline(bb, self.dev_widget, self.dev_x, px(D.title.baseline))
     end
     if self.search_icon then paintCentred(bb, self.search_icon, self.cells.search) end
     paintCentred(bb, self.dots_icon, self.cells.dots)

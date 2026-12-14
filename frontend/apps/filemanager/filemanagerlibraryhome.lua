@@ -170,6 +170,7 @@ function FileManagerLibraryHome:actions()
         open = function(file, which) self:openBook(file, which) end,
         search = function() self:openOver(function() self:showSearch() end) end,
         menu = function(anchor) self:showMenu(anchor) end,
+        developer = function(anchor) self:showDeveloperMenu(anchor) end,
         row = function(id) self:openRow(id) end,
     }
 end
@@ -267,6 +268,22 @@ function FileManagerLibraryHome:showMenu(anchor, screen)
     end
 end
 
+-- Developer mode's mark opens the developer menu (ui/developermenu), lit at the tap.
+function FileManagerLibraryHome:showDeveloperMenu(anchor, screen)
+    screen = screen or self.screen
+    if not screen or self.developer_menu then return end
+    screen:setBarActive("dev", true)
+    UIManager:forceRePaint()
+    local top = LibraryTopBar.height() + px(MENU.edge)
+    local margin = px(MENU.edge)
+    self.developer_menu = require("ui/developermenu").show(self.ui, anchor,
+        Geom:new{ x = margin, y = top, w = screen.dimen.w - 2 * margin, h = screen.dimen.h - margin - top },
+        function()
+            self.developer_menu = nil
+            if UIManager:isWidgetShown(screen) then screen:setBarActive("dev", false) end
+        end, MENU.anchor_gap)
+end
+
 -- The book list ---------------------------------------------------------------
 
 --[[--
@@ -354,6 +371,7 @@ function FileManagerLibraryHome:listActions()
         end,
         search = function() self:showSearch() end,
         menu = function(anchor) self:showMenu(anchor, self.list) end,
+        developer = function(anchor) self:showDeveloperMenu(anchor, self.list) end,
         filterChanged = function(filter)
             G_reader_settings:saveSetting(FILTER_SETTING, filter)
             self.list:setBooks(orderFor(self.list_books, filter))

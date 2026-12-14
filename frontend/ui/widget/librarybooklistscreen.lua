@@ -275,6 +275,9 @@ function LibraryBookListScreen:onTap(_, ges)
     if bar.back:contains(pos) then return self.actions.back() or true end
     if bar.search:contains(pos) then return self.actions.search() or true end
     if bar.dots:contains(pos) then return self.actions.menu(bar.dots) or true end
+    if bar.dev and bar.dev:contains(pos) and self.actions.developer then
+        return self.actions.developer(bar.dev) or true
+    end
     for i, filter in ipairs(FILTERS) do
         if self:filterRect(i):contains(pos) then
             if filter.id ~= self.filter then

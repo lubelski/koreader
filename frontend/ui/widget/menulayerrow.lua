@@ -4,7 +4,8 @@ One row of a menu layer: its kind, its state, and how it is drawn.
 A row says what kind it is by what sits at its right-hand end:
 
 * `deeper`: a chevron, with the current value before it. Opens the next layer.
-* `switch`: the word On or Off, then a box with a check mark when on.
+* `switch`: the word On or Off, then a box with a check mark when on. An item with a
+  `value` or `value_func` shows that value in place of On while it is on.
 * `choose_one`: a ring, with a dot in the one in force.
 * `number`: the value, then minus and plus. Changes in place.
 * `dialog`: the label ends in "…"; the current value at the right.
@@ -142,7 +143,7 @@ function Row:evaluate()
     end
     self.value = item.value_func and item.value_func() or item.value
     if self.kind == "switch" then
-        self.value = self.checked and _("On") or _("Off")
+        self.value = self.checked and (self.value or _("On")) or _("Off")
     elseif self.kind == "action" or self.kind == "choose_one" then
         self.value = nil
     end

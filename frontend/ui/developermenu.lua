@@ -1,0 +1,108 @@
+--[[--
+The developer menu: what a tap on the "DEV" mark opens, in the reading bars and in the
+library's top bar, while developer mode is on (see @{ui.developermode}).
+
+A layered menu (@{ui.widget.layeredmenu}) with:
+
+* Keep awake: no standby or suspend on its own, and Wi-Fi kept up, on power or not.
+* Remote requests: the once-a-second look for restart and screenshot requests.
+* SSH server: running or not; while it runs, its address in place of On.
+* Restart KOReader, at once.
+* Take a screenshot: once the menu is gone, the screen goes to KOReader's screenshot
+  folder.
+* Developer mode: switching it off closes the menu and takes the mark away.
+
+@module ui.developermenu
+]]
+
+local DeveloperMode = require("ui/developermode")
+local UIManager = require("ui/uimanager")
+local _ = require("gettext")
+
+local DeveloperMenu = {}
+
+-- The popover's width, in design units.
+DeveloperMenu.DESIGN_W = 300
+
+--[[--
+The menu's rows, for `ui` (a ReaderUI or FileManager, for its screenshot folder).
+`holder.menu`, once set, is the menu they are in: switching developer mode off closes it.
+]]
+function DeveloperMenu.items(ui, holder)
+    holder = holder or {}
+    return {
+        {
+            text = _("Keep awake"),
+            checked_func = function() return DeveloperMode.keepsAwake() end,
+            callback = function() DeveloperMode.setKeepAwake(not DeveloperMode.keepsAwake()) end,
+        },
+        {
+            text = _("Remote requests"),
+            checked_func = function() return DeveloperMode.takesRequests() end,
+            callback = function() DeveloperMode.setRequests(not DeveloperMode.takesRequests()) end,
+        },
+        {
+            text = _("SSH server"),
+            enabled_func = function() return DeveloperMode.hasSSHServer() end,
+            checked_func = function() return DeveloperMode.isSSHRunning() end,
+            value_func = function()
+                if DeveloperMode.isSSHRunning() then return DeveloperMode.address() end
+            end,
+            callback = function() DeveloperMode.setSSH(not DeveloperMode.isSSHRunning()) end,
+            separator = true,
+        },
+        {
+            text = _("Restart KOReader"),
+            row_kind = "action",
+            -- After the menu has closed.
+            callback = function() UIManager:nextTick(DeveloperMode.restart) end,
+        },
+        {
+            text = _("Take a screenshot"),
+            row_kind = "action",
+            -- Once the screen under the menu has been drawn again.
+            callback = function()
+                UIManager:tickAfterNext(function()
+                    DeveloperMode.guard("taking a screenshot", DeveloperMode.saveScreenshot, ui)
+                end)
+            end,
+            separator = true,
+        },
+        {
+            text = _("Developer mode"),
+            checked_func = function() return DeveloperMode.isEnabled() end,
+            check_callback_closes_menu = true,
+            callback = function()
+                DeveloperMode.setEnabled(not DeveloperMode.isEnabled())
+                -- The menu belongs to the mark, which is gone now.
+                if holder.menu and not DeveloperMode.isEnabled() then holder.menu:closeAll() end
+                -- The mark goes from every screen under the menu.
+                UIManager:setDirty("all", "ui")
+            end,
+        },
+    }
+end
+
+--[[--
+Show the menu anchored to `anchor` (the mark's cell), inside `bounds`. Returns the
+layered menu. `close_callback` runs when it closes; `anchor_gap` (design units) is
+the gap from the mark's cell to the box, where the caller has one.
+]]
+function DeveloperMenu.show(ui, anchor, bounds, close_callback, anchor_gap)
+    local LayeredMenu = require("ui/widget/layeredmenu")
+    local holder = {}
+    local menu = LayeredMenu:new{
+        title = _("Developer"),
+        item_table = DeveloperMenu.items(ui, holder),
+        design_w = DeveloperMenu.DESIGN_W,
+        anchor = anchor,
+        anchor_gap = anchor_gap,
+        bounds = bounds,
+        close_callback = close_callback,
+    }
+    holder.menu = menu
+    UIManager:show(menu)
+    return menu
+end
+
+return DeveloperMenu

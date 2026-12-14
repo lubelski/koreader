@@ -108,6 +108,31 @@ describe("Reading bars", function()
         assert.is_nil(plugin.layered_menu)
     end)
 
+    it("opens the developer menu from the DEV mark, only while developer mode is on", function()
+        G_reader_settings:makeTrue("reading_bars_on_tap")
+        local DeveloperMode = require("ui/developermode")
+        local hold, watch = DeveloperMode.setHold, DeveloperMode.setWatching
+        DeveloperMode.setHold, DeveloperMode.setWatching = function() end, function() end
+        tapTopOfPage()
+        local cell = plugin.bars.cells.dev
+        -- Off: no mark, and a tap there opens nothing.
+        plugin.bars:handleEvent(tapAt(cell.x + cell.w / 2, cell.y + cell.h / 2))
+        assert.is_nil(plugin.developer_menu)
+        G_reader_settings:makeTrue("developer_mode")
+        plugin.bars:handleEvent(tapAt(cell.x + cell.w / 2, cell.y + cell.h / 2))
+        assert.is_not_nil(plugin.developer_menu)
+        assert.is_true(UIManager:isWidgetShown(plugin.developer_menu))
+        assert.is_true(plugin.bars:isActive("dev"))
+        local rows = plugin.developer_menu.layers[1].item_table
+        assert.are.equal("Developer mode", rows[#rows].text)
+        -- Switching developer mode off there closes the menu.
+        plugin.developer_menu:activate(plugin.developer_menu.layers[1], #rows, rows[#rows], { kind = "switch" })
+        assert.is_false(DeveloperMode.isEnabled())
+        assert.is_nil(plugin.developer_menu)
+        G_reader_settings:delSetting("developer_mode")
+        DeveloperMode.setHold, DeveloperMode.setWatching = hold, watch
+    end)
+
     it("still opens the old menu on a swipe down", function()
         G_reader_settings:makeTrue("reading_bars_on_tap")
         readerui:handleEvent(Event:new("Gesture", {

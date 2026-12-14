@@ -242,6 +242,7 @@ function ReadingBars:show()
             light = function(name) self:openOver(name, function() self:showLightPopover() end) end,
             menu = function(name) self:openOver(name, function() self:showLayeredMenu() end) end,
             contents = function(name) self:openOver(name, function() self:showContents() end) end,
+            dev = function(name) self:openOver(name, function() self:showDeveloperMenu() end) end,
         },
     }
     UIManager:show(self.bars)
@@ -337,6 +338,13 @@ function ReadingBars:showLightPopover()
 end
 
 -- Tag items in a menu tree (static sub-menus only) with the example row kinds.
+-- Developer mode's mark opens the developer menu (ui/developermenu).
+function ReadingBars:showDeveloperMenu()
+    local bars = self.bars
+    self.developer_menu = require("ui/developermenu").show(self.ui, bars.cells.dev, bars:layerBounds(),
+        function() self.developer_menu = nil end)
+end
+
 local function tagRowKinds(item_table)
     for _, item in ipairs(item_table) do
         if item.id and EXAMPLE_ROW_KINDS[item.id] and not item.row_kind then
@@ -376,6 +384,7 @@ end
 function ReadingBars:closeLayeredMenu()
     if self.layered_menu then self.layered_menu:closeAll() end
     if self.light_popover then self.light_popover:closeAll() end
+    if self.developer_menu then self.developer_menu:closeAll() end
 end
 
 -- The page to go back to for a saved location.
