@@ -13,8 +13,10 @@ A row says what kind it is by what sits at its right-hand end:
   value at the right too.
 * `info`: a value only; a tap does nothing.
 * `slider`: a taller row, the value at the right of the label and a rail under it,
-  with a knob; optionally a door at the rail's right: a square button with a
-  chevron that opens a layer with finer control. See `slider`.
+  with a knob; optionally, at the rail's right, either a stepper (one square-cornered
+  box split down the middle, minus on the left and plus on the right, each press
+  moving the knob to the next tick that way) or a door (a square button with a
+  chevron that opens a layer with finer control). See `slider`.
 
 Old menu item tables map to kinds by `MenuLayerRow.kindOf()`. An item may name its
 kind outright in the optional field `row_kind`, which wins.
@@ -28,9 +30,16 @@ Fields a row reads from an item, besides the usual menu ones (`text`, `text_func
 * `decrease_callback`, `increase_callback`: the minus and plus of a `number` row.
 * `slider`: for a `slider` row, `{ stops = n, get = function() return position end,
   set = function(position) end, snap = k (optional: a tap or drag lands on a multiple
-  of k positions), door = function() return item_table end (optional: the layer the
-  door opens), ticks = { positions }, long_ticks = { positions } }`. Positions run 0
-  to n - 1. The layered menu draws the door open while its layer is open (`door_open`).
+  of k positions), stepper = true (optional: a minus and a plus, see
+  `MenuLayerRow.stepPosition`), handle_step = function(direction) return handled end
+  (optional: asked first on a press of minus, -1, or plus, 1; when it returns true it
+  has dealt with the press and the step to the next tick is skipped; for a slider
+  whose press can mean more than a move along the rail), door =
+  function() return item_table end (optional: the
+  layer the door opens), ticks = { positions }, long_ticks = { positions } }`.
+  Positions run 0 to n - 1. A slider has a stepper or a door, not both: with both
+  given, the stepper is drawn and the door is not. The layered menu draws the door
+  open while its layer is open (`door_open`).
 
 @module ui.widget.menulayerrow
 ]]
@@ -71,6 +80,7 @@ local D = {
                knob_w = 22, knob_h = 28, knob_y = 43, knob_corner = 3,
                grip_dx = { 7, 11, 15 }, grip_y = 9, grip_h = 10,
                door_w = 30, door_y = 41, door_corner = 0, door_chevron_size = 16,
+               stepper_w = 60, stepper_h = 30, stepper_y = 41, stepper_corner = 0, sign_size = 16,
                tap_top = 32, tap_bottom = 80 },
 }
 MenuLayerRow.HEIGHT = D.h
@@ -228,14 +238,41 @@ function Row:layout()
     end
 end
 
--- The rail, the door and the knob of a slider row (x relative to the row).
+--[[--
+The position a press on a slider's stepper moves to from `position`: the nearest of
+the slider's `ticks` past it in `direction` (-1 for minus, 1 for plus), or one position
+that way when the slider has no ticks. Nil when there is nowhere to go (minus on the
+lowest tick, plus on the highest, or past either end of the scale).
+]]
+function MenuLayerRow.stepPosition(slider, position, direction)
+    local target
+    if slider.ticks and #slider.ticks > 0 then
+        for _, p in ipairs(slider.ticks) do
+            if (direction > 0 and p > position and (not target or p < target))
+                or (direction < 0 and p < position and (not target or p > target)) then
+                target = p
+            end
+        end
+    else
+        target = position + direction
+    end
+    if not target or target < 0 or target > slider.stops - 1 then return nil end
+    return target
+end
+
+-- The rail, the stepper or the door, and the knob of a slider row (x relative to the row).
 function Row:layoutSlider(ink)
     local sl = D.slider
     local slider = self.item.slider or {}
     self.rail_x = px(sl.left)
     local rail_right = self.w - px(sl.left)
-    self.door_x = nil
-    if slider.door then
+    self.door_x, self.stepper_x = nil, nil
+    if slider.stepper then
+        self.stepper_x = self.w - px(D.right) - px(sl.stepper_w)
+        rail_right = self.stepper_x - px(sl.right_gap)
+        self.minus = text("−", face(font.regular, sl.sign_size), ink)
+        self.plus = text("+", face(font.regular, sl.sign_size), ink)
+    elseif slider.door then
         self.door_x = self.w - px(D.right) - px(sl.door_w)
         rail_right = self.door_x - px(sl.right_gap)
         self.door_chevron = text("›", face(font.regular, sl.door_chevron_size), ink)
@@ -294,6 +331,13 @@ function Row:doorRect()
     return Geom:new{ x = self.door_x, y = px(sl.door_y), w = px(sl.door_w), h = px(sl.door_w) }
 end
 
+--- The stepper's box, relative to the row; minus is its left half, plus its right.
+function Row:stepperRect()
+    if not self.stepper_x then return nil end
+    local sl = D.slider
+    return Geom:new{ x = self.stepper_x, y = px(sl.stepper_y), w = px(sl.stepper_w), h = px(sl.stepper_h) }
+end
+
 --- The slider position under `x` (relative to the row), snapped as the slider asks.
 function Row:sliderPositionAt(x)
     local slider = self.item.slider
@@ -329,6 +373,9 @@ function Row:partAt(x, y)
     if self.kind == "slider" then
         local sl = D.slider
         if y < px(sl.tap_top) or y >= px(sl.tap_bottom) then return "row" end
+        if self.stepper_x and x >= self.stepper_x - px(sl.right_gap) / 2 then
+            return x >= self.stepper_x + math.floor(px(sl.stepper_w) / 2) and "plus" or "minus"
+        end
         if self.door_x and x >= self.door_x - px(sl.right_gap) / 2 then return "door" end
         local slack = px(sl.knob_w)
         if x >= self.rail_x - slack and x < self.rail_x + self.rail_w + slack then return "rail" end
@@ -401,6 +448,20 @@ function Row:paintSlider(bb, x, y)
     bb:paintBorder(kx, ky, kw, kh, line(1), ink, corner)
     for _, dx in ipairs(sl.grip_dx) do
         bb:paintRect(kx + px(dx), ky + px(sl.grip_y), line(1), px(sl.grip_h), ink)
+    end
+    -- The stepper: minus and plus in one square-cornered box, split down the middle.
+    local stepper = self:stepperRect()
+    if stepper then
+        local sx, sy, sw, sh = x + stepper.x, y + stepper.y, stepper.w, stepper.h
+        bb:paintRect(sx, sy, sw, sh, colour.paper)
+        bb:paintBorder(sx, sy, sw, sh, line(1), ink, px(sl.stepper_corner))
+        local half = math.floor(sw / 2)
+        bb:paintRect(sx + half, sy, line(1), sh, ink)
+        for k, sign in ipairs({ self.minus, self.plus }) do
+            local cx = sx + (k - 1) * half
+            local cw = k == 1 and half or sw - half
+            sign:paintTo(bb, cx + math.floor((cw - sign:getWidth()) / 2), sy + math.floor((sh - sign:getSize().h) / 2))
+        end
     end
     -- The door: a square with a chevron; open (its layer showing) it takes the dotted fill.
     local door = self:doorRect()

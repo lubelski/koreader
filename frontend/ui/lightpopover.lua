@@ -7,13 +7,21 @@ light gestures and menus open.
 A layered menu (@{ui.widget.layeredmenu}) titled "Screen appearance", with four rows:
 
 * Screen light: on or off. The frontlight, by the name a reader would use.
-* Brightness: the value, a rail with a knob, ticks at the tens, and a door. A tap on
-  the rail, or a drag that ends on it, lands on the nearest ten percent; the door opens
-  the level a hardware step at a time, and the scale's lowest and highest levels.
-* Warmth: the value and a full-width rail with one stop per hardware position (from the
-  power daemon's `fl_warmth_min` and `fl_warmth_max`), and no door: there is nothing
-  finer. Only on devices with natural light.
+* Brightness: the value, a rail with a knob, ticks at the tens, and a stepper (minus
+  and plus). A tap on the rail, or a drag that ends on it, lands on the nearest ten
+  percent; a press on minus or plus moves to the next ten that way (from 47%, to 40% or
+  50%). Nothing finer than a tick is offered here. The rail's start, or minus from the
+  lowest ten, turns the light off; the level is kept, and the knob shows it. While the
+  light is off, plus turns it on at that level without moving the knob, and minus does
+  nothing: from 30%, minus, minus, minus, plus, plus reads 20%, 10%, off at 10%, on at
+  10%, 20%.
+* Warmth: the value, a rail with one stop and one tick per hardware position (from the
+  power daemon's `fl_warmth_min` and `fl_warmth_max`), and a stepper that moves one
+  stop a press. Only on devices with natural light.
 * Night mode: on or off. The reader's own night mode, the one the stock menu switches.
+
+The two rails are the same length, so the rows line up. Minus on the lowest tick and
+plus on the highest do nothing.
 
 @module ui.lightpopover
 ]]
@@ -54,9 +62,10 @@ function LightPopover.brightnessSlider(powerd)
     if stops - 1 > 20 then
         long = { 0, math.floor((stops - 1) / 2 + 0.5), stops - 1 }
     end
-    local slider = {
+    return {
         stops = stops,
         snap = (stops - 1) * BRIGHTNESS_SNAP_SHARE,
+        stepper = true,
         ticks = ticks, long_ticks = long,
         -- The level kept for the light, also while it is off.
         get = function() return (powerd.fl_intensity or powerd:frontlightIntensity()) - low end,
@@ -70,41 +79,18 @@ function LightPopover.brightnessSlider(powerd)
             end
             powerd:updateResumeFrontlightState()
         end,
-    }
-    slider.door = function() return LightPopover.brightnessDoor(powerd, slider) end
-    return slider
-end
-
---[[--
-What Brightness's door opens: the level a hardware step at a time, and the two ends of
-the scale, "Lowest" (the lowest level that is still on) and "Highest". No default rows:
-the reader has no default brightness.
-]]
-function LightPopover.brightnessDoor(powerd, slider)
-    local low, high = powerd.fl_min, powerd.fl_max
-    local function levelText(level) return percent(level, low, high) .. "%" end
-    local function level() return low + slider.get() end
-    local function setLevel(l) slider.set(math.max(0, math.min(high - low, l - low))) end
-    local function goTo(l)
-        return function() if level() ~= l or not powerd:isFrontlightOn() then setLevel(l) end end
-    end
-    return {
-        {
-            text = _("Brightness"), row_kind = "number",
-            value_func = function() return levelText(level()) end,
-            decrease_callback = function() if level() > low then setLevel(level() - 1) end end,
-            increase_callback = function() if level() < high then setLevel(level() + 1) end end,
-        },
-        {
-            text = _("Lowest"), row_kind = "action", keep_menu_open = true,
-            value_func = function() return levelText(low + 1) end,
-            callback = goTo(low + 1),
-        },
-        {
-            text = _("Highest"), row_kind = "action", keep_menu_open = true,
-            value_func = function() return levelText(high) end,
-            callback = goTo(high),
-        },
+        -- While the light is off, the knob shows the kept level: plus turns the light on
+        -- there, without moving the knob, and minus does nothing. While it is on (or
+        -- off with no level kept above the lowest) a press steps as usual.
+        handle_step = function(direction)
+            if powerd:isFrontlightOn() then return false end
+            local kept = powerd.fl_intensity or low
+            if direction < 0 then return true end
+            if kept <= low then return false end
+            powerd:turnOnFrontlight()
+            powerd:updateResumeFrontlightState()
+            return true
+        end,
     }
 end
 
@@ -115,6 +101,7 @@ function LightPopover.warmthSlider(powerd)
     local ticks, long = ticksFor(stops)
     return {
         stops = stops,
+        stepper = true,
         ticks = ticks, long_ticks = long,
         get = function() return powerd:toNativeWarmth(powerd:frontlightWarmth()) - low end,
         set = function(position) powerd:setWarmth(powerd:fromNativeWarmth(low + position)) end,

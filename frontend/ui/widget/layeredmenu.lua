@@ -401,6 +401,7 @@ function LayeredMenu:onTapInLayer(layer, pos)
 end
 
 -- The slider row of the top layer under `pos`, if any: layer, index, row and rect.
+-- Only the rail counts: a drag that starts on a stepper or a door moves no knob.
 function LayeredMenu:sliderAt(pos)
     local layer = self.layers[#self.layers]
     if not layer or not layer:contains(pos) then return end
@@ -505,9 +506,19 @@ function LayeredMenu:activate(layer, i, item, row, part)
     if kind == "slider" then
         local slider = item.slider
         if part == "door" then return self:openDoor(layer, i, item) end
-        if part ~= "rail" then return end
-        local position = math.max(0, math.min(slider.stops - 1, row:sliderPositionAt(self.slider_x or 0)))
-        if position ~= slider.get() then
+        local position
+        if part == "rail" then
+            position = math.max(0, math.min(slider.stops - 1, row:sliderPositionAt(self.slider_x or 0)))
+        elseif part == "minus" or part == "plus" then
+            -- The stepper: the slider's own `handle_step` first, if it has one; else to
+            -- the next tick that way, and nothing at the ends.
+            local direction = part == "minus" and -1 or 1
+            if slider.handle_step and slider.handle_step(direction) then
+                return self:refreshAll()
+            end
+            position = MenuLayerRow.stepPosition(slider, slider.get(), direction)
+        end
+        if position and position ~= slider.get() then
             slider.set(position)
             self:refreshAll()
         end
