@@ -103,8 +103,24 @@ out a touch heavier, which is how they read as lying in the shadow too.
 No real grey on purpose. An e-ink panel reaches any grey in several steps, which
 shows as the shadow flashing black first, even for one flat light grey.
 ]]
+--[[--
+The colour that darkens what the reader sees, and whether night mode is on.
+
+In night mode the screen shows the negative of what is drawn (`Screen.night_mode`): ink
+comes out light and paper dark. A shadow or a shade drawn in ink would then lighten the
+page. So in night mode they are drawn in paper: dots of paper take light out of the
+letters under them. Over the page's own ground, which is already as dark as the screen
+goes, nothing is left to darken and nothing shows.
+]]
+function DesignTokens.darkening()
+    if Screen.night_mode then
+        return DesignTokens.colour.paper, true
+    end
+    return DesignTokens.colour.ink, false
+end
+
 -- One pixel of shadow, `from_edge` pixels away from the edge that casts it.
-local function shadowPixel(bb, col, row, from_edge, ink)
+local function shadowPixel(bb, col, row, from_edge, dark, night)
     local dot
     if from_edge == 0 then
         dot = (col + row) % 8 == 0
@@ -112,18 +128,22 @@ local function shadowPixel(bb, col, row, from_edge, ink)
         dot = (col + row) % 3 == 0
     end
     -- Only the darker greys go to black: a letter's edge does, a light grey fill or
-    -- rule under the shadow (an active row, a list's hairline) keeps its tone.
-    if dot or bb:getPixel(col, row):getColor8().a < 0xC0 then
-        bb:paintRect(col, row, 1, 1, ink)
+    -- rule under the shadow (an active row, a list's hairline) keeps its tone. In night
+    -- mode the same, seen in the negative: all but the darkest drawn greys go to paper.
+    local value = bb:getPixel(col, row):getColor8().a
+    local darkens
+    if night then darkens = value > 0x3F else darkens = value < 0xC0 end
+    if dot or darkens then
+        bb:paintRect(col, row, 1, 1, dark)
     end
 end
 
 function DesignTokens.paintBarShadow(bb, x, y, w, h, line_below)
-    local ink = DesignTokens.colour.ink
+    local ink, night = DesignTokens.darkening()
     for i = 0, h - 1 do
         local from_line = line_below and (h - 1 - i) or i
         for col = x, x + w - 1 do
-            shadowPixel(bb, col, y + i, from_line, ink)
+            shadowPixel(bb, col, y + i, from_line, ink, night)
         end
     end
 end
@@ -139,18 +159,18 @@ Square corners only.
 @return the shadow's depth in screen px
 ]]
 function DesignTokens.paintBoxShadow(bb, x, y, w, h)
-    local ink = DesignTokens.colour.ink
+    local ink, night = DesignTokens.darkening()
     local depth = DesignTokens.px(DesignTokens.layer_shadow.depth)
     -- Down the right side, and round the corner.
     for row = y + depth, y + h + depth - 1 do
         for col = x + w, x + w + depth - 1 do
-            shadowPixel(bb, col, row, math.max(col - (x + w), row - (y + h)), ink)
+            shadowPixel(bb, col, row, math.max(col - (x + w), row - (y + h)), ink, night)
         end
     end
     -- Along the bottom.
     for row = y + h, y + h + depth - 1 do
         for col = x + depth, x + w - 1 do
-            shadowPixel(bb, col, row, row - (y + h), ink)
+            shadowPixel(bb, col, row, row - (y + h), ink, night)
         end
     end
     return depth
@@ -177,10 +197,11 @@ The shade: the page set back behind the bars or a box. A sparse, even lattice of
 black dots, one pixel in eight, anchored to the screen, so that two shades that meet
 or overlap line up and painting it twice changes nothing.
 
-Black dots only, so the panel can use its fast refresh.
+Black dots only, so the panel can use its fast refresh. In night mode the dots are
+paper (see @{darkening}): the letters dim and the dark ground stays as it is.
 ]]
 function DesignTokens.paintShade(bb, x, y, w, h)
-    local ink = DesignTokens.colour.ink
+    local ink = DesignTokens.darkening()
     for row = y, y + h - 1 do
         for col = x + (-2 * row - x) % 8, x + w - 1, 8 do
             bb:paintRect(col, row, 1, 1, ink)
