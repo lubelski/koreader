@@ -424,8 +424,35 @@ end
 
 function LayeredMenu:onSwipe(_, ges)
     if self.tooltip then return true end
-    self:dragTo(ges.pos, ges.end_pos or ges.pos)
+    if not self:dragTo(ges.pos, ges.end_pos or ges.pos) then
+        self:swipePage(ges.pos, ges.direction)
+    end
     return true
+end
+
+-- A swipe up or down on a long menu turns its page, as its strips do: up for what
+-- comes later. The layer is the topmost one under where the swipe began.
+function LayeredMenu:swipePage(pos, direction)
+    local step = (direction == "north" and 1) or (direction == "south" and -1)
+    if not step then return false end
+    for n = #self.layers, 1, -1 do
+        local layer = self.layers[n]
+        if layer:contains(pos) then
+            if not layer.paged then return false end
+            self:turnPage(layer, step)
+            return true
+        end
+    end
+    return false
+end
+
+-- A drag that was not on a slider: if it went up or down by a row or more, it is a slow
+-- swipe.
+function LayeredMenu:dragOrScroll(start, finish)
+    if self:dragTo(start, finish) then return true end
+    local dx, dy = finish.x - start.x, finish.y - start.y
+    if math.abs(dy) < px(MenuLayerRow.HEIGHT) or math.abs(dy) <= math.abs(dx) then return false end
+    return self:swipePage(start, dy < 0 and "north" or "south")
 end
 
 function LayeredMenu:onPan(_, ges)
@@ -436,7 +463,7 @@ end
 function LayeredMenu:onPanRelease(_, ges)
     local start = self.drag_start
     self.drag_start = nil
-    if start then self:dragTo(start, ges.pos) end
+    if start then self:dragOrScroll(start, ges.pos) end
     return true
 end
 
@@ -448,7 +475,7 @@ end
 function LayeredMenu:onHoldRelease(_, ges)
     local start = self.drag_start
     self.drag_start = nil
-    if start then self:dragTo(start, ges.pos) end
+    if start then self:dragOrScroll(start, ges.pos) end
     return true
 end
 
