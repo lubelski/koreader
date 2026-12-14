@@ -1,9 +1,12 @@
--- Windowless renders of developer mode's mark, on the library home and the reading bars.
+-- Windowless renders of developer mode's mark and its menu, on the library home and the
+-- reading bars.
 -- Run by `tools/library-render.sh developer-mode <library template>` as a user patch;
 -- do not load it on a device.
 --
--- Draws each screen with developer mode off, then on, saves both as PNGs in 16 greys
--- like the Clara BW's screen, and checks that only the mark's own pixels change.
+-- Draws each screen with developer mode off, then on, then with the mark tapped: lit at
+-- the tap, then its menu open, then closed. Saves PNGs in 16 greys like the Clara BW's
+-- screen, and checks that only the mark's own pixels change, that the tap lights only
+-- the mark's cell, and that closing the menu restores the frame.
 local Blitbuffer = require("ffi/blitbuffer")
 local DeveloperMode = require("ui/developermode")
 local Device = require("device")
@@ -24,15 +27,14 @@ local function say(...)
 end
 
 -- Render stand-ins, as in tools/library-render.lua: the new interface on, a fixed
--- battery and clock. Developer mode starts off; on battery and with no SSH server, so
--- turning it on here changes only the mark.
+-- battery and clock. Developer mode starts off, with no SSH server, so turning it on
+-- here changes only the mark.
 G_reader_settings:saveSetting("unified_interface", true)
 G_reader_settings:makeTrue("shorten_home_dir")
 G_reader_settings:saveSetting("color_rendering", false)
 G_reader_settings:delSetting("developer_mode")
 Device:getPowerDevice().getCapacity = function() return 77 end
 require("datetime").secondsToHour = function(_, twelve) return twelve and "9:41 PM" or "9:41" end
-DeveloperMode.isOnPower = function() return false end
 DeveloperMode.hasSSHServer = function() return false end
 DeveloperMode.REQUEST_DIR = out .. "/requests"
 
@@ -77,6 +79,21 @@ local function changed(a, b)
     return string.format("x %d..%d, y %d..%d (%d x %d px)", x0, x1, y0, y1, x1 - x0 + 1, y1 - y0 + 1)
 end
 
+-- Grab the screen at the moment the developer menu is asked for: the tapped mark is lit
+-- by then, and the menu not yet drawn.
+local DeveloperMenu = require("ui/developermenu")
+local show_menu = DeveloperMenu.show
+local lit_name
+DeveloperMenu.show = function(...)
+    if lit_name then shoot(lit_name) end
+    lit_name = nil
+    return show_menu(...)
+end
+local function tapMark(cell, name)
+    lit_name = name
+    tapIn(cell)
+end
+
 local function switch(on)
     DeveloperMode.setEnabled(on)
     UIManager:setDirty("all", "ui")
@@ -89,12 +106,24 @@ local steps = {
         shoot("02-home-developer-mode-on")
         say("home: what the mark changed (want one small box left of the search icon):",
             changed(grabs["01-home-developer-mode-off"], grabs["02-home-developer-mode-on"]))
+        tapMark(homeScreen().top_bar.cells.dev, "03-home-mark-lit-at-the-tap")
+    end,
+    function()
+        say("home: what the tap lit before the menu was drawn (want the mark's cell only):",
+            changed(grabs["02-home-developer-mode-on"], grabs["03-home-mark-lit-at-the-tap"]))
+        shoot("04-home-developer-menu")
+        FM().libraryhome.developer_menu:closeAll()
+    end,
+    function()
+        shoot("05-home-menu-closed")
+        say("home: closing the menu restores the frame (want none):",
+            changed(grabs["02-home-developer-mode-on"], grabs["05-home-menu-closed"]))
         switch(false)
     end,
     function()
-        shoot("03-home-off-again")
+        shoot("06-home-off-again")
         say("home: turning it off again restores the frame (want none):",
-            changed(grabs["01-home-developer-mode-off"], grabs["03-home-off-again"]))
+            changed(grabs["01-home-developer-mode-off"], grabs["06-home-off-again"]))
         tapIn(homeScreen():nowRegion()) -- open the book being read
     end,
     function() end,
@@ -102,18 +131,30 @@ local steps = {
         say("a book opened (want true):", RD() ~= nil)
         RD().readingbars:show()
     end,
-    function() shoot("04-reading-bars-developer-mode-off") end,
+    function() shoot("07-reading-bars-developer-mode-off") end,
     function() switch(true) end,
     function()
-        shoot("05-reading-bars-developer-mode-on")
+        shoot("08-reading-bars-developer-mode-on")
         say("reading bars: what the mark changed (want one small box in the bar's second row, left):",
-            changed(grabs["04-reading-bars-developer-mode-off"], grabs["05-reading-bars-developer-mode-on"]))
+            changed(grabs["07-reading-bars-developer-mode-off"], grabs["08-reading-bars-developer-mode-on"]))
+        tapMark(RD().readingbars.bars.cells.dev, "09-reading-bars-mark-lit-at-the-tap")
+    end,
+    function()
+        say("reading bars: what the tap lit before the menu was drawn (want the mark's cell only):",
+            changed(grabs["08-reading-bars-developer-mode-on"], grabs["09-reading-bars-mark-lit-at-the-tap"]))
+        shoot("10-reading-bars-developer-menu")
+        RD().readingbars.developer_menu:closeAll()
+    end,
+    function()
+        shoot("11-reading-bars-menu-closed")
+        say("reading bars: closing the menu restores the frame (want none):",
+            changed(grabs["08-reading-bars-developer-mode-on"], grabs["11-reading-bars-menu-closed"]))
         switch(false)
     end,
     function()
-        shoot("06-reading-bars-off-again")
+        shoot("12-reading-bars-off-again")
         say("reading bars: turning it off again restores the frame (want none):",
-            changed(grabs["04-reading-bars-developer-mode-off"], grabs["06-reading-bars-off-again"]))
+            changed(grabs["07-reading-bars-developer-mode-off"], grabs["12-reading-bars-off-again"]))
         say("nothing was kept awake (want 0):", UIManager._prevent_standby_count)
     end,
 }
