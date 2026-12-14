@@ -13,8 +13,20 @@
 #                       old plugins/readingbars.koplugin (now in core)
 #   restart             restart KOReader and wait until it is back
 #   shot <file>         write the device's screen to a PNG on this computer
+#   wake                wake the device, as the power button does, and wait until
+#                       it says it is awake
+#   sleep [--allow-real-sleep]
+#                       put the device to sleep, as the power button does. Only
+#                       where it stays reachable asleep (on the charger, on an MTK
+#                       Kobo such as the Clara BW, with Keep awake on), unless
+#                       --allow-real-sleep: then only the power button wakes it
 #   log [lines]         the end of KOReader's crash.log (default 100 lines)
-#   status              reachable or not, the installed git-rev, developer mode
+#   status              reachable or not, the installed git-rev, developer mode,
+#                       awake or asleep, and whether a sleep keeps it reachable
+#
+# Asleep on battery, a device cannot be reached at all. Asleep on the charger, an MTK
+# Kobo keeps KOReader running, and developer mode brings its Wi-Fi back (expect about
+# half a minute), so SSH, status, log and wake work.
 #
 # Settings, from the environment:
 #   KOBO_HOST           the device's address (or pass --host)
@@ -105,6 +117,16 @@ need_requests() {
         die "KOReader (pid ${pid}) is not running (try: $0 log)"
     fi
     printf '%s\n' "${pid}"
+}
+
+# The status file KOReader's developer mode writes, or nothing if it cannot be read.
+read_status() {
+    remote "cat ${request_dir}/status 2>/dev/null" 2>/dev/null || true
+}
+
+# The value of one name=value line of a status text: status_field <text> <name>.
+status_field() {
+    printf '%s\n' "$1" | sed -n "s/^$2=//p" | head -n 1
 }
 
 cmd_push() {
@@ -212,6 +234,85 @@ cmd_shot() {
     printf 'Wrote %s\n' "${out}"
 }
 
+cmd_wake() {
+    local status asleep deadline
+    if ! remote true >/dev/null 2>&1; then
+        die "cannot reach ${user}@${host}:${port}. Asleep on battery, only the power button wakes it; on the charger, Keep awake keeps an MTK Kobo reachable (try: $0 status)"
+    fi
+    need_requests >/dev/null
+    status="$(read_status)"
+    asleep="$(status_field "${status}" asleep)"
+    [ -n "${asleep}" ] || die "this KOReader does not report whether it is asleep: push this checkout and restart it first"
+    if [ "${asleep}" = "no" ]; then
+        printf 'The device is already awake.\n'
+        return 0
+    fi
+    remote "touch ${request_dir}/wake"
+    printf 'Asked KOReader to wake the device; waiting'
+    deadline=$((SECONDS + 30))
+    while [ "${SECONDS}" -lt "${deadline}" ]; do
+        sleep 1
+        printf '.'
+        status="$(read_status)"
+        if [ "$(status_field "${status}" asleep)" = "no" ]; then
+            printf '\nThe device is awake.\n'
+            return 0
+        fi
+    done
+    printf '\n' >&2
+    # Do not leave a request behind for a later run to find.
+    remote "rm -f ${request_dir}/wake" 2>/dev/null || true
+    die "the device did not say it is awake within 30 seconds (a closed sleep cover keeps it asleep, as with the power button; try: $0 log)"
+}
+
+cmd_sleep() {
+    local allow="no" status asleep remote_wake deadline
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --allow-real-sleep)
+                allow="yes"
+                shift
+                ;;
+            *)
+                die "sleep takes only --allow-real-sleep"
+                ;;
+        esac
+    done
+    need_device
+    need_requests >/dev/null
+    status="$(read_status)"
+    asleep="$(status_field "${status}" asleep)"
+    remote_wake="$(status_field "${status}" remote_wake)"
+    [ -n "${asleep}" ] || die "this KOReader does not report whether it is asleep: push this checkout and restart it first"
+    if [ "${asleep}" = "yes" ]; then
+        printf 'The device is already asleep.\n'
+        return 0
+    fi
+    if [ "${remote_wake}" != "yes" ] && [ "${allow}" != "yes" ]; then
+        die "not putting the device to sleep: asleep it could not be reached, and only the power button would wake it. It stays reachable only on the charger, on an MTK Kobo, with Keep awake on. To sleep it anyway: $0 sleep --allow-real-sleep"
+    fi
+    remote "touch ${request_dir}/sleep"
+    if [ "${remote_wake}" != "yes" ]; then
+        printf 'Asked KOReader to put the device to sleep. It will not answer until woken with the power button.\n'
+        return 0
+    fi
+    # The sleep turns Wi-Fi off; developer mode brings it back a few seconds later.
+    printf 'Asked KOReader to put the device to sleep; Wi-Fi drops and comes back; waiting'
+    deadline=$((SECONDS + 90))
+    while [ "${SECONDS}" -lt "${deadline}" ]; do
+        sleep 3
+        printf '.'
+        status="$(read_status)"
+        if [ "$(status_field "${status}" asleep)" = "yes" ]; then
+            printf '\nThe device is asleep and still answers over SSH. Wake it with: %s wake\n' "$0"
+            return 0
+        fi
+    done
+    printf '\n' >&2
+    remote "rm -f ${request_dir}/sleep" 2>/dev/null || true
+    die "the device did not answer as asleep within 90 seconds: it may be asleep with Wi-Fi still down, or awake (try: $0 status)"
+}
+
 cmd_log() {
     local lines="${1:-100}"
     [[ "${lines}" =~ ^[0-9]+$ ]] || die "log takes a number of lines"
@@ -238,7 +339,17 @@ cmd_status() {
         fi
         pid=\$(sed -n 's/^pid=\([0-9][0-9]*\)\$/\1/p' ${request_dir}/status 2>/dev/null)
         if [ -n \"\$pid\" ] && [ -d /proc/\$pid ] && grep -qx 'watching=yes' ${request_dir}/status; then
-            echo \"Requests:        taken (KOReader pid \$pid): restart and shot work\"
+            echo \"Requests:        taken (KOReader pid \$pid): restart, shot, wake and sleep work\"
+            case \"\$(sed -n 's/^asleep=//p' ${request_dir}/status)\" in
+                yes) echo 'State:           asleep' ;;
+                no) echo 'State:           awake' ;;
+                *) echo 'State:           not reported by this build' ;;
+            esac
+            if grep -qx 'remote_wake=yes' ${request_dir}/status; then
+                echo 'Remote wake:     yes (asleep, it stays reachable: on the charger, with Keep awake)'
+            else
+                echo 'Remote wake:     no (a sleep now is real: only the power button wakes it)'
+            fi
         else
             echo 'Requests:        not taken (developer mode or Remote requests off, or KOReader not running)'
         fi
@@ -256,6 +367,12 @@ case "${command_name}" in
         ;;
     shot)
         cmd_shot "$@"
+        ;;
+    wake)
+        cmd_wake
+        ;;
+    sleep)
+        cmd_sleep "$@"
         ;;
     log)
         cmd_log "$@"

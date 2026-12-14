@@ -258,13 +258,29 @@ the reader. When it is on:
   taken off the schedule (`auto_disable_wifi`: five minutes with almost no traffic,
   which an idle SSH server is). If Wi-Fi was left on but is down 15 seconds after the
   hold starts or after a resume, it is restored in the background. The power button
-  still puts the device to sleep.
+  still puts the device to sleep. On battery that sleep is real: nothing reaches the
+  device until a hand wakes it. **On the charger, an MTK Kobo (the Clara BW) stays
+  reachable asleep**: its kernel cannot sleep while plugged in, so `Kobo:suspend` skips
+  that part and tries again every 15 seconds while KOReader keeps running behind the
+  sleep screen. The sleep still turns Wi-Fi off (`Device:onPowerEvent`, and again on each
+  charger or cover event while asleep), so developer mode looks every 5 seconds while
+  asleep (`DeveloperMode.watchSleep`) and brings it back if it was on before the sleep,
+  the way it does after a resume. Expect SSH back within about half a minute of the
+  sleep starting (an estimate from the scripts' own waits, not yet timed on a device). If the charger comes out, it turns that Wi-Fi off again (at once on the
+  NotCharging event, else at its next look), so the real sleep that follows starts with
+  Wi-Fi down, as KOReader's own code expects.
 - **Remote requests** (`developer_mode_requests`, on by default): KOReader looks once a second in
   `/tmp/koreader-developer-mode/` for `restart` (restarts the way the menu's Restart
   does: closes the book, exits with code 85, and `koreader.sh` starts it again; the SSH
-  server is a separate process and stays up) and `shot` (writes the screen to
-  `screen.png` there). It removes a request before acting on it, drops requests made
-  while it was not looking, and writes `status` (`pid=`, `watching=`) there. No network
+  server is a separate process and stays up), `shot` (writes the screen to
+  `screen.png` there), `wake` (wakes the device the way the power button does; only when
+  asleep) and `sleep` (puts it to sleep the way the power button, or the menu's Sleep,
+  does; only when awake). It removes a request before acting on it, drops requests made
+  while it was not looking, and writes `status` there: `pid=`, `watching=`, `asleep=`,
+  `charging=` and `remote_wake=` (yes when a sleep now would leave the device reachable
+  and a `wake` heard), rewritten when one of them changes. "Asleep" is what the power
+  button reads (`screen_saver_mode` without `screen_saver_lock`): a sleep screen left up
+  after a wake, waiting for a tap, counts as awake. No network
   listener: the HTTP inspector plugin has no password and binds every interface, and
   Kobos have no firewall to keep it to the device, so it is not used.
 - **A "DEV" mark**, left of the search icon in the library's top bar and at the left of
@@ -278,8 +294,14 @@ the reader. When it is on:
 What can still take the device or its Wi-Fi down, from the code, and what Keep awake
 does about each: before Keep awake, the hold applied only on power; on a Clara BW (MTK) a suspend request while plugged in still runs KOReader's
 Suspend event, which shows the sleep screen and turns Wi-Fi off, and only the kernel's
-part is skipped (`Kobo:suspend`, "device is plugged in and would otherwise crash"); and
+part is skipped (`Kobo:suspend`, "device is plugged in and would otherwise crash"):
+Keep awake brings that Wi-Fi back; and
 `auto_disable_wifi` turns Wi-Fi off after five idle minutes whatever the power.
+
+One change outside `developermode.lua` serves this: `NetworkListener:onResume` no longer
+restarts Wi-Fi (`auto_restore_wifi`) when it is already connected, as `NetworkMgr:init`
+already does at start. Without it, waking from a sleep on the charger would rerun the
+whole Wi-Fi bring-up under a live connection.
 
 When it is off none of this runs, and an SSH server developer mode started is stopped.
 Every step is guarded: an error is logged and KOReader still starts
@@ -310,12 +332,23 @@ tools/kobo-dev.sh status          # reachable, installed git-rev, developer mode
 tools/kobo-dev.sh push [base]     # copy what differs from the device's build (default 0fddd7f56), checksum each
 tools/kobo-dev.sh restart         # restart KOReader and wait for it to come back
 tools/kobo-dev.sh shot screen.png # the device's screen, as a PNG here
+tools/kobo-dev.sh wake            # wake it (asleep on the charger) and wait until it says it is awake
+tools/kobo-dev.sh sleep           # put it to sleep, only where it stays reachable asleep
 tools/kobo-dev.sh log [lines]     # the end of crash.log
 ```
 
 `push` also removes `plugins/readingbars.koplugin` on the device (it moved into core
-and would load twice), and lists files deleted here that stay there. `restart` and
-`shot` need developer mode and its Remote requests switch on.
+and would load twice), and lists files deleted here that stay there. `restart`,
+`shot`, `wake` and `sleep` need developer mode and its Remote requests switch on.
+`status` also says whether the device is awake or asleep, and whether a sleep now keeps
+it reachable (`Remote wake`). `sleep` refuses where it does not (on battery, Keep awake
+off, or a device whose kernel sleeps on the charger too), since only the power button
+would wake it; `sleep --allow-real-sleep` does it anyway. After a deploy, `wake` first
+and `sleep` at the end leave the device as it was found.
+
+To try the script's logic without a device, put a stand-in `ssh` first on `PATH` that
+runs its last argument with `sh -c` here, with `/tmp/koreader-developer-mode` and
+`/proc/` rewritten into a scratch folder, and write a `status` file there by hand.
 
 Renders of the mark and its menu: `tools/library-render.sh developer-mode <library
 template>` (scenes in `tools/developermode-render.lua`): the home and the reading bars

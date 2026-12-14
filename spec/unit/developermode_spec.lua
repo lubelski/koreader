@@ -17,6 +17,7 @@ describe("Developer mode", function()
         logger = require("logger")
         G_reader_settings:saveSetting("home_dir", home_dir)
         for _, name in ipairs({ "execute", "hasSSHServer", "startSSH", "setHold", "setWatching",
+                                "isAsleep", "isCharging", "skipsSleepOnCharger",
                                 "REQUEST_DIR", "SSH_PID_FILE" }) do
             saved[name] = DeveloperMode[name]
         end
@@ -75,7 +76,7 @@ describe("Developer mode", function()
         G_reader_settings:delSetting("developer_mode_requests")
         G_reader_settings:delSetting("developer_mode_ssh")
         G_reader_settings:delSetting("unified_interface")
-        for _, name in ipairs({ "status", "shot", "restart", "screen.png", "ssh-started-by-developer-mode" }) do
+        for _, name in ipairs({ "status", "shot", "restart", "wake", "sleep", "screen.png", "ssh-started-by-developer-mode" }) do
             os.remove(request_dir .. "/" .. name)
         end
         lfs.rmdir(request_dir)
@@ -299,6 +300,269 @@ describe("Developer mode", function()
             local magic = f:read(4)
             f:close()
             assert.are.equal("\137PNG", magic)
+        end)
+    end)
+
+    describe("asleep on the charger", function()
+        local Device, NetworkMgr
+        local asleep, charging, skips
+        local wifi_on, restores, disables
+        local saved_net, saved_device, saved_handlers, saved_suspend
+        local resumes, suspends
+
+        local function readStatus()
+            local f = assert(io.open(request_dir .. "/status"))
+            local text = f:read("*a")
+            f:close()
+            return text
+        end
+
+        before_each(function()
+            Device = require("device")
+            NetworkMgr = require("ui/network/manager")
+            G_reader_settings:makeTrue("developer_mode")
+            G_reader_settings:makeTrue("wifi_was_on")
+            -- A stand-in for an MTK Kobo whose Wi-Fi went down with the sleep.
+            asleep, charging, skips = false, true, true
+            wifi_on, restores, disables = false, 0, 0
+            resumes, suspends = 0, 0
+            DeveloperMode.isAsleep = function() return asleep end
+            DeveloperMode.isCharging = function() return charging end
+            DeveloperMode.skipsSleepOnCharger = function() return skips end
+            saved_net = {
+                isWifiOn = NetworkMgr.isWifiOn,
+                restoreWifiAsync = NetworkMgr.restoreWifiAsync,
+                scheduleConnectivityCheck = NetworkMgr.scheduleConnectivityCheck,
+                disableWifi = NetworkMgr.disableWifi,
+                pending = NetworkMgr.pending_connectivity_check,
+            }
+            NetworkMgr.isWifiOn = function() return wifi_on end
+            NetworkMgr.restoreWifiAsync = function() restores = restores + 1 end
+            NetworkMgr.scheduleConnectivityCheck = function(this) this.pending_connectivity_check = true end
+            NetworkMgr.disableWifi = function(this)
+                disables = disables + 1
+                this.pending_connectivity_check = false
+                wifi_on = false
+            end
+            NetworkMgr.pending_connectivity_check = false
+            saved_device = Device.hasWifiRestore
+            Device.hasWifiRestore = function() return true end
+            saved_handlers = UIManager.event_handlers
+            UIManager.event_handlers = setmetatable({ Resume = function() resumes = resumes + 1 end },
+                                                    { __index = saved_handlers })
+            saved_suspend = UIManager.suspend
+            UIManager.suspend = function() suspends = suspends + 1 end
+        end)
+
+        after_each(function()
+            for name, value in pairs(saved_net) do
+                if name ~= "pending" then NetworkMgr[name] = value end
+            end
+            NetworkMgr.pending_connectivity_check = saved_net.pending
+            Device.hasWifiRestore = saved_device
+            UIManager.event_handlers = saved_handlers
+            UIManager.suspend = saved_suspend
+            G_reader_settings:delSetting("wifi_was_on")
+        end)
+
+        -- The sleep as KOReader runs it: Wi-Fi is already off when the Suspend event comes.
+        local function goToSleep()
+            asleep = true
+            wifi_on = false
+            DeveloperMode:onSuspend()
+        end
+
+        it("brings Wi-Fi back during a sleep that leaves KOReader running, once", function()
+            DeveloperMode.update()
+            goToSleep()
+            assert.is_true(scheduled(DeveloperMode.watchSleep))
+            DeveloperMode.watchSleep()
+            assert.are.equal(1, restores)
+            -- On its way up: not asked again.
+            DeveloperMode.watchSleep()
+            assert.are.equal(1, restores)
+            -- Up: nothing to do, and still watching.
+            NetworkMgr.pending_connectivity_check = false
+            wifi_on = true
+            DeveloperMode.watchSleep()
+            assert.are.equal(1, restores)
+            assert.is_true(scheduled(DeveloperMode.watchSleep))
+            -- A charger or cover event while asleep turns it off again: it comes back.
+            wifi_on = false
+            DeveloperMode.watchSleep()
+            assert.are.equal(2, restores)
+        end)
+
+        it("leaves Wi-Fi off with Keep awake off", function()
+            G_reader_settings:makeFalse("developer_mode_keep_awake")
+            DeveloperMode.update()
+            goToSleep()
+            assert.is_false(scheduled(DeveloperMode.watchSleep))
+            DeveloperMode.watchSleep()
+            assert.are.equal(0, restores)
+        end)
+
+        it("leaves Wi-Fi off in a real sleep: on battery, or on a device that sleeps on the charger", function()
+            DeveloperMode.update()
+            charging = false
+            goToSleep()
+            DeveloperMode.watchSleep()
+            assert.are.equal(0, restores)
+            charging, skips = true, false
+            DeveloperMode.watchSleep()
+            assert.are.equal(0, restores)
+            -- Nothing runs during a real sleep, so the timer is not kept on such a device.
+            assert.is_false(scheduled(DeveloperMode.watchSleep))
+        end)
+
+        it("leaves Wi-Fi off if it was not on before the sleep", function()
+            G_reader_settings:makeFalse("wifi_was_on")
+            DeveloperMode.update()
+            goToSleep()
+            DeveloperMode.watchSleep()
+            assert.are.equal(0, restores)
+        end)
+
+        it("turns the Wi-Fi it brought back off again when the charger comes out", function()
+            DeveloperMode.update()
+            goToSleep()
+            DeveloperMode.watchSleep()
+            assert.are.equal(1, restores)
+            -- The NotCharging event, before KOReader's own handler sends the device to sleep.
+            charging = false
+            DeveloperMode:onNotCharging()
+            assert.are.equal(1, disables)
+            DeveloperMode:onNotCharging()
+            assert.are.equal(1, disables)
+            -- Or, without the event, at the next look.
+            charging = true
+            DeveloperMode.watchSleep()
+            assert.are.equal(2, restores)
+            charging = false
+            DeveloperMode.watchSleep()
+            assert.are.equal(2, disables)
+        end)
+
+        it("leaves Wi-Fi it did not bring back to KOReader when the charger comes out", function()
+            DeveloperMode.update()
+            goToSleep()
+            charging = false
+            DeveloperMode:onNotCharging()
+            DeveloperMode.watchSleep()
+            assert.are.equal(0, disables)
+        end)
+
+        it("stops watching on waking, and Wi-Fi stays up", function()
+            DeveloperMode.update()
+            goToSleep()
+            DeveloperMode.watchSleep()
+            asleep = false
+            wifi_on = true
+            DeveloperMode:onResume()
+            assert.is_false(scheduled(DeveloperMode.watchSleep))
+            assert.are.equal(0, disables)
+        end)
+
+        it("wakes the device the way the power button does, only when asleep", function()
+            DeveloperMode.update()
+            touch(request_dir .. "/wake")
+            DeveloperMode.checkRequests()
+            fastforward_ui_events()
+            assert.is_false(exists(request_dir .. "/wake"))
+            assert.are.equal(0, resumes)
+            asleep = true
+            touch(request_dir .. "/wake")
+            DeveloperMode.checkRequests()
+            fastforward_ui_events()
+            assert.is_false(exists(request_dir .. "/wake"))
+            assert.are.equal(1, resumes)
+        end)
+
+        it("puts the device to sleep the way the power button does, only when awake", function()
+            DeveloperMode.update()
+            touch(request_dir .. "/sleep")
+            DeveloperMode.checkRequests()
+            assert.is_false(exists(request_dir .. "/sleep"))
+            assert.are.equal(1, suspends)
+            asleep = true
+            touch(request_dir .. "/sleep")
+            DeveloperMode.checkRequests()
+            assert.are.equal(1, suspends)
+        end)
+
+        it("logs a wake that fails and carries on", function()
+            DeveloperMode.update()
+            UIManager.event_handlers = setmetatable({ Resume = function() error("made to fail by a test") end },
+                                                    { __index = saved_handlers })
+            asleep = true
+            touch(request_dir .. "/wake")
+            assert.has_no.errors(function() DeveloperMode.checkRequests() end)
+            assert.is_true(scheduled(DeveloperMode.checkRequests))
+            assert.has_no.errors(function() fastforward_ui_events() end)
+            assert.is_truthy(errors[1]:find("waking the device", 1, true))
+        end)
+
+        it("drops wake and sleep requests made while nobody was looking", function()
+            lfs.mkdir(request_dir)
+            touch(request_dir .. "/wake")
+            touch(request_dir .. "/sleep")
+            asleep = true
+            DeveloperMode.update()
+            assert.is_false(exists(request_dir .. "/wake"))
+            assert.is_false(exists(request_dir .. "/sleep"))
+            DeveloperMode.checkRequests()
+            fastforward_ui_events()
+            assert.are.equal(0, resumes)
+            assert.are.equal(0, suspends)
+        end)
+
+        it("says in the status file whether it is asleep and charging, as that changes", function()
+            DeveloperMode.update()
+            local text = readStatus()
+            assert.is_truthy(text:find("asleep=no\n", 1, true))
+            assert.is_truthy(text:find("charging=yes\n", 1, true))
+            assert.is_truthy(text:find("remote_wake=yes\n", 1, true))
+            asleep = true
+            DeveloperMode.checkRequests()
+            assert.is_truthy(readStatus():find("asleep=yes\n", 1, true))
+            charging = false
+            DeveloperMode.checkRequests()
+            text = readStatus()
+            assert.is_truthy(text:find("charging=no\n", 1, true))
+            assert.is_truthy(text:find("remote_wake=no\n", 1, true))
+            charging = nil
+            DeveloperMode.checkRequests()
+            assert.is_truthy(readStatus():find("charging=unknown\n", 1, true))
+            -- With Keep awake off, a sleep is not kept reachable.
+            charging = true
+            DeveloperMode.setKeepAwake(false)
+            DeveloperMode.checkRequests()
+            assert.is_truthy(readStatus():find("remote_wake=no\n", 1, true))
+        end)
+
+        it("leaves a connected Wi-Fi alone on resume, and restores one that is down", function()
+            -- NetworkListener only has onResume on devices that restore Wi-Fi: load it as on one.
+            local loaded = package.loaded["ui/network/networklistener"]
+            local connected = NetworkMgr.isConnected
+            local is_connected = true
+            NetworkMgr.isConnected = function() return is_connected end
+            package.loaded["ui/network/networklistener"] = nil
+            local NetworkListener = require("ui/network/networklistener")
+            package.loaded["ui/network/networklistener"] = loaded
+            G_reader_settings:makeTrue("auto_restore_wifi")
+            local was_on = NetworkMgr.wifi_was_on
+            NetworkMgr.wifi_was_on = true
+            finally(function()
+                NetworkMgr.isConnected = connected
+                NetworkMgr.wifi_was_on = was_on
+                NetworkMgr.pending_connectivity_check = false
+                G_reader_settings:delSetting("auto_restore_wifi")
+            end)
+            NetworkListener:onResume()
+            assert.are.equal(0, restores)
+            is_connected = false
+            NetworkListener:onResume()
+            assert.are.equal(1, restores)
         end)
     end)
 

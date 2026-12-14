@@ -219,7 +219,10 @@ end
 -- If the platform implements NetworkMgr:restoreWifiAsync, run it as needed
 if Device:hasWifiRestore() then
     function NetworkListener:onResume()
-        if NetworkMgr.wifi_was_on and G_reader_settings:isTrue("auto_restore_wifi") then
+        -- As in NetworkMgr:init, leave Wi-Fi alone if it is already connected: a sleep that never
+        -- reached the kernel may have brought it back (ui/developermode, on an MTK Kobo on the charger),
+        -- and restarting it would cut that connection.
+        if NetworkMgr.wifi_was_on and G_reader_settings:isTrue("auto_restore_wifi") and not NetworkMgr:isConnected() then
             logger.dbg("NetworkListener: onResume will restore Wi-Fi in the background")
             NetworkMgr:restoreWifiAsync()
             NetworkMgr:scheduleConnectivityCheck()
