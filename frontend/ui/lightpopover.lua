@@ -4,9 +4,9 @@ top bar, with the new interface on (see @{ui.unifiedinterface}). It takes the pl
 the stock frontlight dialog there; the stock dialog is unchanged and is still what the
 light gestures and menus open.
 
-A layered menu (@{ui.widget.layeredmenu}) with four rows:
+A layered menu (@{ui.widget.layeredmenu}) titled "Screen appearance", with four rows:
 
-* Light: on or off.
+* Screen light: on or off. The frontlight, by the name a reader would use.
 * Brightness: the value, a rail with a knob, ticks at the tens, and a stepper (minus
   and plus). A tap on the rail, or a drag that ends on it, lands on the nearest ten
   percent; a press on minus or plus moves to the next ten that way (from 47%, to 40% or
@@ -14,10 +14,10 @@ A layered menu (@{ui.widget.layeredmenu}) with four rows:
 * Warmth: the value, a rail with one stop and one tick per hardware position (from the
   power daemon's `fl_warmth_min` and `fl_warmth_max`), and a stepper that moves one
   stop a press. Only on devices with natural light.
+* Night mode: on or off. The reader's own night mode, the one the stock menu switches.
 
 The two rails are the same length, so the rows line up. Minus on the lowest tick and
 plus on the highest do nothing.
-* Night mode: on or off. The reader's own night mode, the one the stock menu switches.
 
 @module ui.lightpopover
 ]]
@@ -102,7 +102,7 @@ function LightPopover.items(ui, powerd)
     powerd = powerd or Device:getPowerDevice()
     local items = {
         {
-            text = _("Light"),
+            text = _("Screen light"),
             checked_func = function() return powerd:isFrontlightOn() end,
             callback = function()
                 powerd:toggleFrontlight()
@@ -141,7 +141,7 @@ function LightPopover.show(ui, anchor, bounds, close_callback, anchor_gap)
     local LayeredMenu = require("ui/widget/layeredmenu")
     local UIManager = require("ui/uimanager")
     local menu = LayeredMenu:new{
-        title = _("Light"),
+        title = _("Screen appearance"),
         item_table = LightPopover.items(ui),
         design_w = 324,
         anchor = anchor,
