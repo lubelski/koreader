@@ -136,6 +136,12 @@ sets.home = {
     function()
         shoot("03-menu-closed", false)
         say("closing the dots menu restores the home (pixels changed, want 0):", diff(grabs["01-home"], grabs["03-menu-closed"]))
+        tapIn(homeScreen().top_bar.cells.light)
+    end,
+    function() shoot("03b-home-sun-opens-the-light-menu"); tap(px(20), H - px(40)) end,
+    function()
+        shoot("03c-light-menu-closed", false)
+        say("closing the light menu restores the home (pixels changed, want 0):", diff(grabs["01-home"], grabs["03c-light-menu-closed"]))
         tapIn(homeScreen():rowRect(4)) -- History
     end,
     function() shoot("04-history-over-home"); closeTop() end,

@@ -1,6 +1,6 @@
 --[[--
 The library home: the one place the new interface starts, and where leaving a book
-goes. A top bar ("Library", search, dots, battery, clock); the book being read, which
+goes. A top bar ("Home", search, sun, dots, battery, clock); the book being read, which
 one tap continues; the next four recent books; then four rows that go deeper: All
 books, Collections, Folders, History.
 
@@ -82,7 +82,7 @@ function LibraryHomeScreen:init()
     if Device:isTouchDevice() then
         self.ges_events.Tap = { GestureRange:new{ ges = "tap", range = self.dimen } }
     end
-    self.top_bar = LibraryTopBar.new{ title = _("Library"), width = self.dimen.w }
+    self.top_bar = LibraryTopBar.new{ title = _("Home"), width = self.dimen.w }
     self:setContent(self.content or {})
 end
 
@@ -249,6 +249,11 @@ function LibraryHomeScreen:onTap(_, ges)
     local bar = self.top_bar.cells
     if bar.search and bar.search:contains(pos) then
         self.actions.search()
+        return true
+    end
+    if bar.light:contains(pos) then
+        -- As in the reading bars: without a light the sun is dim and does nothing.
+        if self.actions.light and Device:hasFrontlight() then self.actions.light(bar.light) end
         return true
     end
     if bar.dots:contains(pos) then

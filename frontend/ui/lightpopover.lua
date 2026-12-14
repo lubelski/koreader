@@ -1,7 +1,8 @@
 --[[--
-The light popover: what the sun in the reading bars opens, with the new interface on
-(see @{ui.unifiedinterface}). It takes the place of the stock frontlight dialog there;
-the stock dialog is unchanged and is still what the light gestures and menus open.
+The light popover: what the sun opens, in the reading bars and in the home screen's
+top bar, with the new interface on (see @{ui.unifiedinterface}). It takes the place of
+the stock frontlight dialog there; the stock dialog is unchanged and is still what the
+light gestures and menus open.
 
 A layered menu (@{ui.widget.layeredmenu}) with four rows:
 
@@ -162,9 +163,10 @@ end
 
 --[[--
 Show the popover anchored to `anchor` (the sun's cell), inside `bounds`. Returns the
-layered menu. `close_callback` runs when it closes.
+layered menu. `close_callback` runs when it closes. `anchor_gap` (design units, optional)
+is the gap from the cell to the popover, where the bar's own differs from the default.
 ]]
-function LightPopover.show(ui, anchor, bounds, close_callback)
+function LightPopover.show(ui, anchor, bounds, close_callback, anchor_gap)
     local LayeredMenu = require("ui/widget/layeredmenu")
     local UIManager = require("ui/uimanager")
     local menu = LayeredMenu:new{
@@ -172,6 +174,7 @@ function LightPopover.show(ui, anchor, bounds, close_callback)
         item_table = LightPopover.items(ui),
         design_w = 324,
         anchor = anchor,
+        anchor_gap = anchor_gap,
         bounds = bounds,
         close_callback = close_callback,
     }

@@ -83,6 +83,9 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   browser module, registered in `filemanager.lua`) shows
   `frontend/ui/widget/libraryhomescreen.lua` over the file browser when the file
   browser appears. `reader.lua` starts on the file browser when the switch is on.
+  The screen's name on the device is "Home"; the code still says library. Its top
+  bar (`frontend/ui/widget/librarytopbar.lua`, shared with the book list) has a line
+  and no shadow, and its sun opens the light popover.
 - Books for the library: `frontend/apps/filemanager/librarybooks.lua`.
 - Ways out (Sleep, USB storage, Restart, Exit): `frontend/ui/waysout.lua`.
 - The book list and a book's actions: `frontend/ui/widget/librarybooklistscreen.lua`,
@@ -95,7 +98,7 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   quits.
 
 - The light popover: `frontend/ui/lightpopover.lua`, a layered menu opened by the
-  bars' sun. Its Brightness and Warmth rows are the layered menu's `slider` row kind
+  sun in the reading bars and in the home screen's top bar. Its Brightness and Warmth rows are the layered menu's `slider` row kind
   (`menulayerrow.lua`), the one row taller than the rest; a layer with such a row lays
   its rows out one under another and never pages (`menulayer.lua`). Drags on a slider
   arrive as `swipe`, `pan` then `pan_release`, or `hold` then `hold_release`; the

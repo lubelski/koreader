@@ -1,8 +1,8 @@
 --[[--
-The library's top bar: the name of the place, search, the dots, battery and clock,
-with a line and a soft shadow under it. A painting helper, used by the library
-home and the book list; it holds no input of its own, but says where its controls
-are (`cells`).
+The library's top bar: the name of the place, search, the sun, the dots, battery and
+clock, with a line under it and no shadow. A painting helper, used by the home screen
+and the book list; it holds no input of its own, but says where its controls are
+(`cells`).
 
 @module ui.widget.librarytopbar
 ]]
@@ -20,11 +20,12 @@ local font = DesignTokens.font
 
 -- The bar, as drawn at 536 x 724 (design units).
 local D = {
-    h = 64,                      -- the bar; then a 1 px ink line, then its shadow
-    shadow_bands = { { h = 5 } },
+    h = 64,                      -- the bar; then a 1 px ink line
     title = { x = 20, size = 18, baseline = baselineOf(21, 18) },
     back = { cell_x = 4, cell_w = 36, icon_w = 9, icon_h = 16, title_x = 44 }, -- a way back, where there is one
-    search = { cell_x = 334, icon = 18 },
+    -- Search, the sun, the dots: the last two as in the reading bars.
+    search = { cell_x = 287, icon = 18 },
+    light = { cell_x = 334, icon = 24 },
     dots = { cell_x = 381, icon_w = 18, icon_h = 4 },
     cell = { y = 12, w = 46, h = 40, corner = 8 },
     battery = { x = 438, y = 24, w = 30, h = 15, border = 1, corner = 3, inset = 3, fill_h = 9, nub_w = 2, nub_h = 5 },
@@ -32,7 +33,7 @@ local D = {
     -- Developer mode's mark: small, on the title's baseline, left of the search cell.
     -- A control: its cell is a control cell centred on it, clear of the search cell.
     -- Always in this place, so nothing moves when it shows.
-    dev = { right = 318, size = 11, gap_before = 4 },
+    dev = { right = 271, size = 11, gap_before = 4 },
 }
 
 local LibraryTopBar = {}
@@ -57,6 +58,7 @@ function LibraryTopBar.new(o)
     end
     local cy, cw, ch = px(D.cell.y), px(D.cell.w), px(D.cell.h)
     bar.cells = {
+        light = Geom:new{ x = px(D.light.cell_x) - bar.shift, y = cy, w = cw, h = ch },
         dots = Geom:new{ x = px(D.dots.cell_x) - bar.shift, y = cy, w = cw, h = ch },
     }
     bar.title_x = px(D.title.x)
@@ -71,6 +73,9 @@ function LibraryTopBar.new(o)
         bar.search_icon = IconWidget:new{ file = "resources/icons/library/search.svg",
             width = px(D.search.icon), height = px(D.search.icon), alpha = true }
     end
+    -- The reading bars' sun, at their size.
+    bar.light_icon = IconWidget:new{ file = "resources/icons/readingbars/sun.svg",
+        width = px(D.light.icon), height = px(D.light.icon), alpha = true }
     bar.dots_icon = IconWidget:new{ file = "resources/icons/library/dots.svg",
         width = px(D.dots.icon_w), height = px(D.dots.icon_h), alpha = true }
     bar:makeTitle(DeveloperMode.mark() ~= nil)
@@ -96,11 +101,9 @@ function LibraryTopBar:makeTitle(leave_room_for_mark)
     self.title_leaves_room = leave_room_for_mark
 end
 
---- Height of the bar with its line and shadow, in screen px.
+--- Height of the bar with its line, in screen px.
 function LibraryTopBar.height()
-    local h = px(D.h) + line(1)
-    for _, band in ipairs(D.shadow_bands) do h = h + px(band.h) end
-    return h
+    return px(D.h) + line(1)
 end
 
 --- The bottom of the bar's line, in screen px: a toast floats under it.
@@ -139,19 +142,15 @@ function LibraryTopBar:paintTo(bb)
         LibraryPieces.paintAtBaseline(bb, self.dev_widget, self.dev_x, px(D.title.baseline))
     end
     if self.search_icon then paintCentred(bb, self.search_icon, self.cells.search) end
+    self.light_icon.dim = not Device:hasFrontlight() or nil -- as the reading bars' sun
+    paintCentred(bb, self.light_icon, self.cells.light)
     paintCentred(bb, self.dots_icon, self.cells.dots)
     self:paintBattery(bb)
     local clock = LibraryPieces.text(DesignTokens.clockText(), self.clock_face)
     LibraryPieces.paintAtBaseline(bb, clock, px(D.clock.right) - clock:getWidth(), px(D.clock.baseline))
     clock:free()
-    -- The line under the bar, then its shadow bands.
-    local y = px(D.h)
-    bb:paintRect(0, y, w, line(1), colour.ink)
-    y = y + line(1)
-    for _, band in ipairs(D.shadow_bands) do
-        DesignTokens.paintBarShadow(bb, 0, y, w, px(band.h))
-        y = y + px(band.h)
-    end
+    -- The line under the bar. No shadow: nothing passes under this bar.
+    bb:paintRect(0, px(D.h), w, line(1), colour.ink)
 end
 
 function LibraryTopBar:paintBattery(bb)
@@ -173,7 +172,7 @@ function LibraryTopBar:paintBattery(bb)
 end
 
 function LibraryTopBar:free()
-    for _, field in ipairs({ "title_widget", "dev_widget", "search_icon", "dots_icon", "back_icon" }) do
+    for _, field in ipairs({ "title_widget", "dev_widget", "search_icon", "light_icon", "dots_icon", "back_icon" }) do
         if self[field] then self[field]:free() end
         self[field] = nil
     end
