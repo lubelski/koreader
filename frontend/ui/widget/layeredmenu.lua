@@ -61,10 +61,8 @@ local LayeredMenu = InputContainer:extend{
 -- closing a layer, and for a row that changes.
 LayeredMenu.REFRESH_MODE = "ui"
 
--- Open choice ("Where a sub-layer lands"): a sub-layer steps this far left of its parent.
+-- A sub-layer steps this far left of its parent.
 LayeredMenu.SUB_LAYER_STEP_LEFT = 28
--- ...and, when it would run past the bottom, starts this far below its parent's top.
-LayeredMenu.SUB_LAYER_FALLBACK_DROP = 13
 
 -- The gap between the control and the first layer's box (the caret spans it).
 local ANCHOR_GAP = 12 -- the default, as drawn under the reading bars' controls
@@ -82,11 +80,12 @@ LayeredMenu.TAB_TITLES = {
 }
 
 --[[--
-Where a sub-layer goes (open choice: "Where a sub-layer lands").
+Where a sub-layer goes: attached to the row that opened it.
 
-Its top edge sits at the vertical middle of the row that opened it, stepped left of
-its parent. If it would run past the bottom of `bounds` there, it starts a little
-below its parent's top instead. Returns x, y and the most height it may take.
+Its top edge sits at the vertical middle of that row, stepped left of its parent. If
+it would run past the bottom of `bounds` there, it slides up only as far as it must
+to fit, so it still lies over its row. It never starts above `bounds`: a layer taller
+than that pages. Returns x, y and the most height it may take.
 
 @param parent Geom the parent layer's box
 @param row Geom the row that opened it
@@ -96,8 +95,9 @@ below its parent's top instead. Returns x, y and the most height it may take.
 function LayeredMenu.placeSubLayer(parent, row, height, bounds)
     local x = math.max(bounds.x, parent.x - px(LayeredMenu.SUB_LAYER_STEP_LEFT))
     local y = row.y + math.floor(row.h / 2)
-    if y + height > bounds.y + bounds.h then
-        y = parent.y + px(LayeredMenu.SUB_LAYER_FALLBACK_DROP)
+    local bottom = bounds.y + bounds.h
+    if y + height > bottom then
+        y = math.max(bounds.y, bottom - height)
     end
     return x, y, bounds.y + bounds.h - y
 end

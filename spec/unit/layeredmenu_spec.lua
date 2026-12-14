@@ -78,11 +78,18 @@ describe("Layered menu", function()
             assert.are.equal(px(232) + math.floor(px(40) / 2), y)
             assert.are.equal(bounds.y + bounds.h - y, max_h)
         end)
-        it("starts just below its parent's top when it would run past the bottom", function()
+        it("slides up only as far as it must when it would run past the bottom, and stays on its row", function()
             local parent = Geom:new{ x = px(222), y = px(252), w = px(274), h = px(312) }
             local row = Geom:new{ x = px(222), y = px(400), w = px(274), h = px(40) }
             local _, y = LayeredMenu.placeSubLayer(parent, row, px(232), bounds)
-            assert.are.equal(px(252) + px(13), y)
+            assert.are.equal(bounds.y + bounds.h - px(232), y)
+            assert.is_true(y <= row.y + row.h and y + px(232) >= row.y)
+        end)
+        it("never starts above the bounds", function()
+            local parent = Geom:new{ x = px(222), y = px(252), w = px(274), h = px(312) }
+            local row = Geom:new{ x = px(222), y = px(400), w = px(274), h = px(40) }
+            local _, y = LayeredMenu.placeSubLayer(parent, row, bounds.h + px(100), bounds)
+            assert.are.equal(bounds.y, y)
         end)
         it("does not step past the left edge of the bounds", function()
             local parent = Geom:new{ x = px(20), y = px(124), w = px(274), h = px(200) }
