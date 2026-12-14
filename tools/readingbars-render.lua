@@ -56,11 +56,14 @@ local function grab()
     -- 8-bit grey, then rounded to the 16 levels an e-ink screen shows.
     local bb = Blitbuffer.new(W, H, Blitbuffer.TYPE_BB8)
     bb:blitFrom(Screen.bb)
+    -- The copy holds what was drawn. In night mode the panel shows its negative.
+    local night = Screen.night_mode
     local data = ffi.cast("uint8_t*", bb.data)
     for y = 0, H - 1 do
         local row = data + y * bb.stride
         for x = 0, W - 1 do
-            row[x] = math.floor(row[x] / 17 + 0.5) * 17
+            local level = math.floor(row[x] / 17 + 0.5) * 17
+            row[x] = night and 255 - level or level
         end
     end
     return bb
@@ -132,14 +135,15 @@ local scenes = {
             tap(rect.x + door.x + math.floor(door.w / 2), rect.y + door.y + math.floor(door.h / 2))
         end)
     end },
-    { "04c-light-follow-the-sun", function()
+    -- The one scene drawn in night mode: the emulator shows the negative, as the panel does.
+    { "04c-light-night-mode", function()
         tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(2))
         UIManager:scheduleIn(0.7, function()
             local layer = plugin().light_popover.layers[1]
             local rect = layer:rowRect(#layer.item_table)
             tap(rect.x + px(40), rect.y + px(20))
         end)
-    end },
+    end, after = function() UI():handleEvent(Event:new("SetNightMode", false)) end },
     { "05-l1-dots-open-the-layered-menu", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(controlAt(3)) end },
     { "06-l1-contents-opens-the-contents-page", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(contentsAt()) end },
     { "07-l1-tap-on-page-hides-it", function() tap(TOP_ZONE[1], TOP_ZONE[2]); tap(PAGE[1], PAGE[2]) end },
@@ -259,6 +263,7 @@ local function run(i)
         end
         local shown = UI() ~= nil and plugin().bars ~= nil
         say(scene[1], ok and "ok" or ("FAILED " .. tostring(err)), "bars shown:", tostring(shown))
+        if scene.after then pcall(scene.after) end
         if UI() then pcall(reset) end
         UIManager:scheduleIn(1, function() run(i + 1) end)
     end)
@@ -268,6 +273,8 @@ local tries = 0
 local function waitForReader()
     tries = tries + 1
     if UI() and UI().document and UI().readingbars then
+        -- Day mode, whatever an earlier run left in the settings.
+        UI():handleEvent(Event:new("SetNightMode", false))
         -- A page in the middle of the book, the same every run.
         UI():handleEvent(Event:new("GotoPage", tonumber(os.getenv("READINGBARS_RENDER_PAGE")) or 73))
         UIManager:scheduleIn(3, function() run(1) end)

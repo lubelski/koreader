@@ -99,8 +99,9 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   (`menulayerrow.lua`), the one row taller than the rest; a layer with such a row lays
   its rows out one under another and never pages (`menulayer.lua`). Drags on a slider
   arrive as `swipe`, `pan` then `pan_release`, or `hold` then `hold_release`; the
-  layered menu lands the knob where the finger lifts. "Follow the sun" drives the
-  automatic warmth plugin (`ui.autowarmth`) through its own fields and dialogs.
+  layered menu lands the knob where the finger lifts. "Night mode" broadcasts the
+  reader's own `ToggleNightMode` event, as the stock menu's row does. The automatic
+  warmth plugin is not in the popover; its menu is in the stock interface.
 - Pages: `frontend/ui/widget/pagescreen.lua`, a full screen that comes from somewhere
   (a chevron and the name of the place it goes back to, the title centred, no battery
   or clock), and `frontend/ui/widget/scrolllist.lua`, a body for it: rows that scroll
