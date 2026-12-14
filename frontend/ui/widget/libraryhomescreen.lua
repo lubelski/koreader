@@ -322,4 +322,9 @@ function LibraryHomeScreen:onCloseWidget()
     if self.on_close then self.on_close() end
 end
 
+--- The screen y a toast floats under: the top bar's line.
+function LibraryHomeScreen:toastTop()
+    return LibraryTopBar.lineBottom()
+end
+
 return LibraryHomeScreen

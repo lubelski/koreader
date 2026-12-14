@@ -103,6 +103,11 @@ function LibraryTopBar.height()
     return h
 end
 
+--- The bottom of the bar's line, in screen px: a toast floats under it.
+function LibraryTopBar.lineBottom()
+    return px(D.h) + line(1)
+end
+
 --- Where the clock and battery are: refresh this when the minute changes.
 function LibraryTopBar:statusRegion()
     local x = px(D.battery.x) - self.shift

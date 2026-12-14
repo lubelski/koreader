@@ -97,6 +97,11 @@ function PageScreen:layout()
     end
 end
 
+--- The screen y a toast floats under: the bar's line.
+function PageScreen:toastTop()
+    return self.bar_bottom
+end
+
 -- Paint text so that its middle sits on the bar's middle.
 local function paintMiddled(bb, widget, x, mid)
     widget:paintTo(bb, x, mid - math.floor(widget:getSize().h / 2))

@@ -60,6 +60,8 @@ local ConfirmBox = InputContainer:extend{
 }
 
 function ConfirmBox:init()
+    -- With the new interface on, this may become its toast or box (ui/widget/messagetakeovers).
+    if require("ui/widget/messagetakeovers").adoptConfirmBox(self) then return end
     if self.dismissable then
         if Device:isTouchDevice() then
             self.ges_events.TapClose = {

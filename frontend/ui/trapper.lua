@@ -195,8 +195,14 @@ function Trapper:info(text, fast_refresh, skip_dismiss_check)
         -- continue processing
     end
 
+    if self.current_widget and self.current_widget.is_infomessage and self.current_widget.setText
+            and UIManager:isWidgetShown(self.current_widget) then
+        -- The new interface's toast (ui/widget/toast): the same toast, redrawn in place
+        -- with the new words on the fast refresh.
+        if text ~= nil then self.current_widget:setText(text) end
+        UIManager:forceRePaint()
     -- If fast_refresh option, avoid UIManager refresh overhead
-    if fast_refresh and self.current_widget and self.current_widget.is_infomessage then
+    elseif fast_refresh and self.current_widget and self.current_widget.is_infomessage then
         local orig_moved_offset = self.current_widget.movable:getMovedOffset()
         self.current_widget:free()
         self.current_widget.text = text

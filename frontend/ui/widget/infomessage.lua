@@ -82,6 +82,8 @@ local InfoMessage = InputContainer:extend{
 }
 
 function InfoMessage:init()
+    -- With the new interface on, this may become its toast or box (ui/widget/messagetakeovers).
+    if require("ui/widget/messagetakeovers").adoptInfoMessage(self) then return end
     if not self.face then
         self.face = Font:getFace(self.monospace_font and "infont" or "infofont")
     end
