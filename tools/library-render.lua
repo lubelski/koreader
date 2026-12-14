@@ -478,15 +478,20 @@ sets.contents = {
 
 -- The Text menu behind "Aa", over a reflowable book.
 local function textMenu() return readingBars().text_menu end
--- Pixels that differ inside `box`, leaving out `skip`.
+-- Pixels that differ inside `box`, leaving out `skip` (a rect, or a list of rects).
 local function diffInside(a, b, box, skip)
     local n = 0
+    local skips = skip and (skip.x and { skip } or skip) or {}
     local da, db = ffi.cast("uint8_t*", a.data), ffi.cast("uint8_t*", b.data)
     for y = box.y, box.y + box.h - 1 do
         local ra, rb = da + y * a.stride, db + y * b.stride
         for x = box.x, box.x + box.w - 1 do
-            if ra[x] ~= rb[x] and not (skip and x >= skip.x and x < skip.x + skip.w and y >= skip.y and y < skip.y + skip.h) then
-                n = n + 1
+            if ra[x] ~= rb[x] then
+                local skipped = false
+                for _, r in ipairs(skips) do
+                    if x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h then skipped = true break end
+                end
+                if not skipped then n = n + 1 end
             end
         end
     end
@@ -503,6 +508,12 @@ end
 local function tapTextRow(text)
     local rect = textRow(text)
     tap(rect.x + px(40), rect.y + px(20))
+end
+-- Tap the door of slider row `text` in the top layer.
+local function tapDoor(text)
+    local rect, row = textRow(text)
+    local door = row:doorRect()
+    tap(rect.x + door.x + math.floor(door.w / 2), rect.y + door.y + math.floor(door.h / 2))
 end
 sets["text-menu"] = {
     function() tapIn(homeScreen():nowRegion()) end,
@@ -524,13 +535,53 @@ sets["text-menu"] = {
         say("the size changed (want 28):", RD().document.configurable.font_size)
         say("in the menu, only the Size row changed (pixels changed elsewhere in it, want 0):",
             diffInside(grabs["01-the-text-menu"], grabs["02-size-set-from-the-rail"], box, layer:rowRegion(i)))
+        tapDoor("Size")
+    end,
+    function()
+        local menu = textMenu()
+        say("Size's door opened its layer, from the Size row (want 2, 2):", #menu.layers, menu.layers[1].opened_row)
+        shoot("03-the-size-door")
         local rect, row = textRow("Size")
-        local quarter = math.floor(px(60) / 4)
-        tap(rect.x + row.stepper_x + 3 * quarter, rect.y + px(56))
+        tap(rect.x + row.plus_x + px(10), rect.y + px(20))
     end,
     function()
         say("plus moved the size by half a point (want 28.5):", RD().document.configurable.font_size)
-        shoot("03-size-plus-a-half")
+        shoot("03b-size-plus-a-half")
+        local menu = textMenu()
+        local base, door = menu.layers[1], menu.layers[2]
+        local i = 2 -- Size
+        say("outside the door's layer, only the Size row changed in the menu (pixels changed elsewhere, want 0):",
+            diffInside(grabs["03-the-size-door"], grabs["03b-size-plus-a-half"], base:box(),
+                { door:outerRegion(), base:rowRegion(i) }))
+        menu:closeLayersAbove(base)
+    end,
+    function() tapDoor("Margins") end,
+    function()
+        shoot("03c-the-margins-door")
+        local menu = textMenu()
+        local base, door = menu.layers[1], menu.layers[2]
+        local i = 3 -- Margins
+        local rect, row = base:rowRect(i), base.rows[i]
+        local tip = rect.y + row:chevronTipY()
+        say("Margins' door layer: its box's bottom edge, and the door chevron's tip (want equal):",
+            door.y + door.h, tip)
+        local d = row:doorRect()
+        saveCrop("03c2-margins-door-bottom-on-the-chevron-tip-2x", grabs["03c-the-margins-door"],
+            Geom:new{ x = rect.x + d.x - px(120), y = tip - px(40), w = px(120) + d.w + px(20), h = px(80) }, 2)
+        menu:closeLayersAbove(base)
+    end,
+    function() tapDoor("Line spacing") end,
+    function()
+        shoot("03d-the-line-spacing-door")
+        local menu = textMenu()
+        menu:closeLayersAbove(menu.layers[1])
+        tapTextRow("More font styling")
+    end,
+    function() tapDoor("Weight") end,
+    function()
+        shoot("03e-the-weight-door")
+        local menu = textMenu()
+        menu:closeLayersAbove(menu.layers[1])
         tapTextRow("More font styling")
     end,
     function()
