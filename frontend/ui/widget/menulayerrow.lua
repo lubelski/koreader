@@ -13,7 +13,7 @@ A row says what kind it is by what sits at its right-hand end:
   value at the right too.
 * `info`: a value only; a tap does nothing.
 * `slider`: a taller row, the value at the right of the label and a rail under it,
-  with a knob; optionally, at the rail's right, either a stepper (one square-cornered
+  with a knob; optionally, at the rail's right, either a stepper (one round-cornered
   box split down the middle, minus on the left and plus on the right, each press
   moving the knob to the next tick that way) or a door (a square button with a
   chevron that opens a layer with finer control). See `slider`.
@@ -80,7 +80,7 @@ local D = {
                knob_w = 22, knob_h = 28, knob_y = 43, knob_corner = 3,
                grip_dx = { 7, 11, 15 }, grip_y = 9, grip_h = 10,
                door_w = 30, door_y = 41, door_corner = 0, door_chevron_size = 16,
-               stepper_w = 60, stepper_h = 30, stepper_y = 41, stepper_corner = 0, sign_size = 16,
+               stepper_w = 60, stepper_h = 30, stepper_y = 41, stepper_corner = 6, stepper_line = 0.5, sign_size = 16,
                tap_top = 32, tap_bottom = 80 },
 }
 MenuLayerRow.HEIGHT = D.h
@@ -449,14 +449,16 @@ function Row:paintSlider(bb, x, y)
     for _, dx in ipairs(sl.grip_dx) do
         bb:paintRect(kx + px(dx), ky + px(sl.grip_y), line(1), px(sl.grip_h), ink)
     end
-    -- The stepper: minus and plus in one square-cornered box, split down the middle.
+    -- The stepper: minus and plus in one box, split down the middle. Its corners are a little
+    -- round and its line is a hairline, lighter than the rail and the knob beside it.
     local stepper = self:stepperRect()
     if stepper then
         local sx, sy, sw, sh = x + stepper.x, y + stepper.y, stepper.w, stepper.h
         bb:paintRect(sx, sy, sw, sh, colour.paper)
-        bb:paintBorder(sx, sy, sw, sh, line(1), ink, px(sl.stepper_corner))
+        local weight = line(sl.stepper_line)
+        bb:paintBorder(sx, sy, sw, sh, weight, ink, px(sl.stepper_corner))
         local half = math.floor(sw / 2)
-        bb:paintRect(sx + half, sy, line(1), sh, ink)
+        bb:paintRect(sx + half, sy, weight, sh, ink)
         for k, sign in ipairs({ self.minus, self.plus }) do
             local cx = sx + (k - 1) * half
             local cw = k == 1 and half or sw - half
