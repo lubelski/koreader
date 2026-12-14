@@ -32,14 +32,6 @@ describe("Light popover", function()
         return p
     end
 
-    local function fakePlugin()
-        local plugin = { activate = 0, scheduled = 0, located = 0 }
-        function plugin:scheduleMidnightUpdate() self.scheduled = self.scheduled + 1 end
-        function plugin.getLocationMenu() return { {}, { callback = function() plugin.located = plugin.located + 1 end } } end
-        function plugin.getScheduleMenu() return { { text = "Sunrise", callback = function() end } } end
-        return plugin
-    end
-
     local function texts(items)
         local t = {}
         for _, item in ipairs(items) do table.insert(t, item.text) end
@@ -47,20 +39,20 @@ describe("Light popover", function()
     end
 
     after_each(function()
-        G_reader_settings:delSetting("autowarmth_activate")
+        G_reader_settings:delSetting("night_mode")
     end)
 
-    it("has Light, Brightness, Warmth and Follow the sun", function()
-        assert.are.equal("Light, Brightness, Warmth, Follow the sun",
-            texts(LightPopover.items({ autowarmth = fakePlugin() }, fakePowerd())))
+    it("has Light, Brightness, Warmth and Night mode", function()
+        assert.are.equal("Light, Brightness, Warmth, Night mode",
+            texts(LightPopover.items({}, fakePowerd())))
     end)
 
-    it("hides Warmth without natural light, and Follow the sun without its plugin", function()
+    it("hides Warmth without natural light", function()
         local has = Device.hasNaturalLight
         Device.hasNaturalLight = function() return false end
         local items = LightPopover.items({}, fakePowerd())
         Device.hasNaturalLight = has
-        assert.are.equal("Light, Brightness", texts(items))
+        assert.are.equal("Light, Brightness, Night mode", texts(items))
     end)
 
     it("gives warmth one stop per hardware position", function()
@@ -71,12 +63,12 @@ describe("Light popover", function()
     end)
 
     describe("in a layered menu", function()
-        local menu, powerd, plugin
+        local menu, powerd
 
         before_each(function()
-            powerd, plugin = fakePowerd(), fakePlugin()
+            powerd = fakePowerd()
             menu = LayeredMenu:new{
-                title = "Light", item_table = LightPopover.items({ autowarmth = plugin }, powerd), design_w = 324,
+                title = "Light", item_table = LightPopover.items({}, powerd), design_w = 324,
                 anchor = Geom:new{ x = Screen:getWidth() - px(100), y = px(60), w = px(46), h = px(40) },
             }
             UIManager:show(menu)
@@ -169,22 +161,23 @@ describe("Light popover", function()
             assert.is_false(powerd.on)
         end)
 
-        it("follows the sun through the automatic warmth plugin", function()
-            local rect = menu.layers[1]:rowRect(4)
-            gesture({ ges = "tap", pos = at(rect.x + px(40), rect.y + px(20)) })
-            local layer = menu.layers[2]
-            assert.is_not_nil(layer)
-            assert.are.equal("Off, By the sun where I am, By a schedule, Where I am, Schedule", texts(layer.item_table))
-            assert.is_false(layer.rows[4].enabled) -- Where I am: grey while off
-            local by_sun = layer:rowRect(2)
-            gesture({ ges = "tap", pos = at(by_sun.x + px(40), by_sun.y + px(20)) })
-            assert.are.equal(1, plugin.activate)
-            assert.are.equal(1, G_reader_settings:readSetting("autowarmth_activate"))
-            assert.is_true(layer.rows[4].enabled)
-            assert.is_false(layer.rows[5].enabled)
-            local where = layer:rowRect(4)
-            gesture({ ges = "tap", pos = at(where.x + px(40), where.y + px(20)) })
-            assert.are.equal(1, plugin.located)
+        it("switches night mode through the reader's own event, and shows its state", function()
+            -- Stands in for the device listener, which is what hears the event in a book.
+            local heard = 0
+            local listener = require("ui/widget/widget"):new{}
+            function listener:onToggleNightMode()
+                heard = heard + 1
+                G_reader_settings:flipNilOrFalse("night_mode")
+            end
+            UIManager:show(listener)
+            local layer = menu.layers[1]
+            assert.is_false(layer.item_table[4].checked_func())
+            local rect = layer:rowRect(4)
+            gesture({ ges = "tap", pos = at(rect.x + rect.w - px(20), rect.y + px(20)) })
+            UIManager:close(listener)
+            assert.are.equal(1, heard)
+            assert.is_true(layer.item_table[4].checked_func())
+            assert.are.equal(1, #menu.layers) -- the popover stays open
         end)
     end)
 end)
