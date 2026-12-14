@@ -550,6 +550,16 @@ body, h1, h2, h3, h4, h5, h6, div, li, td, th { text-indent: 0 !important; }
                 ]],
             },
             {
+                id = "paragraph_indent_large",
+                conflicts_with = { "paragraph_indent", "paragraph_no_indent" },
+                title = _("Large indentation on first paragraph line"),
+                description = _("Like the indentation above, but twice as deep (2.4em)."),
+                css = [[
+p { text-indent: 2.4em !important; }
+body, h1, h2, h3, h4, h5, h6, div, li, td, th { text-indent: 0 !important; }
+                ]],
+            },
+            {
                 id = "paragraph_first_no_indent",
                 title = _("No indentation on first paragraph"),
                 description = _("Do not indent the first line of the first paragraph of its container. This might be needed to correctly display drop caps, while still having indentation on following paragraphs."),

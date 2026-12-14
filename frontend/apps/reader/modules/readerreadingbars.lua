@@ -238,7 +238,7 @@ function ReadingBars:show()
             -- away. It turns no page and follows no link, rails included.
             way_back = function() self:goBack() end,
             back = function() self:leaveBook() end,
-            text = function(name) self:openOver(name, function() self.ui.config:onShowConfigMenu() end) end,
+            text = function(name) self:openOver(name, function() self:showTextMenu() end) end,
             light = function(name) self:openOver(name, function() self:showLightPopover() end) end,
             menu = function(name) self:openOver(name, function() self:showLayeredMenu() end) end,
             contents = function(name) self:openOver(name, function() self:showContents() end) end,
@@ -328,6 +328,18 @@ function ReadingBars:showContents()
     end, function() self.ui.toc:onShowToc() end)
 end
 
+-- "Aa" opens the Text menu (ui/textmenu) for a reflowable book; for a fixed-layout
+-- file, or if the menu fails, the stock bottom panel.
+function ReadingBars:showTextMenu()
+    local bars = self.bars
+    local TextMenu = require("ui/textmenu")
+    if not TextMenu.isFor(self.ui) then return self.ui.config:onShowConfigMenu() end
+    UnifiedInterface.try("the text menu", function()
+        self.text_menu = TextMenu.show(self.ui, bars.cells.text, bars:layerBounds(),
+            function() self.text_menu = nil end)
+    end, function() self.ui.config:onShowConfigMenu() end)
+end
+
 -- The sun opens the light popover (ui/lightpopover); if that fails, the stock dialog.
 function ReadingBars:showLightPopover()
     local bars = self.bars
@@ -384,6 +396,7 @@ end
 function ReadingBars:closeLayeredMenu()
     if self.layered_menu then self.layered_menu:closeAll() end
     if self.light_popover then self.light_popover:closeAll() end
+    if self.text_menu then self.text_menu:closeAll() end
     if self.developer_menu then self.developer_menu:closeAll() end
 end
 
