@@ -61,6 +61,9 @@ DeveloperMode.CHECK_SECONDS = 1
 -- How long after the hold starts (or a resume) to check that Wi-Fi came up, in seconds. Long enough
 -- for KOReader's own Wi-Fi restore at start or resume to go first.
 DeveloperMode.WIFI_CHECK_SECONDS = 15
+-- How often, while holding, to put the autosuspend pause back, in seconds. Well under the
+-- shortest autosuspend time, so a cleared pause is back before autosuspend next looks.
+DeveloperMode.HOLD_CHECK_SECONDS = 30
 
 -- The SSH plugin's pid file: shared, so its menu and ours agree on whether it runs.
 DeveloperMode.SSH_PID_FILE = "/tmp/dropbear_koreader.pid"
@@ -81,6 +84,7 @@ local state = {
 function DeveloperMode.resetForTest()
     UIManager:unschedule(DeveloperMode.checkRequests)
     UIManager:unschedule(DeveloperMode.checkWifi)
+    UIManager:unschedule(DeveloperMode.keepHold)
     state = { ssh_checked = false, holding = false, pause_before = nil, watching = false, status_checked = false }
 end
 
@@ -321,9 +325,11 @@ function DeveloperMode.setHold(hold)
         state.holding = true
         DeveloperMode.guard("holding the Wi-Fi idle timer", DeveloperMode.holdWifiTimer)
         UIManager:scheduleIn(DeveloperMode.WIFI_CHECK_SECONDS, DeveloperMode.checkWifi)
+        UIManager:scheduleIn(DeveloperMode.HOLD_CHECK_SECONDS, DeveloperMode.keepHold)
     elseif not hold and state.holding then
         logger.info("Developer mode: letting the device sleep again")
         UIManager:unschedule(DeveloperMode.checkWifi)
+        UIManager:unschedule(DeveloperMode.keepHold)
         UIManager:allowStandby()
         -- Put back what was there, unless something else changed it meanwhile.
         if PluginShare.pause_auto_suspend == true then
@@ -333,6 +339,22 @@ function DeveloperMode.setHold(hold)
         state.holding = false
         DeveloperMode.guard("giving back the Wi-Fi idle timer", DeveloperMode.releaseWifiTimer)
     end
+end
+
+--[[--
+The pause is one shared flag, and setting it once does not last: KOReader's AutoTurn
+plugin sets `PluginShare.pause_auto_suspend` to false each time a book closes and on
+each suspend, whether or not AutoTurn is in use. So while the device is kept awake, the
+pause is put back here on a timer, and again on resume.
+]]
+function DeveloperMode.keepHold()
+    UIManager:unschedule(DeveloperMode.keepHold)
+    if not state.holding then return end
+    if PluginShare.pause_auto_suspend ~= true then
+        logger.info("Developer mode: the autosuspend pause was cleared, putting it back")
+        PluginShare.pause_auto_suspend = true
+    end
+    UIManager:scheduleIn(DeveloperMode.HOLD_CHECK_SECONDS, DeveloperMode.keepHold)
 end
 
 --[[--
@@ -502,6 +524,8 @@ function DeveloperMode:onResume()
     DeveloperMode.update()
     -- The sleep turned Wi-Fi off (NetworkListener:onSuspend): bring it back.
     if state.holding then
+        -- And AutoTurn cleared the autosuspend pause on the way down.
+        DeveloperMode.keepHold()
         UIManager:unschedule(DeveloperMode.checkWifi)
         UIManager:scheduleIn(DeveloperMode.WIFI_CHECK_SECONDS, DeveloperMode.checkWifi)
     end

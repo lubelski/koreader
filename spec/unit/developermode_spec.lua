@@ -211,6 +211,26 @@ describe("Developer mode", function()
             assert.is_true(scheduled(NetworkListener._scheduleActivityCheck))
         end)
 
+        it("puts the autosuspend pause back after something clears it", function()
+            DeveloperMode.update()
+            assert.is_true(scheduled(DeveloperMode.keepHold))
+            -- What AutoTurn does each time a book closes, in use or not.
+            PluginShare.pause_auto_suspend = false
+            DeveloperMode.keepHold()
+            assert.is_true(PluginShare.pause_auto_suspend)
+            assert.is_true(scheduled(DeveloperMode.keepHold))
+            -- And on the way back from a sleep.
+            PluginShare.pause_auto_suspend = false
+            DeveloperMode:onResume()
+            assert.is_true(PluginShare.pause_auto_suspend)
+            -- Letting go stops the timer and leaves the flag alone afterwards.
+            DeveloperMode.setKeepAwake(false)
+            assert.is_false(scheduled(DeveloperMode.keepHold))
+            PluginShare.pause_auto_suspend = false
+            DeveloperMode.keepHold()
+            assert.is_false(PluginShare.pause_auto_suspend)
+        end)
+
         it("gives back a pause another plugin had set", function()
             PluginShare.pause_auto_suspend = true
             DeveloperMode.update()
