@@ -91,8 +91,10 @@ can. Three cases follow:
 
 - A tall layer starts just below its parent's top and runs down over its row.
 - A short layer, which could not reach its row from there, rises from the row: its
-  bottom edge lies on the row's vertical middle, through the row's label. Half the
-  label still shows under it, which says where the layer came from.
+  bottom edge (the box's, not its shadow's) lies level with the tip of the chevron
+  that opened it, `tip_y` (a deeper row's chevron, or a slider door's; the row's
+  vertical middle when not given). The rest of the row still shows under it, which
+  says where the layer came from.
 - In between (it would end part of the way down its row), it starts a little lower,
   far enough to cover the whole row.
 
@@ -103,18 +105,19 @@ Returns x, y and the most height it may take.
 @param row Geom the row that opened it
 @param height number the sub-layer's height with every row showing
 @param bounds Geom the area layers must stay inside
+@param tip_y number (optional) the screen y of the tip of the row's chevron
 ]]
-function LayeredMenu.placeSubLayer(parent, row, height, bounds)
+function LayeredMenu.placeSubLayer(parent, row, height, bounds, tip_y)
     local x = math.max(bounds.x, parent.x - px(LayeredMenu.SUB_LAYER_STEP_LEFT))
     local bottom = bounds.y + bounds.h
     local highest = parent.y + px(LayeredMenu.SUB_LAYER_DROP)
     local row_bottom = row.y + row.h
-    local row_middle = row.y + math.floor(row.h / 2)
+    local tip = tip_y or row.y + math.floor(row.h / 2)
     local y
     if highest + height >= row_bottom then
         y = highest -- tall
-    elseif row_middle - height >= highest then
-        y = row_middle - height -- short: its bottom edge through the row's label
+    elseif tip - height >= highest then
+        y = tip - height -- short: its bottom edge level with the chevron's tip
     else
         y = row_bottom - height -- in between
     end
@@ -222,7 +225,9 @@ function LayeredMenu:openSubLayer(parent, i, item)
         width = parent.w, item_table_stack = stack, opener = i,
     }
     local row = parent:rowRect(i)
-    local x, y, max_h = LayeredMenu.placeSubLayer(parent:box(), row, layer:naturalHeight(), self.bounds)
+    local tip = parent.rows[i] and parent.rows[i]:chevronTipY()
+    local x, y, max_h = LayeredMenu.placeSubLayer(parent:box(), row, layer:naturalHeight(), self.bounds,
+        tip and row.y + tip)
     row = parent:rowRegion(i)
     layer.x, layer.y = x, y
     if sub_item_table.open_on_menu_item_id_func then
@@ -472,10 +477,9 @@ function LayeredMenu:activate(layer, i, item, row, part)
     end
     if kind == "slider" then
         local slider = item.slider
+        if part == "door" then return self:openDoor(layer, i, item) end
         local position = slider.get()
-        if part == "minus" then position = position - 1
-        elseif part == "plus" then position = position + 1
-        elseif part == "rail" then position = row:sliderPositionAt(self.slider_x or 0)
+        if part == "rail" then position = row:sliderPositionAt(self.slider_x or 0)
         else return end
         position = math.max(0, math.min(slider.stops - 1, position))
         if position ~= slider.get() then
@@ -509,6 +513,21 @@ function LayeredMenu:activate(layer, i, item, row, part)
     if self.closed then return end
     self:watchDialog(layer, i, before)
     self:afterCallback(item)
+end
+
+--[[--
+A slider's door: open the layer behind it, through the usual stacking, with the slider
+row as the row that opened it. The door is drawn open at the tap, before the layer is
+built, and stays open while its layer shows.
+]]
+function LayeredMenu:openDoor(layer, i, item)
+    local door = item.slider and item.slider.door
+    if not door then return end
+    self:closeLayersAbove(layer)
+    layer.opened_row = i
+    self:refresh(layer:rowRegion(i))
+    UIManager:forceRePaint()
+    self:openSubLayer(layer, i, { text = item.text, text_func = item.text_func, sub_item_table_func = door })
 end
 
 -- If the callback opened a dialog over the menu, draw its row as open until the

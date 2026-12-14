@@ -78,11 +78,35 @@ describe("Layered menu", function()
             assert.are.equal(px(124) + px(13), y)
             assert.are.equal(bounds.y + bounds.h - y, max_h)
         end)
-        it("rises from its row when it is short, its bottom edge on the row's middle", function()
+        it("rises from its row when it is short, its bottom edge on the chevron's tip", function()
             local parent = Geom:new{ x = px(250), y = px(124), w = px(274), h = px(352) }
             local row = Geom:new{ x = px(250), y = px(400), w = px(274), h = px(40) }
-            local _, y = LayeredMenu.placeSubLayer(parent, row, px(100), bounds)
+            local tip = row.y + px(19)
+            local _, y = LayeredMenu.placeSubLayer(parent, row, px(100), bounds, tip)
+            assert.are.equal(tip - px(100), y)
+            -- With no chevron given, the row's middle.
+            _, y = LayeredMenu.placeSubLayer(parent, row, px(100), bounds)
             assert.are.equal(row.y + math.floor(row.h / 2) - px(100), y)
+        end)
+        it("rises from a slider's door with its bottom edge on the door's chevron, below the row's middle", function()
+            local row_item = { text = "Margins", row_kind = "slider", slider = {
+                stops = 9, get = function() return 1 end, set = function() end, door = function() return {} end } }
+            local slider_row = MenuLayerRow.new(row_item, px(324))
+            local tip = slider_row:chevronTipY()
+            local door = slider_row:doorRect()
+            assert.is_true(tip > door.y and tip < door.y + door.h)
+            assert.is_true(tip > math.floor(slider_row.h / 2))
+            local parent = Geom:new{ x = px(196), y = px(124), w = px(324), h = px(425) }
+            local row = Geom:new{ x = px(196), y = px(283), w = px(324), h = slider_row.h }
+            local _, y = LayeredMenu.placeSubLayer(parent, row, px(140), bounds, row.y + tip)
+            assert.are.equal(row.y + tip - px(140), y)
+            slider_row:free()
+        end)
+        it("takes a deeper row's tip from where its chevron is painted", function()
+            local deeper = MenuLayerRow.new({ text = "Page", sub_item_table = { { text = "x" } } }, px(274))
+            local tip = deeper:chevronTipY()
+            assert.is_true(tip > px(8) and tip < deeper.h - px(8))
+            deeper:free()
         end)
         it("covers its whole row when it would end part of the way down it", function()
             local parent = Geom:new{ x = px(250), y = px(124), w = px(274), h = px(352) }
@@ -208,6 +232,59 @@ describe("Layered menu", function()
         it("lets callbacks written for TouchMenu close the menu", function()
             menu.layers[1]:closeMenu()
             assert.is_true(menu.closed)
+        end)
+    end)
+
+    describe("a slider's door", function()
+        local menu, position, opened_at_tap
+        before_each(function()
+            position, opened_at_tap = 3, nil
+            menu = LayeredMenu:new{
+                title = "Test", design_w = 324,
+                item_table = {
+                    { text = "Slider", row_kind = "slider", slider = {
+                        stops = 11, get = function() return position end, set = function(p) position = p end,
+                        door = function()
+                            opened_at_tap = menu.layers[1].opened_row -- drawn open before the layer is built
+                            return { { text = "Finer", row_kind = "number", value_func = function() return position end,
+                                increase_callback = function() position = position + 1 end } }
+                        end,
+                    } },
+                    { text = "Plain", row_kind = "slider", slider = { stops = 5, get = function() return 0 end, set = function() end } },
+                },
+                anchor = Geom:new{ x = Screen:getWidth() - px(100), y = 0, w = px(46), h = px(100) },
+            }
+            UIManager:show(menu)
+        end)
+        after_each(function() if not menu.closed then menu:closeAll() end end)
+
+        it("takes the room of the rail's end, and only on a slider that has one", function()
+            local with, without = menu.layers[1].rows[1], menu.layers[1].rows[2]
+            assert.is_not_nil(with:doorRect())
+            assert.is_nil(without:doorRect())
+            assert.is_true(with.rail_w < without.rail_w)
+        end)
+
+        it("opens its layer from the slider row, lit at the tap, and fills the door alone", function()
+            local layer = menu.layers[1]
+            local rect, row = layer:rowRect(1), layer.rows[1]
+            local door = row:doorRect()
+            menu:handleEvent(Event:new("Gesture", { ges = "tap",
+                pos = Geom:new{ x = rect.x + door.x + 4, y = rect.y + door.y + 4, w = 0, h = 0 } }))
+            assert.are.equal(2, #menu.layers)
+            assert.are.equal(1, opened_at_tap)
+            assert.are.equal(1, layer.opened_row)
+            assert.is_true(layer:isActive(1))
+            assert.is_false(layer:isFilled(1))
+            menu:paintTo(Screen.bb)
+            assert.is_true(layer.rows[1].door_open)
+            -- A change in the door's layer shows on the slider row under it.
+            local finer = menu.layers[2]
+            local frect, frow = finer:rowRect(1), finer.rows[1]
+            menu:handleEvent(Event:new("Gesture", { ges = "tap",
+                pos = Geom:new{ x = frect.x + frow.plus_x + 4, y = frect.y + 4, w = 0, h = 0 } }))
+            assert.are.equal(4, position)
+            assert.are.equal(4, layer.rows[1].position)
         end)
     end)
 end)
