@@ -273,8 +273,12 @@ local steps = {
         say("1-bit trial: the rectangle's edges on the 16 px grid (want true):", onGrid(one_bit_region))
         say("1-bit trial: grey pixels in the 1-bit menu's rectangle (want 0):", greysOnScreen(one_bit_region))
         saveCrop("15-home-developer-menu-one-bit", cropRect(one_bit_region), 2)
-        local top = Geom:new{ x = one_bit_region.x, y = one_bit_region.y, w = one_bit_region.w, h = math.min(one_bit_region.h, 248) }
-        saveCrop("15-home-developer-menu-one-bit", top, 3)
+        -- The right half at 3x, with the page round it: values, boxes, checks, the chevron,
+        -- the shadow.
+        local around = cropRect(one_bit_region)
+        local half = math.floor(one_bit_region.w / 2)
+        saveCrop("15-home-developer-menu-one-bit",
+            Geom:new{ x = one_bit_region.x + half, y = around.y, w = around.x + around.w - one_bit_region.x - half, h = around.h }, 3)
         devMenu():closeAll()
     end,
     function()
@@ -316,7 +320,7 @@ local steps = {
         tap(first.x + first.w - 8, first.y + 8) -- the first layer's title: closes the deeper one
     end,
     function()
-        sayRefreshes("1-bit trial: refreshes when the deeper layer closed (want ui where it was, fast for its row):")
+        sayRefreshes("1-bit trial: refreshes when the deeper layer closed (want ui, where it was and for its row):")
         recordRefreshes()
         devMenu():closeAll()
     end,

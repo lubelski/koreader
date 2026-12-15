@@ -14,8 +14,8 @@ off unless set):
   `LABEL_FONT`, values in `VALUE_FONT` (ink, not grey and not italic: the smaller,
   thinner font is what makes them secondary), the title in `TITLE_FONT`.
 * A switch's box with a 1 screen pixel outline and a check in whole pixels, drawn here;
-  a choose-one ring and the info ring the same way; a deeper row's chevron from the
-  label font.
+  a choose-one ring, the info ring and a deeper row's chevron the same way. A disabled
+  row's text and marks are checkered: every other pixel of their ink.
 * A solid shadow `SHADOW_DEPTH` design units deep, down and to the right, no dots.
 * No caret.
 * Each layer's box and shadow placed and sized so that they start and end on multiples
@@ -69,6 +69,11 @@ local L = { border = 1, title_h = 26, inset = 12, hairline = 0.5, separator = 1 
 -- The check in a switch's box: its pen, in screen pixels, moved one pixel a row, so a
 -- 45° stroke's rows are a pixel wider than the pen (as PxOS's Classic draws its 45°).
 local CHECK_PEN = 3
+
+-- A deeper row's chevron: each stroke's rows (the 45° row of a 3 px pen, as the check's),
+-- and its half-height as a share of the label font's capitals.
+local CHEVRON_ROW = 4
+local CHEVRON_HALF = 0.4
 
 --- Whether the switch is set (whatever developer mode says).
 function OneBitMenu.isSet()
@@ -281,6 +286,25 @@ function OneBitMenu.paintCheck(bb, x, y, side, enabled)
     for k = 0, b do pen(vx + k, vy - k) end
 end
 
+--[[--
+A chevron pointing right, its left end at `x` and its tip on row `cy`: two strokes at
+45°, `half` rows each, every row `CHEVRON_ROW` px wide. Whole pixels; checkered for a
+disabled row.
+]]
+function OneBitMenu.paintChevron(bb, x, cy, half, enabled)
+    for k = 0, half do
+        for _, row in ipairs(k == half and { cy } or { cy - half + k, cy + half - k }) do
+            if enabled then
+                bb:paintRect(x + k, row, CHEVRON_ROW, 1, colour.ink)
+            else
+                for col = x + k, x + k + CHEVRON_ROW - 1 do
+                    if (col + row) % 2 == 0 then bb:paintRect(col, row, 1, 1, colour.ink) end
+                end
+            end
+        end
+    end
+end
+
 -- A ring of `d` px with a 1 px line, its top left at (x, y); filled to `fill` px across
 -- in its middle when given.
 local function ring(bb, x, y, d, enabled, fill)
@@ -320,10 +344,13 @@ function OneBitMenu.paintRow(row, bb, x, y)
     local mark_left = right
     if row.kind == "deeper" then
         mark_left = right - px(D.chevron_box) - px(D.value_gap)
-        local chevron = "›"
-        local cw = label_font:inkWidth(chevron)
+        -- Its tip where the stock chevron's ink has its middle, which a layer opened from
+        -- the row lines up with.
+        local half = math.floor(label_font.caps * CHEVRON_HALF + 0.5)
+        local cw = half + CHEVRON_ROW
         local cx = right - px(D.chevron_box) + math.floor((px(D.chevron_box) - cw) / 2)
-        textAt(bb, label_font, cx, baseline, chevron, pattern)
+        local tip = row:chevronTipY()
+        OneBitMenu.paintChevron(bb, cx, tip and y + tip or baseline - math.floor(label_font.caps / 2), half, enabled)
     elseif row.kind == "switch" then
         local side = px(D.switch_box)
         local bx, by = right - side, y + px(D.switch_top)
