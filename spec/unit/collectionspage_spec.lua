@@ -145,7 +145,8 @@ describe("The Collections page", function()
             CollectionsPage.pileFiles(PLAYS, fm))
         ReadCollection.coll_settings[PLAYS].collate = nil
         -- The pile keeps its front cover in one place, whatever it holds.
-        local rect = Geom:new{ x = 0, y = 100, w = 1072, h = 164 }
+        local px = require("ui/designtokens").px
+        local rect = Geom:new{ x = 0, y = px(65), w = px(536), h = px(82) }
         assert.are.equal(CollectionsPage.pileRect(rect, 3).x, CollectionsPage.pileRect(rect, 1).x)
         assert.are.equal(CollectionsPage.pileRect(rect, 3).y, CollectionsPage.pileRect(rect, 1).y)
         assert.is_true(CollectionsPage.pileRect(rect, 3).w > CollectionsPage.pileRect(rect, 2).w)
