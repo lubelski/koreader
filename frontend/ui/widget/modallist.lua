@@ -11,7 +11,9 @@ the menus.
 * `ModalList.pick{ title, items = { { id, text }, ... }, current = id, search_hint,
   on_set = function(id) end }`: a search field, the current choice first with the
   active grey fill, then "choose one" rows and a row saying how many more. "Cancel"
-  and "Set".
+  and "Set". With `search = false`, the short pick: every option in the caller's order
+  as a "choose one" row, the chosen one's ring filled, no search field and no strips
+  (for options that fit, `ModalList.shortPickFits`).
 
 Sizes are the design's (drawn at 536 x 724), in the table `D`.
 
@@ -354,17 +356,86 @@ function Pick:free()
     self.input = nil
 end
 
+-- Pick from a short list -------------------------------------------------------------
+
+-- Every option a "choose one" row, in the caller's order, the chosen one's ring
+-- filled: no search field, no strips, nothing pinned. For options that fit the box.
+local ShortPick = {}
+ShortPick.__index = ShortPick
+
+function ShortPick:height()
+    return px(D.top_pad) + #self.items * px(D.row_h) + px(D.bottom_pad)
+end
+
+function ShortPick:rowRect(i, area)
+    return Geom:new{ x = area.x + line(1), y = area.y + px(D.top_pad) + (i - 1) * px(D.row_h),
+        w = area.w - 2 * line(1), h = px(D.row_h) }
+end
+
+function ShortPick:paintTo(bb, x, y, w)
+    local area = Geom:new{ x = x, y = y, w = w, h = 0 }
+    self:free()
+    self.row_widgets = {}
+    for i, item in ipairs(self.items) do
+        local rect = self:rowRect(i, area)
+        if i > 1 then hairline(bb, x, rect.y, w) end
+        local row = newRow({ text = item.text, radio = true, checked = (item.id == self.chosen),
+            enabled = item.enabled, callback = function() end }, w)
+        self.row_widgets[i] = row
+        paintRow(bb, row, x, rect.y)
+    end
+end
+
+-- A tap on a row moves the mark there, and repaints only the two rows.
+function ShortPick:onTap(pos, area)
+    for i, item in ipairs(self.items) do
+        local rect = self:rowRect(i, area)
+        if rect:contains(pos) then
+            if item.enabled ~= false and item.id ~= self.chosen then
+                local before
+                for j, other in ipairs(self.items) do
+                    if other.id == self.chosen then before = j end
+                end
+                self.chosen = item.id
+                self.box:refresh(rect)
+                if before then self.box:refresh(self:rowRect(before, area)) end
+            end
+            return
+        end
+    end
+end
+
+function ShortPick:free()
+    for _, row in pairs(self.row_widgets or {}) do row:free() end
+    self.row_widgets = nil
+end
+
+--- Whether `n` options fit the box as a short pick, with no search and no paging.
+function ModalList.shortPickFits(n)
+    return n > 0 and n <= ModalList.MAX_ROWS
+end
+
 --[[--
 The long pick. The search field brings up the keyboard; the modal then moves to the
 top of the screen and holds fewer rows, so both fit.
+
+With `search = false`, the short pick: every option in order, no search field (for
+options that fit, see `shortPickFits`). Either takes `extra_buttons` (rows above the
+footer) and `keep_open` (Set applies and the box stays).
 ]]
 function ModalList.pick(o, into)
-    local content = setmetatable({ items = o.items, current = o.current, chosen = o.current, page = 1 }, Pick)
+    local short = o.search == false
+    local content = setmetatable({ items = o.items, current = o.current, chosen = o.current, page = 1 },
+        short and ShortPick or Pick)
     local box = wrap({ title = o.title, subtitle = o.subtitle, closing = "commit", action_text = o.action_text or _("Set"),
-        content = content,
-        on_action = function() if o.on_set and content.chosen ~= nil then o.on_set(content.chosen) end end,
+        content = content, extra_buttons = o.extra_buttons,
+        on_action = function()
+            if o.on_set and content.chosen ~= nil then o.on_set(content.chosen) end
+            if o.keep_open then return false end
+        end,
         on_cancel = o.on_cancel, on_closed = o.on_closed }, into)
     content.box = box
+    if short then return box end
     local InputText = require("ui/widget/inputtext")
     local field = content:fieldRect(box:contentArea())
     content.input = InputText:new{

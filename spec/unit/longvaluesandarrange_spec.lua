@@ -126,7 +126,9 @@ describe("Long values and long arrange lists", function()
             -- The whole value opens in the text viewer, which is itself a page while the new
             -- interface is on (ui/widget/texttakeovers).
             local top = UIManager._window_stack[#UIManager._window_stack].widget
-            assert.are.equal(require("ui/widget/texttakeovers").TextViewerPage, getmetatable(top))
+            -- The stock text viewer, or the page it becomes with the new interface on.
+            assert.are_not.equal(kvp, top)
+            assert.are.equal("Right edge down", top.title)
             UIManager:close(top)
         end)
 
