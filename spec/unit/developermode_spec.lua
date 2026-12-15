@@ -399,6 +399,15 @@ describe("Developer mode", function()
             assert.is_truthy(lines[3]:find("sent wf 2 full", 1, true))
         end)
 
+        it("ends a line with nodither when the menu open then had Dither menus off", function()
+            local time = require("ui/time")
+            local entry = { wall = time.realtime(), mode = "ui", x = 0, y = 0, w = 32, h = 32, took = 1,
+                            way = "as_now", menu = "as_now", menu_dithering = false }
+            assert.is_truthy(MenuDrawingTrial.formatEntry(entry):find("| way as_now menu as_now nodither$"))
+            entry.menu_dithering = true
+            assert.is_truthy(MenuDrawingTrial.formatEntry(entry):find("| way as_now menu as_now$"))
+        end)
+
         it("keeps only the last 200", function()
             G_reader_settings:makeTrue("developer_mode")
             local fake = mtkScreen()
@@ -797,7 +806,7 @@ describe("Developer mode", function()
             for _, item in ipairs(items) do table.insert(shape, item.text .. ":" .. MenuLayerRow.kindOf(item)) end
             -- ONE-BIT TRIAL: "1-bit menu:switch" is the trial's row (ui/onebit/onebitmenu).
             assert.are.same({ "Keep awake:switch", "Remote requests:switch", "SSH server:switch",
-                              "Menu drawing:deeper", "Restart KOReader:action", "Take a screenshot:action",
+                              "Menu drawing:deeper", "Dither menus:switch", "Restart KOReader:action", "Take a screenshot:action",
                               "1-bit menu:switch", "Developer mode:switch" }, shape)
         end)
 

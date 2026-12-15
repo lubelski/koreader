@@ -19,7 +19,16 @@ the panel is told:
 * `wait`: the lit control is sent as now, then the code waits until the panel has
   finished it (`sendTriggerAndWait`) before the menu is sent.
 
-The way is read when a menu opens and kept for that menu (`LayeredMenu.drawing`). The
+Beside the way, a switch, "Dither menus" (`DeveloperMode.menuDithering`, on unless set
+off): off, the screen's hardware dithering is held off while a menu is open
+(`holdNoDither`), so that no refresh the menu asks for carries the dithering flag. A
+menu repaints every window, and UIManager puts a dither hint from any repainted window
+that is `dithered` (the covers on Home and the book list) on every refresh it sends,
+unless `Screen.hw_dithering` is false.
+
+The way and the switch are read when a menu opens and kept for that menu
+(`LayeredMenu.drawing`, `LayeredMenu.dithering`); `holdFor` takes the holds they ask
+for, and `release` or `sendAndRelease` lets them go as the menu closes. The
 code that acts on it is in `LayeredMenu:refresh`, `refreshOpened` and `onShow`, and in
 @{ui.onebit.onebitmenu} for the 1-bit developer menu.
 
@@ -152,31 +161,95 @@ function MenuDrawingTrial.restoreGL16()
     guard("putting the ui waveform back", function() scr.waveform_ui = saved end)
 end
 
---[[--
-`owner` has closed: put the screen back now. A menu that closes itself (`closeAll`)
-first sends the refreshes its closing asks for, so that they go out in GL16 too.
-]]
+--- `owner` has closed: put the screen's "ui" waveform back now, if it held it.
 function MenuDrawingTrial.releaseGL16(owner)
     if hold.owner and hold.owner == owner then MenuDrawingTrial.restoreGL16() end
 end
 
+-- Dithering ----------------------------------------------------------------------------
+
+-- Who holds the screen's hardware dithering off.
+local dither_hold = {
+    owner = nil,  -- the menu that holds it
+    screen = nil, -- the screen it was set on (its hw_dithering was true)
+}
+local dither_failed = setmetatable({}, { __mode = "k" }) -- menus whose hold failed
+
+--- Whether the screen's hardware dithering is held off now.
+function MenuDrawingTrial.ditherHeld()
+    return dither_hold.owner ~= nil
+end
+
 --[[--
-A menu that holds GL16 is closing itself: send what is queued now (its closing
-refreshes, and the control it hung from going out), then put the screen back.
+Hold the screen's hardware dithering off for `owner` (a menu): UIManager drops the
+dither hint of every refresh it sends while `Screen.hw_dithering` is false. Only that
+flag changes: software dithering (`sw_dithering`, which images read when they draw) is
+left as it is, so the screen is drawn exactly as before. Does nothing where hardware
+dithering is off already. A second menu takes the hold over. Returns true if held.
+]]
+function MenuDrawingTrial.holdNoDither(owner)
+    if dither_failed[owner] then return false end
+    local held = guard("holding dithering off", function()
+        if dither_hold.owner then
+            dither_hold.owner = owner
+            return true
+        end
+        local scr = screen()
+        if scr.hw_dithering ~= true then return false end
+        scr.hw_dithering = false
+        dither_hold.screen, dither_hold.owner = scr, owner
+        return true
+    end)
+    if held == nil then dither_failed[owner] = true end
+    return held == true
+end
+
+--- Put the screen's hardware dithering back on, now, if it is held off.
+function MenuDrawingTrial.restoreDither()
+    if not dither_hold.owner then return end
+    local scr = dither_hold.screen
+    dither_hold.owner, dither_hold.screen = nil, nil
+    guard("putting dithering back", function() scr.hw_dithering = true end)
+end
+
+-- Both holds ---------------------------------------------------------------------------
+
+--- Take the holds `menu` asks for: GL16 under "gl16", dithering off with its switch off.
+function MenuDrawingTrial.holdFor(menu)
+    if menu.drawing == "gl16" then MenuDrawingTrial.holdGL16(menu) end
+    if menu.dithering == false then MenuDrawingTrial.holdNoDither(menu) end
+end
+
+--- Whether `owner` holds anything.
+function MenuDrawingTrial.holds(owner)
+    return owner ~= nil and (hold.owner == owner or dither_hold.owner == owner)
+end
+
+--- `owner` has closed: put back whatever it held, now.
+function MenuDrawingTrial.release(owner)
+    MenuDrawingTrial.releaseGL16(owner)
+    if dither_hold.owner and dither_hold.owner == owner then MenuDrawingTrial.restoreDither() end
+end
+
+--[[--
+A menu that holds something is closing itself (`closeAll`): send what is queued now
+(its closing refreshes, and the control it hung from going out), so that they go out
+held too, then put the screen back.
 ]]
 function MenuDrawingTrial.sendAndRelease(owner)
-    if not hold.owner or hold.owner ~= owner then return end
+    if not MenuDrawingTrial.holds(owner) then return end
     guard("sending the closing refreshes", function() UIManager:forceRePaint() end)
-    MenuDrawingTrial.releaseGL16(owner)
+    MenuDrawingTrial.release(owner)
 end
 
 -- A safety net, after each refresh sent while recording: a hold whose menu is no longer
 -- shown is let go.
 local function checkHold()
-    local owner = hold.owner
-    if owner and owner.closed and not UIManager:isWidgetShown(owner) and not owner.closing then
-        logger.warn("Menu drawing trial: GL16 still held after its menu closed; putting ui back")
-        MenuDrawingTrial.restoreGL16()
+    for _, owner in ipairs({ hold.owner, dither_hold.owner }) do
+        if owner and owner.closed and not UIManager:isWidgetShown(owner) and not owner.closing then
+            logger.warn("Menu drawing trial: a hold outlived its menu; putting the screen back")
+            MenuDrawingTrial.release(owner)
+        end
     end
 end
 
@@ -257,12 +330,12 @@ function MenuDrawingTrial.entries()
     return out
 end
 
--- What a menu open now was opened with, or nil.
+-- What a menu open now was opened with: its way and its dithering switch, or nil.
 local function openMenuWay()
     local stack = UIManager._window_stack
     for k = #stack, 1, -1 do
         local widget = stack[k].widget
-        if widget.name == "layeredmenu" and widget.drawing then return widget.drawing end
+        if widget.name == "layeredmenu" and widget.drawing then return widget.drawing, widget.dithering end
     end
 end
 
@@ -277,7 +350,7 @@ function MenuDrawingTrial.note(entry)
         entry.gap = record.last and ms(now - record.last) or nil
         record.last = now
         entry.way = way()
-        entry.menu = openMenuWay()
+        entry.menu, entry.menu_dithering = openMenuWay()
         table.insert(record.entries, entry)
         while #record.entries > MenuDrawingTrial.RECORD_SIZE do table.remove(record.entries, 1) end
     end)
@@ -405,8 +478,8 @@ One line for `entry`: the time, the milliseconds since the one before, the mode 
 for, the rectangle given to the driver code, how long the call took; then what the
 driver was sent, where known: the waveform asked for, and as passed to the panel's
 driver the waveform, update mode, flags, dither mode, the rectangle after rounding (in
-the panel's own orientation) and the marker; then the Menu drawing way saved, and the
-way of a menu open then.
+the panel's own orientation) and the marker; then the Menu drawing way saved, the way
+of a menu open then, and "nodither" if that menu had "Dither menus" off.
 ]]
 function MenuDrawingTrial.formatEntry(e)
     local gap = e.gap and string.format("+%dms", math.floor(e.gap + 0.5)) or "+-"
@@ -430,7 +503,8 @@ function MenuDrawingTrial.formatEntry(e)
                 tostring(d.left), tostring(d.top), tostring(d.width), tostring(d.height), tostring(d.marker)))
         end
     end
-    table.insert(parts, "| way " .. tostring(e.way) .. (e.menu and (" menu " .. e.menu) or ""))
+    table.insert(parts, "| way " .. tostring(e.way) .. (e.menu and (" menu " .. e.menu) or "")
+        .. (e.menu and e.menu_dithering == false and " nodither" or ""))
     return table.concat(parts, " ")
 end
 
@@ -451,6 +525,7 @@ function MenuDrawingTrial.resetForTest()
     if record.screen then uninstall() end
     record.entries = {}
     if hold.owner then MenuDrawingTrial.restoreGL16() end
+    if dither_hold.owner then MenuDrawingTrial.restoreDither() end
     MenuDrawingTrial.screen = nil
 end
 
