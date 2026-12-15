@@ -270,6 +270,21 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   callers reach into the stock InfoMessage's parts: `trapper.lua` and the cover
   browser's `bookinfomanager.lua` now call the toast's `setText` when there is one, and
   the sleep screen's message is `readonly`, which keeps the stock widget.
+- Long values and long arrange lists: `frontend/ui/widget/pagetakeovers.lua` turns a
+  stock `KeyValuePage` that the modal of values does not take (long, or with rows that
+  can be tapped) into a `PageScreen` of values, and a `SortWidget` too long for the
+  arrange box into a page of rows with up and down. The values' body lays the entries
+  out one under another (two lines for a key and value too wide for one), breaks them
+  into pages that never split an entry, and makes each page a row of a `ScrollList`
+  (`per_page = 1`), as a book's Information does. A row's callback gets
+  `(kv_page, item)` with `key`, `value` and `kv_pairs_idx`, as the stock page gave it;
+  `removeKeyValueItem` works. A page made with `callback_return` goes back to the page
+  closed just before it (its name is the way back's), and a page closed with
+  `UIManager:close` and shown again is laid out again. A sort list that toggles its
+  items (`checked_func`), has hold actions or is a pick (`sort_disabled`) stays stock,
+  short or long (`PageTakeovers.arrangeSuits`). A `KeyValuePage` with `keep_stock`
+  stays stock: `BookInfo:showStock` sets it. Specs:
+  `spec/unit/longvaluesandarrange_spec.lua`.
 
 `tools/library-render.sh modals` renders each modal over a page and the home, and the
 stock screens with the new interface off. `tools/readingbars-render.sh` opens the light
@@ -287,6 +302,14 @@ the shade's dots outside itself (`shadeOnly`); a tap on the shade cancels and cl
 restores the page exactly. Steps run 1.5 s apart and a toast lasts 2 s, so a frame of
 a toast is taken in the step after it is shown, and the check that it went two steps
 after.
+
+`tools/library-render.sh long-values-and-arrange` shows, over the home, a long page of
+values whose rows open something and have hold actions (a swipe turns its page,
+changing nothing in the bar; its dots run the hold action; a tap runs the callback),
+the gestures overview with long values (headings bold, values on a second line, one
+cut), and a long arrange list (a move repaints only its two rows; a move off the page
+turns to it); closing restores the home exactly. Then the stock screens with the new
+interface off.
 
 `tools/library-render.sh opening` forces the slow path (a threshold of 0) and grabs
 the wait screen from the `BookWait.on_painted` hook, since the emulator opens books in

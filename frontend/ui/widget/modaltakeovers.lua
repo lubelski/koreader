@@ -7,7 +7,9 @@ callbacks receive the same object, with `value` (and `value_index`) set as befor
 
 * Number pickers (`SpinWidget`, `DoubleSpinWidget`) become the number modal.
 * Key-value pages with few rows, all plain values, become a modal of values.
-* The sort screen with few items becomes the arrange modal.
+* The sort screen with few items becomes the arrange modal. (Long key-value pages and
+  long sort screens become pages: see @{ui.widget.pagetakeovers}. A sort screen that
+  toggles its items, or is a pick, stays stock.)
 
 If building a modal throws, the error is logged and the stock widget is built as it
 would have been.
@@ -159,7 +161,8 @@ end
 
 --- Whether a key-value page's content suits a modal: few rows, plain short values, no links.
 function ModalTakeovers.valuesFit(page)
-    if page.callback_return or page.return_button or page.title_bar_left_icon or page.width or page.height then
+    if page.keep_stock or page.callback_return or page.return_button or page.title_bar_left_icon or page.width
+            or page.height then
         return false
     end
     local rows = 0
@@ -196,7 +199,8 @@ end
 -- The sort screen --------------------------------------------------------------------------
 
 function ModalTakeovers.arrangeFits(sort)
-    return sort.item_table ~= nil and #sort.item_table > 0 and #sort.item_table <= ModalTakeovers.MAX_ROWS
+    -- A list that also toggles its items, or is a pick, is not an arrangement the rows can show.
+    return require("ui/widget/pagetakeovers").arrangeSuits(sort) and #sort.item_table <= ModalTakeovers.MAX_ROWS
 end
 
 function ModalTakeovers.adoptSortWidget(sort)
