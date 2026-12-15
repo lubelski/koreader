@@ -363,7 +363,9 @@ earlier render there by hand), and prints the left edges of the bars' parts in p
 
 ## Checks
 
-Specs run with busted from the linked emulator. macOS needs bash 4+ and GNU getopt
+Specs run with busted from the linked emulator. `fastforward_ui_events()` runs one
+turn of the UI loop, which stops before it repaints when no window is left: a spec that
+needs the repaint after a menu closes shows a plain widget under it first. macOS needs bash 4+ and GNU getopt
 (Homebrew's `bash` and `gnu-getopt`):
 
 ```
@@ -464,16 +466,34 @@ the reader. When it is on:
   `developer_<date>.png`), and Developer mode, which turns it all off.
 - **Menu drawing** (`developer_menu_drawing`, in the developer menu after SSH server):
   an experiment in how a layered menu asks the screen to show it, to be judged on the
-  device. As now (the house way, "ui" everywhere); 1-bit ("fast" while the menu is
-  open, "ui" where a layer, a tooltip or the menu closes); 1-bit, then sharpen (as
-  1-bit, then one "ui" refresh of the regions touched, with no repaint,
-  `LayeredMenu.SHARPEN_DELAY` after the last change); White first (a layer that opens
-  is sent first as a white box with its border in "fast", then drawn whole in "ui").
-  `DeveloperMode.menuDrawing()` says which is in force ("as_now" while developer mode
-  is off); `LayeredMenu:refresh(region, kind)` is where it acts. The emulator draws
-  every mode the same, so `spec/unit/layeredmenu_spec.lua` ("menu drawing") records
-  each `UIManager:setDirty` with a mode, and each `forceRePaint`, by wrapping them,
-  and checks what is asked of the screen.
+  device. MENU DRAWING TRIAL: the code is `frontend/ui/menudrawingtrial.lua` (its module
+  doc lists the six ways and how to take the trial out), with every hook elsewhere
+  tagged `MENU DRAWING TRIAL`. As now ("ui" everywhere); DU (`one_bit`: "fast" while
+  the menu is open, "ui" where a layer, a tooltip or the menu closes); GL16 (every
+  refresh in "ui" while the screen's `waveform_ui` is held at GL16; `closeAll` sends its
+  closing refreshes at once with `forceRePaint` and then puts it back, and a menu closed
+  by something else puts it back in `onCloseWidget`; only on the Kobo MTK driver, and the
+  row says "sends ui here" elsewhere. Not `tickAfterNext`: on CI its second tick ran in
+  the same turn of the loop as the first, before the repaint, likely as the clock had
+  not moved on); A2 (as DU with "a2");
+  Trigger with the menu (`together`: the callers' early `forceRePaint` after lighting the
+  control is skipped, and the first layer's refresh covers the control, `anchor`, so
+  that UIManager merges the two into one); Wait for the trigger (`wait`: in
+  `LayeredMenu:onShow`, the queue is sent if the lit control is still in it, then
+  `UIManager:waitForVSync()`, then the menu). The way is read once, as a menu opens
+  (`LayeredMenu.drawing`), so a choice applies to the next menu. The 1-bit developer
+  menu obeys it too (`OneBitMenu.refresh`). `DeveloperMode.menuDrawing()` says which is
+  saved ("as_now" while developer mode is off, or for a way no longer in the list). The
+  emulator draws every mode the same, so `spec/unit/layeredmenu_spec.lua` ("menu
+  drawing") records each `UIManager:setDirty` with a mode, each `forceRePaint` and each
+  `waitForVSync`, by wrapping them, and checks what is asked of the screen; for GL16 it
+  gives the trial a stand-in screen with the MTK driver's waveforms and the real
+  `refreshUIImp` from `base/ffi/framebuffer_mxcfb.lua`.
+- **A record of the refreshes sent** (same module): while developer mode is on, the
+  screen object's `refresh*Imp` methods, and on the MTK driver its `mech_refresh`, are
+  wrapped on the instance (UIManager calls `Screen.refreshUI` and so on, which call
+  `self:refresh*Imp`), and the last 200 refreshes are kept in memory. Developer mode
+  off unwraps them and forgets the record. `tools/kobo-dev.sh refreshes [n]` reads it.
 
 What can still take the device or its Wi-Fi down, from the code, and what Keep awake
 does about each: before Keep awake, the hold applied only on power; on a Clara BW (MTK) a suspend request while plugged in still runs KOReader's
@@ -524,11 +544,19 @@ tools/kobo-dev.sh shot screen.png # the device's screen, as a PNG here
 tools/kobo-dev.sh wake            # wake it (asleep on the charger) and wait until it says it is awake
 tools/kobo-dev.sh sleep           # put it to sleep, only where it stays reachable asleep
 tools/kobo-dev.sh log [lines]     # the end of crash.log
+tools/kobo-dev.sh refreshes [n]   # the last n refreshes sent to the screen (default 40)
 ```
 
 `push` also removes `plugins/readingbars.koplugin` on the device (it moved into core
 and would load twice), and lists files deleted here that stay there. `restart`,
-`shot`, `wake` and `sleep` need developer mode and its Remote requests switch on.
+`shot`, `wake`, `sleep` and `refreshes` need developer mode and its Remote requests
+switch on. `refreshes` prints one line a refresh, oldest first: the time to the
+millisecond, the milliseconds since the one before, the mode, the rectangle given to
+the driver code and how long the call took; on the MTK driver, the waveform asked for
+and what the panel's driver was passed (waveform, update mode, flags, dither mode, the
+rectangle after rounding, in the panel's own orientation, and the marker), or
+"dropped" for a rectangle the driver code threw away; then the Menu drawing way saved
+and the way of a menu open then. A `wait` line is the wait of "Wait for the trigger".
 `status` also says whether the device is awake or asleep, and whether a sleep now keeps
 it reachable (`Remote wake`). `sleep` refuses where it does not (on battery, Keep awake
 off, or a device whose kernel sleeps on the charger too), since only the power button

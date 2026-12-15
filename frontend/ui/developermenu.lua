@@ -8,8 +8,9 @@ A layered menu (@{ui.widget.layeredmenu}) with:
 * Remote requests: the once-a-second look for restart and screenshot requests.
 * SSH server: running or not; while it runs, its address in place of On.
 * Menu drawing: an experiment, one layer deeper, in how layered menus ask the screen
-  to show them (`DeveloperMode.menuDrawing`): As now, 1-bit, 1-bit then sharpen, White
-  first. The choice applies from the next refresh, this menu's included.
+  to show them (`DeveloperMode.menuDrawing`, @{ui.menudrawingtrial}): As now, DU, GL16,
+  A2, Trigger with the menu, Wait for the trigger. The choice is saved at once and
+  applies to the next menu opened. Where the screen cannot take GL16, its row says so.
 * Restart KOReader, at once.
 * Take a screenshot: once the menu is gone, the screen goes to KOReader's screenshot
   folder.
@@ -22,6 +23,7 @@ menu in black and white only (@{ui.onebit.onebitmenu}).
 ]]
 
 local DeveloperMode = require("ui/developermode")
+local MenuDrawingTrial = require("ui/menudrawingtrial")
 local UIManager = require("ui/uimanager")
 local _ = require("gettext")
 
@@ -30,13 +32,19 @@ local DeveloperMenu = {}
 -- The popover's width, in design units.
 DeveloperMenu.DESIGN_W = 300
 
--- What each way of drawing menus is called in the menu.
+-- What each way of drawing menus is called in the menu. GL16 says where this screen
+-- cannot take it, and the menu then asks for plain "ui".
 function DeveloperMenu.menuDrawingLabel(way)
+    if way == "gl16" and not MenuDrawingTrial.canGL16() then
+        return _("GL16 (sends ui here)")
+    end
     local labels = {
         as_now = _("As now"),
-        one_bit = _("1-bit"),
-        one_bit_then_sharpen = _("1-bit, then sharpen"),
-        white_first = _("White first"),
+        one_bit = _("DU"),
+        gl16 = _("GL16"),
+        a2 = _("A2"),
+        together = _("Trigger with the menu"),
+        wait = _("Wait for the trigger"),
     }
     return labels[way]
 end

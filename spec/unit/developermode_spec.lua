@@ -76,7 +76,8 @@ describe("Developer mode", function()
         G_reader_settings:delSetting("developer_mode_requests")
         G_reader_settings:delSetting("developer_mode_ssh")
         G_reader_settings:delSetting("unified_interface")
-        for _, name in ipairs({ "status", "shot", "restart", "wake", "sleep", "screen.png", "ssh-started-by-developer-mode" }) do
+        for _, name in ipairs({ "status", "shot", "restart", "wake", "sleep", "screen.png", "ssh-started-by-developer-mode",
+                                "refreshes", "refreshes.txt" }) do
             os.remove(request_dir .. "/" .. name)
         end
         lfs.rmdir(request_dir)
@@ -300,6 +301,186 @@ describe("Developer mode", function()
             local magic = f:read(4)
             f:close()
             assert.are.equal("\137PNG", magic)
+        end)
+    end)
+
+    -- MENU DRAWING TRIAL: the record of the refreshes sent to the screen.
+    describe("the record of refreshes", function()
+        local MenuDrawingTrial, Mxcfb, Screen
+
+        setup(function()
+            MenuDrawingTrial = require("ui/menudrawingtrial")
+            Mxcfb = require("ffi/framebuffer_mxcfb")
+            Screen = require("device").screen
+        end)
+
+        -- A screen that looks like the Kobo MTK driver's: the real driver code's refresh
+        -- methods (base/ffi/framebuffer_mxcfb.lua), and in place of the call into the
+        -- panel's driver, one that leaves in `update_data` what that call would: the
+        -- rectangle rounded out to 16 pixels, a new marker, and the numbers it was given.
+        local function mtkScreen()
+            local fake = {
+                waveform_ui = 257, waveform_flashui = 257, waveform_fast = 1, waveform_a2 = 6,
+                waveform_partial = 4, waveform_full = 2, marker = 0,
+                update_data = { update_region = {} },
+                debug = function() end,
+            }
+            for _, name in ipairs({ "refreshUIImp", "refreshFastImp", "refreshFullImp", "refreshPartialImp" }) do
+                fake[name] = Mxcfb[name]
+            end
+            fake.mech_refresh = function(this, is_flashing, waveform, x, y, w, h, dither)
+                if w <= 1 or h <= 1 then return end -- as the driver code drops a bogus rectangle
+                this.marker = this.marker + 1
+                local d = this.update_data
+                d.waveform_mode, d.update_mode = waveform, is_flashing and 1 or 0
+                d.flags, d.dither_mode = dither and 1 or 0, 0
+                local x0, y0 = x - x % 16, y - y % 16
+                d.update_region.left, d.update_region.top = x0, y0
+                d.update_region.width = math.ceil((x + w) / 16) * 16 - x0
+                d.update_region.height = math.ceil((y + h) / 16) * 16 - y0
+                d.update_marker = this.marker
+            end
+            return fake
+        end
+
+        after_each(function()
+            MenuDrawingTrial.resetForTest()
+            G_reader_settings:delSetting("developer_menu_drawing")
+        end)
+
+        it("wraps nothing and records nothing with developer mode off", function()
+            local fake = mtkScreen()
+            local mech = fake.mech_refresh
+            MenuDrawingTrial.screen = fake
+            DeveloperMode.update()
+            assert.is_false(MenuDrawingTrial.isRecording())
+            assert.are.equal(Mxcfb.refreshUIImp, fake.refreshUIImp)
+            assert.are.equal(mech, fake.mech_refresh)
+            assert.is_nil(rawget(Screen, "refreshUIImp"))
+            fake:refreshUIImp(0, 0, 100, 100)
+            assert.are.same({}, MenuDrawingTrial.entries())
+            assert.are.equal("# not recording: developer mode is off\n", MenuDrawingTrial.text())
+        end)
+
+        it("holds what the screen was sent, and on the MTK driver what its driver was given", function()
+            G_reader_settings:makeTrue("developer_mode")
+            G_reader_settings:saveSetting("developer_menu_drawing", "gl16")
+            local fake = mtkScreen()
+            MenuDrawingTrial.screen = fake
+            DeveloperMode.update()
+            assert.is_true(MenuDrawingTrial.isRecording())
+            fake:refreshUIImp(10, 20, 30, 40)
+            fake:refreshFastImp(100, 100, 1, 1) -- too small: the driver code drops it
+            fake:refreshFullImp(0, 0, 1072, 1448)
+            local entries = MenuDrawingTrial.entries()
+            assert.are.equal(3, #entries)
+            local ui = entries[1]
+            assert.are.same({ "ui", 10, 20, 30, 40 }, { ui.mode, ui.x, ui.y, ui.w, ui.h })
+            assert.are.equal(257, ui.asked_waveform)
+            assert.is_false(ui.flashing)
+            assert.are.same({ waveform = 257, update_mode = 0, flags = 0, dither_mode = 0,
+                              left = 0, top = 16, width = 48, height = 48, marker = 1 }, ui.driver)
+            assert.is_true(ui.took >= 0)
+            assert.is_nil(ui.gap)
+            assert.are.equal("gl16", ui.way)
+            assert.is_true(entries[2].dropped)
+            assert.is_nil(entries[2].driver)
+            assert.are.same({ "full", 2, 1, 2 }, { entries[3].mode, entries[3].driver.waveform,
+                                                   entries[3].driver.update_mode, entries[3].driver.marker })
+            assert.is_true(entries[3].gap >= 0)
+            -- As text: one line each, oldest first.
+            local lines = {}
+            for line in MenuDrawingTrial.text():gmatch("[^\n]+") do table.insert(lines, line) end
+            assert.are.equal(3, #lines)
+            assert.is_truthy(lines[1]:match("^%d%d:%d%d:%d%d%.%d%d%d +%+%- ui +10,20 30x40 "))
+            assert.is_truthy(lines[1]:find("| asked wf 257 | sent wf 257 partial flags 0x0 dither 0x0 at 0,16 48x48 marker 1 | way gl16", 1, true))
+            assert.is_truthy(lines[2]:find("| dropped (too small), not sent", 1, true))
+            assert.is_truthy(lines[3]:find("full", 1, true))
+            assert.is_truthy(lines[3]:find("sent wf 2 full", 1, true))
+        end)
+
+        it("keeps only the last 200", function()
+            G_reader_settings:makeTrue("developer_mode")
+            local fake = mtkScreen()
+            MenuDrawingTrial.screen = fake
+            DeveloperMode.update()
+            for k = 1, 205 do fake:refreshUIImp(k, 0, 32, 32) end
+            local entries = MenuDrawingTrial.entries()
+            assert.are.equal(200, #entries)
+            assert.are.equal(6, entries[1].x)
+            assert.are.equal(205, entries[200].x)
+        end)
+
+        it("forgets the record and puts the screen back when developer mode goes off", function()
+            G_reader_settings:makeTrue("developer_mode")
+            local fake = mtkScreen()
+            local mech = fake.mech_refresh
+            MenuDrawingTrial.screen = fake
+            DeveloperMode.update()
+            assert.are_not.equal(Mxcfb.refreshUIImp, fake.refreshUIImp)
+            fake:refreshUIImp(0, 0, 32, 32)
+            DeveloperMode.setEnabled(false)
+            assert.is_false(MenuDrawingTrial.isRecording())
+            assert.are.equal(Mxcfb.refreshUIImp, fake.refreshUIImp)
+            assert.are.equal(mech, fake.mech_refresh)
+            assert.are.same({}, MenuDrawingTrial.entries())
+        end)
+
+        it("lets an error in a refresh through, and records the next one", function()
+            G_reader_settings:makeTrue("developer_mode")
+            local fake = mtkScreen()
+            local mech = fake.mech_refresh
+            fake.mech_refresh = function() error("no panel") end
+            MenuDrawingTrial.screen = fake
+            DeveloperMode.update()
+            assert.has_error(function() fake:refreshUIImp(0, 0, 32, 32) end)
+            rawset(fake, "mech_refresh", mech)
+            DeveloperMode.setEnabled(false)
+            G_reader_settings:makeTrue("developer_mode")
+            DeveloperMode.update()
+            fake:refreshUIImp(0, 0, 32, 32)
+            local entries = MenuDrawingTrial.entries()
+            assert.are.equal(1, #entries)
+            assert.are.equal(1, entries[1].driver.marker)
+        end)
+
+        it("records what UIManager sends the emulator's screen, by mode, with no driver numbers", function()
+            G_reader_settings:makeTrue("developer_mode")
+            DeveloperMode.update()
+            assert.is_true(MenuDrawingTrial.isRecording())
+            local Geom = require("ui/geometry")
+            local side = Screen:scaleBySize(100)
+            local ground = require("ui/widget/widget"):new{ dimen = Geom:new{ x = 0, y = 0, w = side, h = side } }
+            ground.paintTo = function() end
+            UIManager:show(ground)
+            UIManager._refresh_stack = {}
+            local half = math.floor(side / 2)
+            UIManager:setDirty(ground, "fast", Geom:new{ x = 0, y = 0, w = half, h = half })
+            UIManager:forceRePaint()
+            UIManager:close(ground)
+            local entries = MenuDrawingTrial.entries()
+            local last = entries[#entries]
+            assert.are.same({ "fast", 0, 0, half, half }, { last.mode, last.x, last.y, last.w, last.h })
+            assert.is_nil(last.driver)
+            DeveloperMode.setEnabled(false)
+            assert.is_nil(rawget(Screen, "refreshFastImp"))
+        end)
+
+        it("writes the record to the request folder when asked, and only then", function()
+            G_reader_settings:makeTrue("developer_mode")
+            local fake = mtkScreen()
+            MenuDrawingTrial.screen = fake
+            DeveloperMode.update()
+            fake:refreshUIImp(0, 0, 32, 32)
+            assert.is_false(exists(request_dir .. "/refreshes.txt"))
+            touch(request_dir .. "/refreshes")
+            DeveloperMode.checkRequests()
+            assert.is_false(exists(request_dir .. "/refreshes"))
+            local f = assert(io.open(request_dir .. "/refreshes.txt"))
+            local text = f:read("*a")
+            f:close()
+            assert.are.equal(MenuDrawingTrial.text(), text)
+            assert.is_truthy(text:find(" ui ", 1, true))
         end)
     end)
 
