@@ -76,12 +76,18 @@ function LibraryBooks.homeDir()
     return G_reader_settings:readSetting("home_dir") or filemanagerutil.getDefaultDir()
 end
 
---- The books in history that still exist, most recent first, at most `n`.
+--[[--
+The books in history that still exist, most recent first, at most `n`: what the home
+shows as being read and as recent. A book marked New is left out. It stays in history,
+but it is back among the books not yet started, so the home does not show it as being
+read.
+]]
 function LibraryBooks.recent(n)
     local files = {}
     for _, entry in ipairs(ReadHistory.hist) do
         if #files >= n then break end
-        if entry.file and lfs.attributes(entry.file, "mode") == "file" then
+        if entry.file and lfs.attributes(entry.file, "mode") == "file"
+                and BookList.getBookStatus(entry.file) ~= "new" then
             table.insert(files, entry.file)
         end
     end
