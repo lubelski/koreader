@@ -1,106 +1,78 @@
-[![KOReader](https://raw.githubusercontent.com/koreader/koreader.github.io/master/koreader-logo.png)](https://koreader.rocks)
+> [!IMPORTANT]
+> **This is a fork of [KOReader](https://github.com/koreader/koreader).** It is built for one device, the Kobo Clara BW, and it reworks large parts of KOReader's menus and of how the reader is used.
+>
+> **FYI: the changes in this fork are AI-generated code.** One person directs the work and tries it on the device, and AI coding agents write it. This is said here, first, so that anyone who would rather not engage with AI-generated code can decide how far to go.
+>
+> For KOReader as its authors ship it, read [the original README](https://github.com/koreader/koreader/blob/master/README.md).
 
-#### KOReader is a document viewer primarily aimed at e-ink readers.
+# KOReader, reworked for the Kobo Clara BW
 
-[![AGPL Licence][badge-license]](COPYING)
-[![Latest release][badge-release]][link-gh-releases]
-[![Gitter][badge-gitter]][link-gitter]
-[![Mobileread][badge-mobileread]][link-forum]
-[![Build Status][badge-circleci]][link-circleci]
-[![Coverage Status][badge-coverage]][link-coverage]
-[![Weblate Status][badge-weblate]][link-weblate]
+KOReader is a document viewer for e-ink readers. It runs on many devices and it can be set up in a great many ways. This fork goes the other way. It picks one device and tries to make the everyday paths short and quiet on it: find a book, read it, change how the page looks, look something up.
 
-[Download](https://github.com/koreader/koreader/releases) •
-[User guide](http://koreader.rocks/user_guide/) •
-[Wiki](https://github.com/koreader/koreader/wiki) •
-[Developer docs](http://koreader.rocks/doc/)
+Everything under the interface is KOReader's own: the formats it opens, the rendering, the plugins, the dictionaries. What changes is what is on the screen and what a tap does.
 
-## Main features
+## What is different
 
-* **portable**: runs on embedded devices (Cervantes, Kindle, Kobo, PocketBook, reMarkable), Android and Linux computers. Developers can run a KOReader emulator in Linux and MacOS.
-
-* **multi-format documents**: supports fixed page formats (PDF, DjVu, CBT, CBZ) and reflowable e-book formats (EPUB, FB2, Mobi, DOC, RTF, HTML, CHM, TXT). Scanned PDF/DjVu documents can also be reflowed with the built-in K2pdfopt library. [ZIP files][link-wiki-zip] are also supported for some formats.
-
-* **full-featured reading**: multi-lingual user interface with a highly customizable reader view and many typesetting options. You can set arbitrary page margins, override line spacing and choose external fonts and styles. It has multi-lingual hyphenation dictionaries bundled into the application.
-
-* **integrated** with *calibre* (search metadata, receive ebooks wirelessly, browse library via OPDS), *Wallabag*, *Wikipedia*, *Google Translate* and other content providers.
-
-* **optimized for e-ink devices**: custom UI without animation, with paginated menus, adjustable text contrast, and easy zoom to fit content or page in paged media.
-
-* **extensible**: via plugins
-
-* **fast**: on some older devices, it has been measured to have less than half the page-turn delay as the built in reading software.
-
-* **and much more**: look up words with StarDict dictionaries / Wikipedia, add your own online OPDS catalogs and RSS feeds, over-the-air software updates, an FTP client, an SSH server, …
-
-Please check the [user guide](http://koreader.rocks/user_guide/) and the [wiki][link-wiki] to discover more features and to help us document them.
+- **A home screen and a library.** KOReader starts on Home: the book being read, the recent ones, and rows for All books, Collections, Folders and History. All books is a list with covers, progress and filters by status. Each book has its actions behind three dots, so nothing needs a long press.
+- **Two quiet bars in place of the top menu and the bottom panel.** A tap on the page brings up a bar above and a bar below. Above: the book, text settings, the screen's light, and everything else. Below: the contents, the chapter, and where the page is in the book.
+- **Menus that open on the control that opened them.** A menu is a small layer beside its control. Going deeper adds a layer on the row that was tapped, and one tap on the page closes them all.
+- **One way to say a thing and one way to ask.** A message that passes is a toast. A question, an error or a choice is a box with its answers across the foot. Setting a number, reading a short list of values and arranging a list are boxes too.
+- **Drawn for the panel.** The aim is that whatever comes, goes or changes under a finger is black, white and dot patterns, so the screen can use its fast refresh. Nothing is animated.
+- **The stock interface is still there.** The new one is a single setting, "New home, menus and reading bars". With it off, KOReader looks and works as it always has. If a new screen fails to build, the stock screen for that step opens in its place.
 
 ## Screenshots
 
-<a href="https://github.com/koreader/koreader-artwork/raw/master/koreader-menu.png"><img src="https://github.com/koreader/koreader-artwork/raw/master/koreader-menu-thumbnail.png" alt="" width="200px"></a>
-<a href="https://github.com/koreader/koreader-artwork/raw/master/koreader-footnotes.png"><img src="https://github.com/koreader/koreader-artwork/raw/master/koreader-footnotes-thumbnail.png" alt="" width="200px"></a>
-<a href="https://github.com/koreader/koreader-artwork/raw/master/koreader-dictionary.png"><img src="https://github.com/koreader/koreader-artwork/raw/master/koreader-dictionary-thumbnail.png" alt="" width="200px"></a>
+Taken with the emulator at the Clara BW's size (1072 by 1448, 16 greys), with public-domain books.
 
-## Installation
+<table>
+  <tr>
+    <td><img src="doc/readme/home.png" width="200" alt="Home: the book being read, recent books, and rows for All books, Collections, Folders and History"></td>
+    <td><img src="doc/readme/all-books.png" width="200" alt="All books: a list of books with covers, progress and filters by status"></td>
+    <td><img src="doc/readme/book-actions.png" width="200" alt="A book's actions, open from the dots on its row"></td>
+    <td><img src="doc/readme/reading-bars.png" width="200" alt="The reading bars over a page of a book"></td>
+  </tr>
+  <tr>
+    <td>Home</td>
+    <td>All books</td>
+    <td>A book's actions</td>
+    <td>The reading bars</td>
+  </tr>
+  <tr>
+    <td><img src="doc/readme/text-menu.png" width="200" alt="The Text menu: font, size, margins and line spacing"></td>
+    <td><img src="doc/readme/screen-appearance.png" width="200" alt="Screen appearance: screen light, brightness, warmth and night mode"></td>
+    <td><img src="doc/readme/contents.png" width="200" alt="The contents page of a book, with its scroll bar"></td>
+    <td><img src="doc/readme/question.png" width="200" alt="A question as a box over the page, with three choices and one OK"></td>
+  </tr>
+  <tr>
+    <td>Text</td>
+    <td>Screen appearance</td>
+    <td>Contents</td>
+    <td>A question</td>
+  </tr>
+</table>
 
-Please follow the model specific steps for your device:
+## What to expect
 
-[Android](https://github.com/koreader/koreader/wiki/Installation-on-Android-devices) •
-[Cervantes](https://github.com/koreader/koreader/wiki/Installation-on-BQ-devices) •
-[Kindle](https://github.com/koreader/koreader/wiki/Installation-on-Kindle-devices) •
-[Kobo](https://github.com/koreader/koreader/wiki/Installation-on-Kobo-devices) •
-[Linux](https://github.com/koreader/koreader/wiki/Installation-on-desktop-linux) •
-[Pocketbook](https://github.com/koreader/koreader/wiki/Installation-on-PocketBook-devices) •
-[reMarkable](https://github.com/koreader/koreader/wiki/Installation-on-Remarkable)
+- **AI-generated code.** Everything that differs from KOReader was written by AI coding agents, and each pull request says so. One person decides what gets built and judges it on the device.
+- **One device.** Sizes, type and refresh choices are made for the Kobo Clara BW. The interface scales on other screens, and nobody has tried it on one.
+- **A work in progress.** Many screens are still KOReader's own, and they look it: text entry and the keyboard, long lists such as History and bookmarks, the dictionary window, and most of what plugins draw.
+- **No releases.** There is nothing to download. See below for how it gets onto a device.
+- **Not headed upstream.** The fork changes KOReader's defaults for one person's reading. Nothing here is proposed to KOReader.
 
+## Running it
 
-## Development
+It builds the way KOReader does. Start with [Setting up a build environment](doc/Building.md) and [Building targets](doc/Building_targets.md).
 
-[Setting up a build environment](doc/Building.md) •
-[Collaborating with Git](doc/Collaborating_with_Git.md) •
-[Building targets](doc/Building_targets.md) •
-[Porting](doc/Porting.md) •
-[Developer docs](http://koreader.rocks/doc/)
+On a Kobo that already runs a matching build of KOReader, the fork's Lua files can be copied over it from a computer. `tools/kobo-dev.sh` does that over SSH, and it can also restart KOReader, take a screenshot, and put the device to sleep and wake it. [Working in this repo](doc/Working_in_this_fork.md) has the steps, under "Developer mode".
 
-This fork: [Working in this repo](doc/Working_in_this_fork.md).
+Then turn on "New home, menus and reading bars" in KOReader's settings menu and restart.
 
-## Support
+## Reading more
 
-KOReader is developed and supported by volunteers all around the world. There are many ways you can help:
+- [Interface leans](doc/Interface_leans.md): how the fork's interface is meant to look and behave, and why. Read it before changing anything a reader sees.
+- [Working in this repo](doc/Working_in_this_fork.md): where the new interface lives in the code, how to run the emulator from a worktree, and how the screenshots and their pixel checks are made.
+- [The original README](https://github.com/koreader/koreader/blob/master/README.md): what KOReader is, the devices and formats it supports, and how to install it.
 
-- [fix bugs][link-issues-bugs] and [implement new features][link-issues-features]
-- [translate the program into your language][link-weblate] or improve an existing translation
-- document lesser-known features on the [wiki][link-wiki]
-- help others with your knowledge on the [forum][link-forum]
+## Thanks and licence
 
-Right now we only support [liberapay](https://liberapay.com/KOReader) donations.
-
-## Contributors
-
-[![Last commit][badge-last-commit]][link-gh-commits]
-[![Commit activity][badge-commit-activity]][link-gh-insights]
-
-[badge-bountysource]:https://img.shields.io/bountysource/team/koreader/activity?color=red
-[badge-circleci]:https://circleci.com/gh/koreader/koreader.svg?style=shield
-[badge-coverage]:https://codecov.io/gh/koreader/koreader/branch/master/graph/badge.svg
-[badge-commit-activity]:https://img.shields.io/github/commit-activity/m/koreader/koreader
-[badge-gitter]:https://img.shields.io/gitter/room/koreader/koreader?color=red
-[badge-last-commit]:https://img.shields.io/github/last-commit/koreader/koreader?color=orange
-[badge-license]:https://img.shields.io/github/license/koreader/koreader
-[badge-release]:https://img.shields.io/github/release/koreader/koreader.svg
-[badge-mobileread]:https://img.shields.io/badge/forum-on_mobileread-lightgrey
-[badge-weblate]:https://hosted.weblate.org/widgets/koreader/-/koreader/svg-badge.svg
-
-[link-bountysource]:https://www.bountysource.com/teams/koreader
-[link-circleci]:https://circleci.com/gh/koreader/koreader
-[link-coverage]:https://codecov.io/gh/koreader/koreader
-[link-forum]:http://www.mobileread.com/forums/forumdisplay.php?f=276
-[link-gh-commits]:https://github.com/koreader/koreader/commits/master
-[link-gh-insights]:https://github.com/koreader/koreader/pulse
-[link-gh-releases]:https://github.com/koreader/koreader/releases
-[link-gitter]:https://gitter.im/koreader/koreader
-[link-issues-bugs]:https://github.com/koreader/koreader/issues?q=is%3Aopen+is%3Aissue+label%3Abug
-[link-issues-features]:https://github.com/koreader/koreader/issues?q=is%3Aopen+is%3Aissue+label%3Aenhancement
-[link-weblate]:https://hosted.weblate.org/engage/koreader/?utm_source=widget
-[link-wiki]:https://github.com/koreader/koreader/wiki
-[link-wiki-zip]:https://github.com/koreader/koreader/wiki/ZIP
+All of this stands on KOReader and the people who wrote it. The fork keeps KOReader's licence, the [GNU Affero General Public License, version 3](COPYING).
