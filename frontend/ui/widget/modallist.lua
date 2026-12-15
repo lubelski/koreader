@@ -4,7 +4,8 @@ from. Rows are the menus' row kinds (@{ui.widget.menulayerrow}), so type and mar
 the menus.
 
 * `ModalList.values{ title, rows = { { key, value, separator = bool }, ... } }`: read
-  values, one "Done".
+  values. It only shows them, so it has no footer: the close mark (or a tap on the
+  shade) closes it.
 * `ModalList.arrange{ title, items = { { text = }, ... }, on_move = function(items) end }`:
   up and down on each row; each move applies at once (`on_move`), one "Done".
 * `ModalList.pick{ title, items = { { id, text }, ... }, current = id, search_hint,
@@ -107,7 +108,7 @@ ModalList.MAX_ROWS = 10
 
 function ModalList.values(o, into)
     local content = setmetatable({ rows = o.rows }, Values)
-    return wrap({ title = o.title, subtitle = o.subtitle, closing = "done", content = content,
+    return wrap({ title = o.title, subtitle = o.subtitle, closing = "done", footer = false, content = content,
         on_done = o.on_done, on_closed = o.on_closed }, into)
 end
 

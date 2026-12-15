@@ -68,8 +68,21 @@ function BookInfo:addToMainMenu(menu_items)
     }
 end
 
--- Shows book information.
+-- Shows book information. With the new interface on, as a box
+-- (apps/filemanager/bookinformationbox); if that fails, or the file is gone, the stock page.
 function BookInfo:show(doc_settings_or_file, book_props)
+    local UnifiedInterface = require("ui/unifiedinterface")
+    if UnifiedInterface.isEnabled() then
+        local shown = UnifiedInterface.try("the book information box", function()
+            return require("apps/filemanager/bookinformationbox").show(self, doc_settings_or_file, book_props)
+        end)
+        if shown then return end
+    end
+    self:showStock(doc_settings_or_file, book_props)
+end
+
+-- Shows book information on the stock page: every key and value, some editable.
+function BookInfo:showStock(doc_settings_or_file, book_props)
     self.prop_updated = nil
     self.summary_updated = nil
     local kv_pairs = {}
@@ -519,7 +532,7 @@ function BookInfo:updateBookInfo(file, book_props, prop_updated, prop_value_old)
         metadata_value_old = prop_value_old,
     }
     self.kvp_widget:onClose()
-    self:show(file, book_props)
+    self:showStock(file, book_props)
 end
 
 function BookInfo:setCustomCover(file, book_props)
@@ -751,7 +764,7 @@ function BookInfo:editSummary(doc_settings_or_file, book_props)
                     BookList.setBookInfoCacheProperty(doc_settings_or_file:readSetting("doc_path"), "rating", summary.rating)
                     self.summary_updated = true
                     self.kvp_widget:onClose()
-                    self:show(doc_settings_or_file, book_props)
+                    self:showStock(doc_settings_or_file, book_props)
                 end,
             })
         end
@@ -781,7 +794,7 @@ function BookInfo:editSummary(doc_settings_or_file, book_props)
                         BookList.setBookInfoCacheProperty(doc_settings_or_file:readSetting("doc_path"), "been_opened", true)
                         self.summary_updated = true
                         self.kvp_widget:onClose()
-                        self:show(doc_settings_or_file, book_props)
+                        self:showStock(doc_settings_or_file, book_props)
                     end,
                 },
             },
@@ -832,7 +845,7 @@ function BookInfo:showNotebookFileDialog(notebook_file, doc_settings_or_file, bo
             self.summary_updated = true -- refresh FM
         end
         self.kvp_widget:onClose()
-        self:show(doc_settings_or_file, book_props)
+        self:showStock(doc_settings_or_file, book_props)
     end
 
     local button_dialog

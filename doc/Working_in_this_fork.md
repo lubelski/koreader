@@ -205,6 +205,26 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   `KeyValuePage` or short `SortWidget` into a modal from inside the stock widget's
   `init`, so none of their callers change; the widget object stays the one its
   callbacks receive. `translator.lua` opens its language lists as a long pick.
+- A box's place and footer: `ModalBox` is centred and has a footer unless told
+  otherwise. `design_top` and `design_bottom` (design units) fix its top and foot, and
+  its content then gets all the room between them whatever height it asks for;
+  `footer = false` drops the footer and the rule over it (the box's own border closes
+  it). A box that only shows something has no footer: `ModalList.values` (so every
+  short stock `KeyValuePage` it takes over) and a book's Information. A box that sets or
+  asks something keeps its cells.
+- A book's Information: `frontend/apps/filemanager/bookinformationbox.lua`, opened from
+  the top of `BookInfo:show` (`filemanagerbookinfo.lua`) through `UnifiedInterface.try`,
+  so the library's book actions, the reader's menu (More, Book information) and every
+  stock caller get it; the old page is `BookInfo:showStock`, which its own edit flows
+  call again. `factsFrom` turns plain values into the groups of facts (specs in
+  `spec/unit/bookinformationbox_spec.lua`), `gather` reads them for a file. A deleted
+  book (no file) still gets the stock page. The content is laid out as one tall column
+  of pieces (a text line, a rule, a label), with the places a page may start; a page is
+  a row of a `ScrollList` (`per_page = 1`, the row as tall as the body), which keeps the
+  house paging and thin bar. Two `ScrollList` options came with it: `rail_x`, for a
+  bar that is not at the screen's right edge, and `control = false`, for no wider
+  control. A wrapped line is painted from its `TextBoxWidget`'s own render (`_bb`,
+  `line_height_px` a line), so a paragraph can break between pages.
 - Messages and questions: `frontend/ui/widget/toast.lua` (the toast) and
   `messagebox.lua` (Confirm, Choose, Error and Note boxes, on `ModalBox`).
   `messagetakeovers.lua` turns a stock `ConfirmBox`, `MultiConfirmBox`, `InfoMessage`
@@ -250,6 +270,15 @@ the bars, scrolls it to the top, shows the scroll control, pages down, and taps 
 entry, with pixel checks for the control and the page turn. If
 `renders/contents-before-this-change/` holds an earlier run's PNGs (copy them there by
 hand), it also checks each frame against them, pixel for pixel.
+
+`tools/library-render.sh list` ends with a book's Information: on the first book on
+All books' first page whose box fits one screen (found by building each box unseen),
+on the book with the longest title and its second page, on the same book with a
+description added for the render (no book in the template has one), and from the
+reader's menu. Its checks: the box is placed as drawn with no cells, the title drawn
+is the whole title, and closing restores the list, and the bars, exactly. Tapping
+Information closes the book's actions, as any dialog row does, so the screen under
+the box is the list.
 
 `tools/library-render.sh list` opens All books, swipes up a page and left (nothing),
 shows the scroll control from the right edge and pages down with its arrow, swipes past

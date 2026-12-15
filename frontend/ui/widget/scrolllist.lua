@@ -64,7 +64,9 @@ A list of `rows`; `on_select(i, pos)` runs on a tap on row `i`.
   page, else as many as fit); `paint_row(bb, row, rect, i)`; `on_scroll()`, after the
   list moves to another page; `row_keeps(pos)`, true where a touch in the bar's strip
   at the right edge belongs to the row under it (a control on the row) while the bar
-  is at rest.
+  is at rest; `rail_x`, where the bar at rest stands (its left edge) when the list is
+  not the screen's width (a box's body); `control = false`, no wider control: the
+  bar only shows where the list is, and a touch at the edge is a touch on the list.
 ]]
 function ScrollList.new(rows, on_select, o)
     return setmetatable({ rows = rows, on_select = on_select, first = 1, control_shown = false,
@@ -127,7 +129,8 @@ end
 function ScrollList:restRail()
     local r = D.rest
     local top = self.rect.y + line(1)
-    return Geom:new{ x = px(r.rail_x), y = top, w = px(r.rail_w), h = self.rect.y + self.rect.h - px(r.bottom_pad) - top }
+    return Geom:new{ x = self.options.rail_x or px(r.rail_x), y = top, w = px(r.rail_w),
+        h = self.rect.y + self.rect.h - px(r.bottom_pad) - top }
 end
 
 function ScrollList:proportion(rail, min_h)
@@ -251,7 +254,7 @@ end
 
 -- Where a touch at `pos` falls: "control", "edge" (the bar at rest) or "list".
 function ScrollList:zoneAt(pos)
-    if not self:scrolls() then return "list" end
+    if not self:scrolls() or self.options.control == false then return "list" end
     if self.control_shown and self:controlBox():contains(pos) then return "control" end
     if not self.control_shown and pos.x >= self.rect.x + self.rect.w - px(D.rest.touch_w)
             and not (self.options.row_keeps and self.options.row_keeps(pos)) then

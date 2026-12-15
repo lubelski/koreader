@@ -339,6 +339,55 @@ describe("Library book list", function()
         end
     end
 
+    describe("a book's Information", function()
+        local BookInformationBox, KeyValuePage
+        setup(function()
+            BookInformationBox = require("apps/filemanager/bookinformationbox")
+            KeyValuePage = require("ui/widget/keyvaluepage")
+        end)
+        after_each(function() BookInformationBox.fail_for_test = nil end)
+
+        local function information(file)
+            local items = LibraryBookActions.items(fm, { file = file, title = "Romeo and Juliet" },
+                { open = function() end, changed = function() end })
+            for _, item in ipairs(items) do
+                if item.text == "Information" then return item end
+            end
+        end
+
+        it("opens as a box with the new interface on", function()
+            local file, done = bookCopy()
+            information(file).callback()
+            local box = topWidget()
+            assert.are.equal("bookinformation", box.name)
+            assert.are.equal(require("ui/widget/modalbox"), getmetatable(box))
+            assert.are.equal(0, #box.buttons)
+            assert.are.equal(file, box.content.facts.file)
+            box:onClose()
+            done()
+        end)
+
+        it("opens the stock page with the new interface off", function()
+            local file, done = bookCopy()
+            UnifiedInterface.setEnabled(false)
+            information(file).callback()
+            local page = topWidget()
+            assert.are.equal(KeyValuePage, getmetatable(page))
+            UIManager:close(page)
+            done()
+        end)
+
+        it("falls back to the stock page when the box fails", function()
+            local file, done = bookCopy()
+            BookInformationBox.fail_for_test = true
+            information(file).callback()
+            local page = topWidget()
+            assert.are.equal(KeyValuePage, getmetatable(page))
+            UIManager:close(page)
+            done()
+        end)
+    end)
+
     -- The prompt for a collection's name (the stock keyboard sits over it), and a press
     -- of one of its buttons.
     local function namePrompt()
