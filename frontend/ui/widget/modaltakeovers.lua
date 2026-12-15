@@ -171,7 +171,8 @@ end
 
 --- Whether a key-value page's content suits a modal: few rows, plain short values, no links.
 function ModalTakeovers.valuesFit(page)
-    if page.callback_return or page.return_button or page.title_bar_left_icon or page.width or page.height then
+    if page.keep_stock or page.callback_return or page.return_button or page.title_bar_left_icon or page.width
+            or page.height then
         return false
     end
     local rows = 0
@@ -207,8 +208,10 @@ end
 
 -- The sort screen --------------------------------------------------------------------------
 
+-- Long key-value pages and long sort screens become pages (ui/widget/pagetakeovers). A
+-- sort screen that toggles its items, or is a pick, stays stock, short or long.
 function ModalTakeovers.arrangeFits(sort)
-    return sort.item_table ~= nil and #sort.item_table > 0 and #sort.item_table <= ModalTakeovers.MAX_ROWS
+    return require("ui/widget/pagetakeovers").arrangeSuits(sort) and #sort.item_table <= ModalTakeovers.MAX_ROWS
 end
 
 function ModalTakeovers.adoptSortWidget(sort)

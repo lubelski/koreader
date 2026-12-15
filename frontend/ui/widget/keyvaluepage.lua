@@ -303,6 +303,8 @@ local KeyValuePage = FocusManager:extend{
 function KeyValuePage:init()
     -- With the new interface on, this may become one of its modals (ui/widget/modaltakeovers).
     if require("ui/widget/modaltakeovers").adoptKeyValuePage(self) then return end
+    -- ...or, when it is long or its rows can be tapped, a page (ui/widget/pagetakeovers).
+    if require("ui/widget/pagetakeovers").adoptKeyValuePage(self) then return end
     local screen_w = Screen:getWidth()
     local screen_h = Screen:getHeight()
     self.show_parent = self.show_parent or self

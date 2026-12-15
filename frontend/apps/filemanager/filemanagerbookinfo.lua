@@ -283,6 +283,7 @@ Source (print edition):
         value_overflow_align = "right",
         kv_pairs = kv_pairs,
         values_lang = values_lang,
+        keep_stock = true, -- with the new interface on, a book's Information is its own box; this page stays stock
         close_callback = function()
             self.custom_doc_settings = nil
             self.custom_book_cover = nil

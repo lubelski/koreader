@@ -188,6 +188,21 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   `ScrollList.new(rows, on_select, { row_h, top_pad, per_page, paint_row, on_scroll })`,
   set `list.page` to an object with `refresh(rect)`, call `layout(rect)`, and pass it
   the gestures (the book list does this).
+- Long values and long arrange lists: `frontend/ui/widget/pagetakeovers.lua` turns a
+  stock `KeyValuePage` that the modal of values does not take (long, or with rows that
+  can be tapped) into a `PageScreen` of values, and a `SortWidget` too long for the
+  arrange box into a page of rows with up and down. The values' body lays the entries
+  out one under another (two lines for a key and value too wide for one), breaks them
+  into pages that never split an entry, and makes each page a row of a `ScrollList`
+  (`per_page = 1`), as a book's Information does. A row's callback gets
+  `(kv_page, item)` with `key`, `value` and `kv_pairs_idx`, as the stock page gave it;
+  `removeKeyValueItem` works. A page made with `callback_return` goes back to the page
+  closed just before it (its name is the way back's), and a page closed with
+  `UIManager:close` and shown again is laid out again. A sort list that toggles its
+  items (`checked_func`), has hold actions or is a pick (`sort_disabled`) stays stock,
+  short or long (`PageTakeovers.arrangeSuits`). A `KeyValuePage` with `keep_stock`
+  stays stock: `BookInfo:showStock` sets it. Specs:
+  `spec/unit/longvaluesandarrange_spec.lua`.
 - The Text menu: `frontend/ui/textmenu.lua`, a layered menu opened by "Aa" for a
   reflowable book (`TextMenu.isFor`; PDFs and other fixed layouts keep the stock bottom
   panel). Each control sets a stock option the way `configdialog.lua` does:
@@ -246,6 +261,18 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   it). A box that only shows something has no footer: `ModalList.values` (so every
   short stock `KeyValuePage` it takes over) and a book's Information. A box that sets or
   asks something keeps its cells.
+- Full-screen stock lists (`Menu`): `frontend/ui/widget/listtakeovers.lua` turns a menu
+  into a page with the scroll list from the first line of `Menu:init`, and the menu keeps
+  its class: its one child is the `PageScreen`, `menu._list_page` holds the page's state,
+  and `Menu:updateItems`, `onNextPage`, `onPrevPage`, `onShowGotoDialog` and
+  `getFirstVisibleItemIndex` hand over to it when that is set. `menu.title_bar` is a stand-in
+  (callers set titles through it and hang their own menus from `title_bar.left_button.image.dimen`,
+  which is the page's dots). The page is not a window, so it repaints through the window
+  that holds the menu (`ListPage:window()`; some callers wrap the menu in a container).
+  `ListTakeovers.suits` says which menus stay stock; a caller can ask for the stock list
+  with `stock_list = true` (the Contents and the bookmarks do). A menu may say an item
+  goes deeper with `itemGoesDeeper(item)` (the OPDS browser does). `PageScreen` has an
+  optional `on_dots(cell)` for a page's own dots. Specs: `spec/unit/listpages_spec.lua`.
 - A book's Information: `frontend/apps/filemanager/bookinformationbox.lua`, opened from
   the top of `BookInfo:show` (`filemanagerbookinfo.lua`) through `UnifiedInterface.try`,
   so the library's book actions, the reader's menu (More, Book information) and every
@@ -282,6 +309,14 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   `self:callback(self)`, so its callback gets the widget twice; a renamed Close
   ("Disable") is a row of its own and the close mark then only closes. Specs:
   `spec/unit/datesandchoices_spec.lua`.
+- Long text: `frontend/ui/widget/texttakeovers.lua` turns a stock `TextViewer` into a
+  page from inside its `init` (the same pattern; the module's header lists what stays
+  stock: HTML and Markdown, an `anchor`ed note, a `modal` viewer, an unnamed symbol
+  label). The body is `frontend/ui/widget/textpage.lua`: a `TextBoxWidget` one page
+  tall, so only the page on screen is rendered, on a `ScrollList` with one row a page.
+  The viewer's and the caller's buttons are a layered menu behind the page's dots,
+  `PageScreen`'s `on_dots`, lit at the tap by the text page itself. Sizes follow the
+  stock viewer's font size setting (20 is the house's 14.5).
 
 `tools/library-render.sh modals` renders each modal over a page and the home, and the
 stock screens with the new interface off. `tools/readingbars-render.sh` opens the light
@@ -308,6 +343,26 @@ its default and Disable rows, five parts in two rows, and the night-mode questio
 a short pick (a tap moves the mark and repaints only the two rows); then each stock
 widget with the new interface off.
 
+`tools/library-render.sh lists` (scenes in `tools/listpages-render.lua`) shows the
+collections list, Advanced settings and the OPDS catalog's first list with the new
+interface off, opens the "reading now" book and shows a search's results the same way,
+then all four again as pages, with a row's dots, the page's dots, a page down and a made-up
+list going a level deeper and back, and writes each stock list beside its page
+(`30-` to `33-`). Its checks: a page down changes nothing above the list, back up a level
+and closing restore the frame exactly. The stock frames come first, so the same scenes on
+master's code give comparable frames: copy them to `renders/lists-before-this-change/` and
+it checks each stock list pixel for pixel. The OPDS scenes need no network
+(`NetworkMgr.runWhenConnected` is a no-op there).
+
+`tools/library-render.sh text-viewer` (scenes in `tools/textviewer-render.lua`) draws
+three texts with the stock viewer and then as pages: Stave One of A Christmas Carol
+(taken from the template's book and written to a `.txt` in the copy), a stylesheet in
+fixed-width type, and a catalogue's download dialog with its buttons behind the dots.
+It pages, shows the control, opens the dots and finds a word, checks that each step
+changes nothing outside its own part, and saves `pair-*.png`, stock and page side by
+side. The stock viewer titles a file with its whole path, so the script gives it the
+file's name: a render must not show a local path.
+
 `tools/library-render.sh opening` forces the slow path (a threshold of 0) and grabs
 the wait screen from the `BookWait.on_painted` hook, since the emulator opens books in
 a tenth of a second. It then paints the wait's mark at three fills and checks that
@@ -324,6 +379,14 @@ the bars, scrolls it to the top, shows the scroll control, pages down, and taps 
 entry, with pixel checks for the control and the page turn. If
 `renders/contents-before-this-change/` holds an earlier run's PNGs (copy them there by
 hand), it also checks each frame against them, pixel for pixel.
+
+`tools/library-render.sh long-values-and-arrange` shows, over the home, a long page of
+values whose rows open something and have hold actions (a swipe turns its page,
+changing nothing in the bar; its dots run the hold action; a tap runs the callback),
+the gestures overview with long values (headings bold, values on a second line, one
+cut), and a long arrange list (a move repaints only its two rows; a move off the page
+turns to it); closing restores the home exactly. Then the stock screens with the new
+interface off.
 
 `tools/library-render.sh list` ends with a book's Information: on the first book on
 All books' first page whose box fits one screen (found by building each box unseen),

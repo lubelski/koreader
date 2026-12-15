@@ -705,6 +705,8 @@ function Menu:_recalculateDimen(no_recalculate_dimen)
 end
 
 function Menu:init()
+    -- The new interface's page with the scroll list, when it suits (ui/widget/listtakeovers.lua).
+    if require("ui/widget/listtakeovers").adoptMenu(self) then return end
     self.show_parent = self.show_parent or self
     self.item_table = self.item_table or {}
     self.item_table_stack = {}
@@ -1078,6 +1080,7 @@ function Menu:updatePageInfo(select_number)
 end
 
 function Menu:updateItems(select_number, no_recalculate_dimen)
+    if self._list_page then return self._list_page:update() end
     local old_dimen = self.dimen and self.dimen:copy()
     -- self.layout must be updated for focusmanager
     self.layout = {}
@@ -1369,6 +1372,10 @@ function Menu:goToMenuItemMatching(search_string, goto_letter)
 end
 
 function Menu:onShowGotoDialog()
+    if self._list_page then
+        self._list_page:showFind()
+        return true
+    end
     if self.page_info_text and self.page_info_text.hold_input then
         self.page_info_text:onInput(self.page_info_text.hold_input)
     end
@@ -1420,11 +1427,13 @@ function Menu:onMenuHold(item)
 end
 
 function Menu:onNextPage()
+    if self._list_page then return self._list_page:turn(1) end
     local page = self.page < self.page_num and self.page + 1 or 1 -- cycle for swipes only
     return self:onGotoPage(page)
 end
 
 function Menu:onPrevPage()
+    if self._list_page then return self._list_page:turn(-1) end
     local page = self.page > 1 and self.page - 1 or self.page_num -- cycle for swipes only
     return self:onGotoPage(page)
 end
@@ -1570,6 +1579,7 @@ function Menu:onLeftButtonHold() -- to be overridden and implemented by the call
 end
 
 function Menu:getFirstVisibleItemIndex()
+    if self._list_page then return self._list_page:firstVisible() end
     return self.item_group[1] and self.item_group[1].idx or 1
 end
 

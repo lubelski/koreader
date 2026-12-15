@@ -96,6 +96,8 @@ local TextViewer = InputContainer:extend{
 }
 
 function TextViewer:init(reinit)
+    -- With the new interface on, this may become its page of text (ui/widget/texttakeovers).
+    if not reinit and require("ui/widget/texttakeovers").adoptTextViewer(self) then return end
     local screen_w = Screen:getWidth()
     local screen_h = Screen:getHeight()
 
