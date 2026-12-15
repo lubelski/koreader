@@ -899,6 +899,7 @@ function ReaderToc:onShowToc()
     --       This yields *slightly* better alignment between state & mandatory (in terms of effective margins).
     local button_size = self.expand_button:getSize()
     local toc_menu = Menu:new{
+        stock_list = true, -- the new interface's contents page is ui/contentspage.lua
         title = self:getTitle(),
         subtitle = self.search_string and T(_("Query: %1"), self.search_string)
                                        or T(_("Current page: %1"), self.ui.bookinfo:expandString("%c")),
