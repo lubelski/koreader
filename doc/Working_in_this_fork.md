@@ -422,6 +422,18 @@ the reader. When it is on:
   it runs; `developer_mode_ssh` says whether it starts with KOReader), Restart
   KOReader (at once), Take a screenshot (to KOReader's screenshot folder, as
   `developer_<date>.png`), and Developer mode, which turns it all off.
+- **Menu drawing** (`developer_menu_drawing`, in the developer menu after SSH server):
+  an experiment in how a layered menu asks the screen to show it, to be judged on the
+  device. As now (the house way, "ui" everywhere); 1-bit ("fast" while the menu is
+  open, "ui" where a layer, a tooltip or the menu closes); 1-bit, then sharpen (as
+  1-bit, then one "ui" refresh of the regions touched, with no repaint,
+  `LayeredMenu.SHARPEN_DELAY` after the last change); White first (a layer that opens
+  is sent first as a white box with its border in "fast", then drawn whole in "ui").
+  `DeveloperMode.menuDrawing()` says which is in force ("as_now" while developer mode
+  is off); `LayeredMenu:refresh(region, kind)` is where it acts. The emulator draws
+  every mode the same, so `spec/unit/layeredmenu_spec.lua` ("menu drawing") records
+  each `UIManager:setDirty` with a mode, and each `forceRePaint`, by wrapping them,
+  and checks what is asked of the screen.
 
 What can still take the device or its Wi-Fi down, from the code, and what Keep awake
 does about each: before Keep awake, the hold applied only on power; on a Clara BW (MTK) a suspend request while plugged in still runs KOReader's
@@ -490,7 +502,8 @@ runs its last argument with `sh -c` here, with `/tmp/koreader-developer-mode` an
 Renders of the mark and its menu: `tools/library-render.sh developer-mode <library
 template>` (scenes in `tools/developermode-render.lua`): the home and the reading bars
 with the mark off and on, the mark lit at the tap (grabbed by wrapping
-`DeveloperMenu.show`, before the menu is drawn), the menu open, and closed again. With
+`DeveloperMenu.show`, before the menu is drawn), the menu open, Menu drawing open on
+the home (`04b-home-menu-drawing.png`), and closed again. With
 no dropbear in the emulator, the SSH server row is drawn disabled.
 
 ONE-BIT TRIAL: the developer menu has a "1-bit menu" switch (`developer_one_bit_menu`,

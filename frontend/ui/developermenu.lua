@@ -7,6 +7,9 @@ A layered menu (@{ui.widget.layeredmenu}) with:
 * Keep awake: no standby or suspend on its own, and Wi-Fi kept up, on power or not.
 * Remote requests: the once-a-second look for restart and screenshot requests.
 * SSH server: running or not; while it runs, its address in place of On.
+* Menu drawing: an experiment, one layer deeper, in how layered menus ask the screen
+  to show them (`DeveloperMode.menuDrawing`): As now, 1-bit, 1-bit then sharpen, White
+  first. The choice applies from the next refresh, this menu's included.
 * Restart KOReader, at once.
 * Take a screenshot: once the menu is gone, the screen goes to KOReader's screenshot
   folder.
@@ -26,6 +29,31 @@ local DeveloperMenu = {}
 
 -- The popover's width, in design units.
 DeveloperMenu.DESIGN_W = 300
+
+-- What each way of drawing menus is called in the menu.
+function DeveloperMenu.menuDrawingLabel(way)
+    local labels = {
+        as_now = _("As now"),
+        one_bit = _("1-bit"),
+        one_bit_then_sharpen = _("1-bit, then sharpen"),
+        white_first = _("White first"),
+    }
+    return labels[way]
+end
+
+-- The choose-one rows under Menu drawing.
+local function menuDrawingItems()
+    local items = {}
+    for _, way in ipairs(DeveloperMode.MENU_DRAWINGS) do
+        table.insert(items, {
+            text = DeveloperMenu.menuDrawingLabel(way),
+            radio = true,
+            checked_func = function() return DeveloperMode.menuDrawing() == way end,
+            callback = function() DeveloperMode.setMenuDrawing(way) end,
+        })
+    end
+    return items
+end
 
 --[[--
 The menu's rows, for `ui` (a ReaderUI or FileManager, for its screenshot folder).
@@ -52,6 +80,11 @@ function DeveloperMenu.items(ui, holder)
                 if DeveloperMode.isSSHRunning() then return DeveloperMode.address() end
             end,
             callback = function() DeveloperMode.setSSH(not DeveloperMode.isSSHRunning()) end,
+        },
+        {
+            text = _("Menu drawing"),
+            value_func = function() return DeveloperMenu.menuDrawingLabel(DeveloperMode.menuDrawing()) end,
+            sub_item_table_func = menuDrawingItems,
             separator = true,
         },
         {

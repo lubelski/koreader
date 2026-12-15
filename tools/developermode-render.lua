@@ -4,9 +4,10 @@
 -- do not load it on a device.
 --
 -- Draws each screen with developer mode off, then on, then with the mark tapped: lit at
--- the tap, then its menu open, then closed. Saves PNGs in 16 greys like the Clara BW's
--- screen, and checks that only the mark's own pixels change, that the tap lights only
--- the mark's cell, and that closing the menu restores the frame.
+-- the tap, then its menu open (on the home, also with Menu drawing open on its four
+-- rows), then closed. Saves PNGs in 16 greys like the Clara BW's screen, and checks
+-- that only the mark's own pixels change, that the tap lights only the mark's cell, and
+-- that closing the menu restores the frame.
 local Blitbuffer = require("ffi/blitbuffer")
 local DeveloperMode = require("ui/developermode")
 local Device = require("device")
@@ -198,7 +199,21 @@ local steps = {
         say("home: what the tap lit before the menu was drawn (want the mark's cell only):",
             changed(grabs["02-home-developer-mode-on"], grabs["03-home-mark-lit-at-the-tap"]))
         shoot("04-home-developer-menu")
-        FM().libraryhome.developer_menu:closeAll()
+        -- Open Menu drawing, the experiment's row, one layer deeper.
+        local first = FM().libraryhome.developer_menu.layers[1]
+        for i, item in ipairs(first.item_table) do
+            if item.text == "Menu drawing" then tapIn(first:rowRect(i)) end
+        end
+    end,
+    function()
+        local menu = FM().libraryhome.developer_menu
+        local rows = {}
+        for _, item in ipairs(menu.layers[2] and menu.layers[2].item_table or {}) do
+            table.insert(rows, item.text .. (item.checked_func() and " (chosen)" or ""))
+        end
+        say("home: Menu drawing's rows (want four, As now chosen):", table.concat(rows, ", "))
+        shoot("04b-home-menu-drawing")
+        menu:closeAll()
     end,
     function()
         shoot("05-home-menu-closed")
@@ -281,6 +296,27 @@ local steps = {
         tapRowNamed("Keep awake")
     end,
     function()
+        recordRefreshes()
+        tapRowNamed("Menu drawing") -- a deeper layer, with choose-one rows
+    end,
+    function()
+        sayRefreshes("1-bit trial: refreshes when a deeper layer opened (want fast, over it and its row):")
+        shoot("17b-home-one-bit-menu-drawing")
+        local menu = devMenu()
+        local first, sub = menu.layers[1], menu.layers[2]
+        if sub then
+            say("1-bit trial: the deeper layer's rectangle on the 16 px grid (want true):", onGrid(sub:outerRegion()))
+            say("1-bit trial: grey pixels in the deeper layer's rectangle, and the first's (want 0 0):",
+                greysOnScreen(sub:outerRegion()), greysOnScreen(first:outerRegion()))
+            saveCrop("17b-home-one-bit-menu-drawing", cropRect(sub:outerRegion():combine(first:outerRegion())), 2)
+        else
+            say("1-bit trial: Menu drawing opened no deeper layer")
+        end
+        recordRefreshes()
+        tap(first.x + first.w - 8, first.y + 8) -- the first layer's title: closes the deeper one
+    end,
+    function()
+        sayRefreshes("1-bit trial: refreshes when the deeper layer closed (want ui where it was, fast for its row):")
         recordRefreshes()
         devMenu():closeAll()
     end,

@@ -175,15 +175,17 @@ end
 --[[--
 The layered menu's refresh, for a 1-bit menu: `region` grown to the grid, and "fast"
 where it lies inside a 1-bit layer (the menu's own pixels, black and white), "ui" where
-it shows anything else (the page, after a layer closes) or while a tooltip is up.
+something closes (`kind` "close": the page shows again), where it shows anything but
+the menu, or while a tooltip is up. The developer menu's "Menu drawing" choice does not
+apply to a 1-bit menu: no white-first pass and no sharpening.
 ]]
-function OneBitMenu.refresh(menu, region)
+function OneBitMenu.refresh(menu, region, kind)
     local snapped = OneBitMenu.snap(region)
-    UIManager:setDirty("all", OneBitMenu.modeFor(menu, snapped), snapped)
+    UIManager:setDirty("all", OneBitMenu.modeFor(menu, snapped, kind), snapped)
 end
 
-function OneBitMenu.modeFor(menu, rect)
-    if menu.tooltip then return "ui" end
+function OneBitMenu.modeFor(menu, rect, kind)
+    if kind == "close" or menu.tooltip then return "ui" end
     for _, layer in ipairs(menu.layers) do
         if layer.one_bit and layer:outerRegion():contains(rect) then
             return OneBitMenu.OPEN_MODE

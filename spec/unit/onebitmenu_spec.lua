@@ -285,6 +285,21 @@ describe("1-bit developer menu (trial)", function()
             assert.are.same(region, closing[1].region)
         end)
 
+        it("asks for fast whatever Menu drawing says: no white-first pass, no sharpening", function()
+            G_reader_settings:makeTrue(OneBitMenu.SETTING)
+            for _, way in ipairs({ "white_first", "one_bit_then_sharpen", "as_now" }) do
+                G_reader_settings:saveSetting("developer_menu_drawing", way)
+                open()
+                dirty = {}
+                menu:onShow()
+                assert.are.equal(1, #dirty)
+                assert.are.equal("fast", dirty[1].mode)
+                assert.is_nil(menu.sharpen_task)
+                menu:closeAll()
+            end
+            G_reader_settings:delSetting("developer_menu_drawing")
+        end)
+
         it("gives a deeper layer the same rules: fast to open, ui to close", function()
             menu = LayeredMenu:new{
                 title = "Test", one_bit = true, design_w = 300,

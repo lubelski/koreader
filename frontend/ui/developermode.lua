@@ -24,6 +24,9 @@ When it is on:
   sleep now would leave it reachable (`remote_wake`).
 - A small "DEV" mark shows in the library's top bar and on the reading bars. A tap on
   it opens the developer menu (ui/developermenu), with the three switches above.
+- Menu drawing (`developer_menu_drawing`, "as_now" by default): an experiment in how
+  layered menus ask the screen to show them, chosen in the developer menu. Ignored
+  while developer mode is off.
 
 When it is off, none of that runs: no server started, no timer, no hold on standby,
 no mark. If an SSH server that developer mode started is still running, it is stopped.
@@ -55,6 +58,7 @@ local SETTING = "developer_mode"
 local KEEP_AWAKE = "developer_mode_keep_awake"
 local REQUESTS = "developer_mode_requests"
 local SSH = "developer_mode_ssh"
+local MENU_DRAWING = "developer_menu_drawing"
 
 local DeveloperMode = WidgetContainer:extend{
     name = "developermode",
@@ -146,6 +150,27 @@ end
 function DeveloperMode.setRequests(on)
     G_reader_settings:saveSetting(REQUESTS, on and true or false)
     DeveloperMode.update()
+end
+
+-- An experiment, to be judged on the device: how a layered menu asks the screen to show
+-- it (see `LayeredMenu:refresh`). "as_now" is the house way.
+DeveloperMode.MENU_DRAWINGS = { "as_now", "one_bit", "one_bit_then_sharpen", "white_first" }
+
+--- The way layered menus are drawn: the saved choice while developer mode is on, and
+-- "as_now" while it is off, or when nothing (or something unknown) is saved.
+function DeveloperMode.menuDrawing()
+    if not DeveloperMode.isEnabled() then return "as_now" end
+    local way = G_reader_settings:readSetting(MENU_DRAWING)
+    for _, known in ipairs(DeveloperMode.MENU_DRAWINGS) do
+        if way == known then return way end
+    end
+    return "as_now"
+end
+
+--- Save the way layered menus are drawn; it applies from the next refresh.
+function DeveloperMode.setMenuDrawing(way)
+    G_reader_settings:saveSetting(MENU_DRAWING, way)
+    G_reader_settings:flush()
 end
 
 --- Whether the SSH server starts with KOReader. On unless switched off.
