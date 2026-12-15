@@ -89,7 +89,16 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
 - Books for the library: `frontend/apps/filemanager/librarybooks.lua`.
 - Ways out (Sleep, USB storage, Restart, Exit): `frontend/ui/waysout.lua`.
 - The book list and a book's actions: `frontend/ui/widget/librarybooklistscreen.lua`,
-  `frontend/apps/filemanager/librarybookactions.lua`.
+  `frontend/apps/filemanager/librarybookactions.lua`. Status has four choose-one rows,
+  New first. A book with no settings file reads as "new" (`BookList.getBookStatus`);
+  New on an opened book stores the status "new" in its summary and keeps the rest of
+  its settings, and `readerui.lua` turns a stored "new" into "reading" when it opens.
+  Collections ends with New…, the stock `InputDialog`; the layer's item table is filled
+  again in place, so `refreshAll` sees its row count change and lays it out again. The
+  stock keyboard is a window of its own, so the layered menu's `watchDialog` may watch
+  it rather than the prompt: a row that opens a text prompt calls `layer:updateItems()`
+  itself after it changes something. The emulator has a hardware keyboard, so a render
+  of a prompt shows no on-screen keyboard.
 - The wait while a book opens or closes: `frontend/ui/bookwait.lua`. The engine holds
   the event loop while it loads, so the wait screen is painted straight to the screen
   from the progress reports in `readerrolling.lua`; no timer can fire then.
@@ -226,7 +235,12 @@ PATH="/opt/homebrew/opt/gnu-getopt/bin:/opt/homebrew/bin:$PATH" \
   bash koreader-emulator-worktree/koreader/spec/runtests --busted front spec/front/unit/readingbars_spec.lua
 ```
 
-Name spec files by their path under `spec/front/`. The layered menu's specs are
+Name spec files by their path under `spec/front/`. `spec/front/unit/data` links to the
+main checkout's test data, so a spec that writes a book's settings works on a copy of
+the book in a folder of its own (`bookCopy` in `librarybooklist_spec.lua`).
+
+`make -o po pot` in a worktree fills its `l10n` submodule and rewrites
+`l10n/templates/koreader.pot`; put it back with `git -C l10n checkout templates/koreader.pot`. The layered menu's specs are
 `spec/front/unit/layeredmenu_spec.lua`; the toast's, the boxes' and each rule for which
 stock message becomes what are `spec/front/unit/messages_spec.lua`.
 
