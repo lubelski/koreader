@@ -579,6 +579,16 @@ the reader. When it is on:
   `waitForVSync`, by wrapping them, and checks what is asked of the screen; for GL16 it
   gives the trial a stand-in screen with the MTK driver's waveforms and the real
   `refreshUIImp` from `base/ffi/framebuffer_mxcfb.lua`.
+- **Dither menus** (`developer_menu_dithering`, on unless set off, the row after Menu
+  drawing; MENU DRAWING TRIAL): the record showed that a menu's refreshes nearly all
+  carried the hardware dithering flag, because a menu repaints every window and
+  `UIManager:_repaint` gives every refresh it sends the dither hint of any repainted
+  window flagged `dithered` (the covers on Home and the book list). Off, the screen's
+  `hw_dithering` is held false while the menu is open (`MenuDrawingTrial.holdNoDither`;
+  UIManager drops the hint then), and put back as the GL16 hold is: `closeAll` sends its
+  closing refreshes at once and then restores, other closes restore in `onCloseWidget`.
+  `sw_dithering`, which images and text read as they draw, is not touched. Read once per
+  menu (`LayeredMenu.dithering`); the record's line ends "nodither" for such a menu.
 - **A record of the refreshes sent** (same module): while developer mode is on, the
   screen object's `refresh*Imp` methods, and on the MTK driver its `mech_refresh`, are
   wrapped on the instance (UIManager calls `Screen.refreshUI` and so on, which call

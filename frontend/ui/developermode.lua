@@ -25,7 +25,8 @@ When it is on:
   charging, and whether a sleep now would leave it reachable (`remote_wake`).
 - A small "DEV" mark shows in the library's top bar and on the reading bars. A tap on
   it opens the developer menu (ui/developermenu), with the three switches above.
-- Menu drawing (`developer_menu_drawing`, "as_now" by default): an experiment in how
+- Menu drawing (`developer_menu_drawing`, "as_now" by default, and "Dither menus",
+  `developer_menu_dithering`, on by default): an experiment in how
   layered menus ask the screen to show them, chosen in the developer menu, and a record
   of the refreshes sent to the screen (ui/menudrawingtrial). Ignored, and nothing
   recorded, while developer mode is off.
@@ -62,6 +63,7 @@ local KEEP_AWAKE = "developer_mode_keep_awake"
 local REQUESTS = "developer_mode_requests"
 local SSH = "developer_mode_ssh"
 local MENU_DRAWING = "developer_menu_drawing"
+local MENU_DITHERING = "developer_menu_dithering"
 
 local DeveloperMode = WidgetContainer:extend{
     name = "developermode",
@@ -175,6 +177,20 @@ end
 --- Save the way layered menus are drawn, now; it applies to the next menu opened.
 function DeveloperMode.setMenuDrawing(way)
     G_reader_settings:saveSetting(MENU_DRAWING, way)
+    G_reader_settings:flush()
+end
+
+--- Whether layered menus' refreshes may carry the dithering flag ("Dither menus", a
+-- part of the Menu drawing trial): on unless switched off, and on while developer mode
+-- is off.
+function DeveloperMode.menuDithering()
+    if not DeveloperMode.isEnabled() then return true end
+    return G_reader_settings:nilOrTrue(MENU_DITHERING)
+end
+
+--- Save "Dither menus", now; it applies to the next menu opened.
+function DeveloperMode.setMenuDithering(on)
+    G_reader_settings:saveSetting(MENU_DITHERING, on and true or false)
     G_reader_settings:flush()
 end
 
