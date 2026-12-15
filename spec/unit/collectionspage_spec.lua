@@ -83,12 +83,6 @@ describe("The Collections page", function()
         end
     end
 
-    local function names()
-        local t = {}
-        for i, row in ipairs(page().list.rows) do t[i] = row.item.name end
-        return t
-    end
-
     local function openFromHome()
         fm.libraryhome:openRow("collections")
         return page()
