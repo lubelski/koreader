@@ -61,7 +61,7 @@ local logger = require("logger")
 local _ = require("gettext")
 local Screen = require("device").screen
 
-local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
+local px, line, face = DesignTokens.px, DesignTokens.line, DesignTokens.face
 local colour = DesignTokens.colour
 local font = DesignTokens.font
 
@@ -195,6 +195,8 @@ function ListPage.adopt(menu)
     local o = setmetatable({ menu = menu }, ListPage)
     o.lines = old and old.lines or linesFor(menu)
     o.root_title = old and old.root_title or menu.title
+    -- A menu inited again starts at its top, as the stock menu's title bar did.
+    if old then menu.title = old.root_title end
     o.title = menu.title or ""
     o.left_icon = menu.title_bar_left_icon
     o.below = old and old.below

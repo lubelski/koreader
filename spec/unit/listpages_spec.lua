@@ -187,6 +187,20 @@ describe("List pages", function()
             UIManager:close(menu)
         end)
 
+        it("starts again at its top when its caller inits it again, as the OPDS browser does", function()
+            local menu = menuWith{ title = "Catalogs", item_table = items(2) }
+            local page = menu[1]
+            table.insert(menu.paths, { title = "Gutenberg" })
+            menu:switchItemTable("Gutenberg", items(5))
+            menu.item_table = items(3)
+            menu:init()
+            assert.is_not_nil(menu._list_page)
+            assert.are_not.equal(page, menu[1])
+            assert.are.equal("Catalogs", menu[1].title)
+            assert.are.equal(0, #menu.paths)
+            assert.are.equal(3, #menu._list_page.list.rows)
+        end)
+
         it("names what is under it, at the top", function()
             local under = menuWith{ title = "Collections", item_table = items(2) }
             UIManager:show(under)
