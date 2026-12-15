@@ -1,5 +1,5 @@
 describe("Library book list sources: History and a collection's books", function()
-    local DocSettings, FileManager, FileManagerLibraryHome, LibraryBookListScreen, LibraryBookSources
+    local DocSettings, FileManager, LibraryBookListScreen, LibraryBookSources
     local LibraryBooks, LibraryHomeScreen, BookListTakeovers, ReadCollection, ReadHistory, UIManager
     local UnifiedInterface, realpath
     local home_dir = "spec/front/unit/data"
@@ -11,7 +11,6 @@ describe("Library book list sources: History and a collection's books", function
         require("document/canvascontext"):init(require("device"))
         DocSettings = require("docsettings")
         FileManager = require("apps/filemanager/filemanager")
-        FileManagerLibraryHome = require("apps/filemanager/filemanagerlibraryhome")
         LibraryBookListScreen = require("ui/widget/librarybooklistscreen")
         LibraryBookSources = require("apps/filemanager/librarybooksources")
         LibraryBooks = require("apps/filemanager/librarybooks")
