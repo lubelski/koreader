@@ -3,7 +3,7 @@
 #
 # Usage: tools/library-render.sh <scene set> <library template>
 #   scene set: a set of scenes in tools/library-render.lua (home, list, opening, modals, messages,
-#     reader-taps, contents or text-menu), or developer-mode, whose scenes are in
+#     reader-taps, contents, text-menu or dates-and-choices), or developer-mode, whose scenes are in
 #     tools/developermode-render.lua.
 #   library template: a folder holding `Books/` (public-domain books) and `home/` (a
 #     KOReader home with history, collections and the cover cache). It is copied, and

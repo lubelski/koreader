@@ -85,6 +85,8 @@ local DateTimeWidget = FocusManager:extend{
 }
 
 function DateTimeWidget:init()
+    -- With the new interface on, this may become one of its modals (ui/widget/modaltakeovers).
+    if require("ui/widget/modaltakeovers").adoptDateTime(self) then return end
     self.nb_pickers = 0
     if self.year then
         self.nb_pickers = self.nb_pickers + 1

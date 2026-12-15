@@ -1578,6 +1578,173 @@ sets.messages = {
     function() shoot("32-stock-notification") end,
 }
 
+-- Dates and choices: the date and time picker and the radio-button dialog as boxes,
+-- over a page, then the stock widgets with the new interface off, each made as its
+-- caller makes it (placeholder values).
+local DateTimeWidget = require("ui/widget/datetimewidget")
+local RadioButtonWidget = require("ui/widget/radiobuttonwidget")
+local CheckButton = require("ui/widget/checkbutton")
+local function setTime()
+    return DateTimeWidget:new{ hour = 9, min = 41, ok_text = "Set time", title_text = "Set time",
+        info_text = "Time is in hours and minutes.", callback = function() end }
+end
+local function setDate()
+    return DateTimeWidget:new{ year = 2026, month = 12, day = 15, ok_text = "Set date", title_text = "Set date",
+        info_text = "The date format is year, month, day.", callback = function() end }
+end
+local function alarm()
+    local picker = DateTimeWidget:new{ hour = 23, min = 8, ok_text = "Set alarm", title_text = "Alarm",
+        info_text = "Enter a time in hours and minutes.", callback = function() end }
+    for _, text in ipairs({ "Show timer in alt status bar", "Show timer in status bar" }) do
+        picker:addWidget(CheckButton:new{ text = text, checked = false, parent = picker, callback = function() end })
+    end
+    return picker
+end
+local function autosuspend()
+    local picker
+    picker = DateTimeWidget:new{ hour = 0, min = 15, hour_max = 23, min_max = 59, hour_hold_step = 5, min_hold_step = 10,
+        ok_text = "Set timeout", title_text = "Timeout for autosuspend", info_text = "Enter time in hours and minutes.",
+        default_value = "15m", default_callback = function() picker:update(nil, nil, nil, 0, 15) end,
+        extra_text = "Disable", extra_callback = function(this) this:onClose() end,
+        keep_shown_on_apply = true, callback = function(this) this:onClose() end }
+    return picker
+end
+local function dateAndTime()
+    return DateTimeWidget:new{ year = 2026, month = 12, day = 15, hour = 9, min = 41, title_text = "Date and time",
+        callback = function() end }
+end
+local chosen_provider
+local function nightModeQuestion()
+    local function provider(name) return name end
+    return RadioButtonWidget:new{
+        title_text = "Night mode changed", info_text = "The AutoWarmth plugin might change it again.",
+        width_factor = 0.9,
+        radio_buttons = {
+            { { text = "Show this warning again", provider = provider("again") } },
+            { { text = "Hide the warning until the next book is opened", provider = provider("book") } },
+            { { text = "Hide this warning permanently", provider = provider("never") } },
+            { { text = "Disable AutoWarmth's nightmode control", provider = provider("off") } },
+        },
+        callback = function(radio) chosen_provider = radio.provider end,
+    }
+end
+local function partTap(box, i, direction)
+    local value = box.content:valueRegion(i, box:contentArea())
+    local x = value.x + math.floor(value.w / 2)
+    tap(x, direction > 0 and value.y - px(20) or value.y + value.h + px(20))
+end
+
+sets["dates-and-choices"] = {
+    function() tapIn(homeScreen():nowRegion()) end,
+    function() end,
+    function()
+        shoot("00-page", false)
+        showModal(setTime())
+    end,
+    function()
+        shoot("01-set-time")
+        say("Set time is the box (want true):", getmetatable(current_modal) == require("ui/widget/modalbox"))
+        say("opening adds only the shade outside the box and its shadow (other pixels changed, want 0):",
+            shadeOnly(grabs["00-page"], grabs["01-set-time"], { current_modal:outerRegion() }))
+        shoot("01b-before-plus", false)
+        partTap(current_modal, 2, 1)
+    end,
+    function()
+        shoot("02-after-a-minute-up", false)
+        say("a press on the minute's plus changes only that value (pixels changed elsewhere, want 0):",
+            diff(grabs["01b-before-plus"], grabs["02-after-a-minute-up"],
+                { current_modal.content:valueRegion(2, current_modal:contentArea()) }))
+        say("...and the minute went up by one (want 42):", current_modal.content.parts[2].value)
+        tapIn(current_modal.close_rect)
+    end,
+    function()
+        shoot("03-closed", false)
+        say("the close mark restores the page exactly (pixels changed, want 0):", diff(grabs["00-page"], grabs["03-closed"]))
+        showModal(setDate())
+    end,
+    function()
+        shoot("04-set-date")
+        say("a date's three parts share one row (rows, want 1):", #current_modal.content.rows)
+        partTap(current_modal, 2, 1) -- December to January
+    end,
+    function()
+        shoot("05-a-month-wraps")
+        say("December's plus wraps to January (want 1):", current_modal.content.parts[2].value)
+        current_modal:onClose()
+    end,
+    function() showModal(alarm()) end,
+    function()
+        shoot("06-read-timer-alarm")
+        say("the read timer's check buttons are switch rows (want 2):", #current_modal.content.checks)
+        local rect = current_modal.content:checkRect(2, current_modal:contentArea())
+        shoot("06b-before-switch", false)
+        tap(rect.x + px(60), rect.y + math.floor(rect.h / 2))
+    end,
+    function()
+        shoot("07-a-switch-turned-on")
+        local rect = current_modal.content:checkRect(2, current_modal:contentArea())
+        say("a tap on a switch row changes only that row (pixels changed elsewhere, want 0):",
+            diff(grabs["06b-before-switch"], grabs["07-a-switch-turned-on"], { rect }))
+        current_modal:onClose()
+    end,
+    function() showModal(autosuspend()) end,
+    function()
+        shoot("08-autosuspend-timeout")
+        say("the default and Disable are rows above Set (extra rows, want 2):", #current_modal.extra_buttons)
+        current_modal:onClose()
+    end,
+    function() showModal(dateAndTime()) end,
+    function()
+        shoot("09-five-parts-in-two-rows")
+        say("five parts take two rows, the date's and the time's (rows, want 2):", #current_modal.content.rows)
+        current_modal:onClose()
+    end,
+    function() showModal(nightModeQuestion()) end,
+    function()
+        shoot("10-choose-one")
+        local box = current_modal
+        say("the radio-button dialog is the short pick, with no search field (want true):", box.content.input == nil)
+        shoot("10b-before-a-tap", false)
+        local rect = box.content:rowRect(3, box:contentArea())
+        tap(rect.x + px(60), rect.y + math.floor(rect.h / 2))
+    end,
+    function()
+        shoot("11-a-tap-moves-the-mark")
+        local box = current_modal
+        local area = box:contentArea()
+        say("a tap moved the mark and changed only the two rows (pixels changed elsewhere, want 0):",
+            diff(grabs["10b-before-a-tap"], grabs["11-a-tap-moves-the-mark"],
+                { box.content:rowRect(1, area), box.content:rowRect(3, area) }))
+        tapIn(cellRect(box, "Set"))
+    end,
+    function()
+        shoot("12-set", false)
+        say("Set gave the caller the provider it chose (want never):", chosen_provider)
+        say("...and closing restores the page exactly (pixels changed, want 0):", diff(grabs["00-page"], grabs["12-set"]))
+    end,
+    -- The stock widgets, with the new interface off.
+    function()
+        G_reader_settings:saveSetting("unified_interface", false)
+        G_reader_settings:saveSetting("reading_bars_on_tap", false)
+        showModal(setTime())
+        say("with the new interface off, the stock picker is built (want true):", getmetatable(current_modal) == DateTimeWidget)
+    end,
+    function() shoot("21-stock-set-time"); UIManager:close(current_modal) end,
+    function() showModal(setDate()) end,
+    function() shoot("22-stock-set-date"); UIManager:close(current_modal) end,
+    function() showModal(alarm()) end,
+    function() shoot("23-stock-read-timer-alarm"); UIManager:close(current_modal) end,
+    function() showModal(autosuspend()) end,
+    function() shoot("24-stock-autosuspend-timeout"); UIManager:close(current_modal) end,
+    function() showModal(dateAndTime()) end,
+    function() shoot("25-stock-five-parts"); UIManager:close(current_modal) end,
+    function()
+        showModal(nightModeQuestion())
+        say("...and the stock radio-button dialog (want true):", getmetatable(current_modal) == RadioButtonWidget)
+    end,
+    function() shoot("26-stock-choose-one"); UIManager:close(current_modal) end,
+}
+
 local function run(steps, i)
     local step = steps[i]
     if not step then

@@ -270,6 +270,18 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   callers reach into the stock InfoMessage's parts: `trapper.lua` and the cover
   browser's `bookinfomanager.lua` now call the toast's `setText` when there is one, and
   the sleep screen's message is `readonly`, which keeps the stock widget.
+- Dates and choices: `modaltakeovers.lua` also turns a stock `DateTimeWidget` into the
+  number box with a part per field (`ModalNumber.parts`: a column each, plus above the
+  value and minus below, the date's parts in one row and the time's in the next when
+  they do not share one), and a `RadioButtonWidget` into the short pick
+  (`ModalList.pick` with `search = false`; more than `ModalList.MAX_ROWS` options get
+  the long pick). These two keep a copy of the stock fields (`adoptRestoring`), so
+  `ModalTakeovers.backToStock(widget)` can rebuild the stock widget later: the date
+  picker does that when a caller adds a widget other than a `CheckButton` (check
+  buttons become switch rows under the parts). The stock date picker calls
+  `self:callback(self)`, so its callback gets the widget twice; a renamed Close
+  ("Disable") is a row of its own and the close mark then only closes. Specs:
+  `spec/unit/datesandchoices_spec.lua`.
 
 `tools/library-render.sh modals` renders each modal over a page and the home, and the
 stock screens with the new interface off. `tools/readingbars-render.sh` opens the light
@@ -287,6 +299,14 @@ the shade's dots outside itself (`shadeOnly`); a tap on the shade cancels and cl
 restores the page exactly. Steps run 1.5 s apart and a toast lasts 2 s, so a frame of
 a toast is taken in the step after it is shown, and the check that it went two steps
 after.
+
+`tools/library-render.sh dates-and-choices` opens the "reading now" book and shows,
+over its page, Set time (with a press on the minute's plus, checking that only that
+value repaints), Set date (December's plus wraps to January), the read timer's alarm
+with its two switch rows (a tap changes only that row), the autosuspend timeout with
+its default and Disable rows, five parts in two rows, and the night-mode question as
+a short pick (a tap moves the mark and repaints only the two rows); then each stock
+widget with the new interface off.
 
 `tools/library-render.sh opening` forces the slow path (a threshold of 0) and grabs
 the wait screen from the `BookWait.on_painted` hook, since the emulator opens books in
