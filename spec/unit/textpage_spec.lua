@@ -195,6 +195,22 @@ describe("Long text as a page", function()
             assert.are.equal("right", viewer.body.options.alignment)
         end)
 
+        it("selects a word on a long press, by the text box's own selection, for the caller's callback", function()
+            local selected
+            local viewer = TextViewer:new{ title = "Words", text = "Marley was dead: to begin with.",
+                text_selection_callback = function(text) selected = text end }
+            UIManager:show(viewer)
+            local bb = require("ffi/blitbuffer").new(viewer.dimen.w, viewer.dimen.h)
+            viewer:paintTo(bb)
+            bb:free()
+            local body = viewer.body
+            local word = at(body.text_x + 4, body.text_y + math.floor(body.box.line_height_px / 2))
+            viewer:onHold(nil, { pos = word })
+            viewer:onHoldRelease(nil, { pos = word })
+            assert.are.equal("Marley", selected)
+            assert.are.equal(1, body:pageIndex())
+        end)
+
         it("keeps the stock poor text formatting's bold", function()
             local Box = require("ui/widget/textboxwidget")
             local text = Box.PTF_HEADER .. "A " .. Box.PTF_BOLD_START .. "bold" .. Box.PTF_BOLD_END .. " word"
