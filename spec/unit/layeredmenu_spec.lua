@@ -550,15 +550,16 @@ describe("Layered menu", function()
         end)
     end)
 
-    -- An experiment behind developer mode: how a layered menu asks the screen to show
-    -- it. The emulator draws every refresh mode the same, so these check what is asked
-    -- of the screen (each `setDirty` with a refresh mode), not how it looks.
+    -- MENU DRAWING TRIAL. An experiment behind developer mode: how a layered menu asks
+    -- the screen to show it. The emulator draws every refresh mode the same, so these
+    -- check what is asked of the screen (each `setDirty` with a refresh mode, each early
+    -- repaint, each wait for the panel), not how it looks.
     describe("menu drawing", function()
-        local time
-        local menu, asked, real_setDirty, real_forceRePaint
+        local MenuDrawingTrial
+        local menu, asked, real_setDirty, real_forceRePaint, real_waitForVSync
 
         setup(function()
-            time = require("ui/time")
+            MenuDrawingTrial = require("ui/menudrawingtrial")
         end)
 
         local function at(x, y) return Geom:new{ x = x, y = y, w = 0, h = 0 } end
@@ -571,7 +572,8 @@ describe("Layered menu", function()
         end
         local function rect(r) return { r.x, r.y, r.w, r.h } end
         -- What the screen was asked for since `from`: mode, region, and whether the
-        -- windows were repainted first; "sent" where the queue was drained at once.
+        -- windows were repainted first; "sent" where the queue was drained at once,
+        -- "wait" where the code waited for the panel.
         local function since(from)
             local out = {}
             for k = (from or 0) + 1, #asked do table.insert(out, asked[k]) end
@@ -579,27 +581,12 @@ describe("Layered menu", function()
         end
         local function modes(list)
             local out = {}
-            for _, a in ipairs(list) do table.insert(out, a.sent and "sent" or a.mode) end
+            for _, a in ipairs(list) do table.insert(out, a.sent and "sent" or a.wait and "wait" or a.mode) end
             return out
         end
-        -- Pixels with ink inside a layer's box, within its border.
-        local function inkInside(layer)
-            local bw = DesignTokens.line(1)
-            local count = 0
-            for y = layer.y + bw, layer.y + layer.h - bw - 1 do
-                for x = layer.x + bw, layer.x + layer.w - bw - 1 do
-                    if Screen.bb:getPixel(x, y):getColor8().a < 0xFF then count = count + 1 end
-                end
-            end
-            return count
-        end
-        local function sharpenTasks()
-            local found = {}
-            for _, task in ipairs(UIManager._task_queue) do
-                if menu.sharpen_task and task.action == menu.sharpen_task then table.insert(found, task) end
-            end
-            return found
-        end
+
+        local ANCHOR = { x = Screen:getWidth() - px(56), y = 0, w = px(56), h = px(112) }
+        local function anchor() return Geom:new(ANCHOR) end
 
         local function newMenu()
             local night = false
@@ -612,7 +599,7 @@ describe("Layered menu", function()
                     { text = "Night", checked_func = function() return night end,
                       callback = function() night = not night end },
                 },
-                anchor = Geom:new{ x = Screen:getWidth() - px(56), y = 0, w = px(56), h = px(112) },
+                anchor = anchor(),
                 bounds = Geom:new{ x = px(12), y = px(124), w = Screen:getWidth() - 2 * px(12), h = Screen:getHeight() - px(124) - px(12) },
             }
             UIManager:show(menu)
@@ -660,9 +647,33 @@ describe("Layered menu", function()
             G_reader_settings:saveSetting("developer_menu_drawing", way)
         end
 
+        -- A screen that looks like the Kobo MTK driver's: its waveforms, and the real
+        -- driver code's refresh methods (base/ffi/framebuffer_mxcfb.lua), with the call
+        -- into the panel's driver replaced by a note of what it was given.
+        local function mtkScreen()
+            local Mxcfb = require("ffi/framebuffer_mxcfb")
+            local fake = {
+                waveform_ui = 257, waveform_flashui = 257, waveform_fast = 1, waveform_a2 = 6,
+                waveform_partial = 4, waveform_full = 2, sent = {},
+                debug = function() end,
+                refreshUIImp = Mxcfb.refreshUIImp,
+                refreshFastImp = Mxcfb.refreshFastImp,
+            }
+            fake.mech_refresh = function(this, is_flashing, waveform, x, y, w, h)
+                table.insert(this.sent, { flashing = is_flashing, waveform = waveform })
+            end
+            return fake
+        end
+
+        -- A window under the menu: with none left, the UI loop stops before it repaints.
+        local ground
         before_each(function()
+            ground = require("ui/widget/widget"):new{ dimen = Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() } }
+            ground.paintTo = function() end
+            UIManager:show(ground)
             asked = {}
-            real_setDirty, real_forceRePaint = UIManager.setDirty, UIManager.forceRePaint
+            UIManager._refresh_stack = {}
+            real_setDirty, real_forceRePaint, real_waitForVSync = UIManager.setDirty, UIManager.forceRePaint, UIManager.waitForVSync
             UIManager.setDirty = function(this, widget, mode, region, dither)
                 if mode then
                     table.insert(asked, { mode = mode, region = region and rect(region), repaint = widget ~= nil })
@@ -671,17 +682,22 @@ describe("Layered menu", function()
             end
             UIManager.forceRePaint = function(this)
                 real_forceRePaint(this)
-                local sent = { sent = true }
-                if menu and menu.blank_layer then sent.ink = inkInside(menu.blank_layer) end
-                table.insert(asked, sent)
+                table.insert(asked, { sent = true })
+            end
+            UIManager.waitForVSync = function(this)
+                table.insert(asked, { wait = true })
+                return real_waitForVSync(this)
             end
         end)
         after_each(function()
             if menu and not menu.closed then menu:closeAll() end
             menu = nil
-            UIManager.setDirty, UIManager.forceRePaint = real_setDirty, real_forceRePaint
+            fastforward_ui_events()
+            UIManager:close(ground)
+            UIManager.setDirty, UIManager.forceRePaint, UIManager.waitForVSync = real_setDirty, real_forceRePaint, real_waitForVSync
             G_reader_settings:delSetting("developer_mode")
             G_reader_settings:delSetting("developer_menu_drawing")
+            MenuDrawingTrial.resetForTest()
         end)
 
         it("as now asks for what the house way does, step for step", function()
@@ -694,102 +710,171 @@ describe("Layered menu", function()
             assert.are.same(houseWay(script()), asked)
         end)
 
+        it("draws as now for a way taken out of the trial, or unheard of", function()
+            for _, way in ipairs({ "one_bit_then_sharpen", "white_first", "unheard-of" }) do
+                asked = {}
+                use(way)
+                assert.are.equal("as_now", require("ui/developermode").menuDrawing())
+                assert.are.same(houseWay(script()), asked)
+            end
+        end)
+
         it("is ignored with developer mode off, whatever is saved", function()
-            for _, way in ipairs({ "one_bit", "one_bit_then_sharpen", "white_first", "unheard-of" }) do
+            for _, way in ipairs({ "one_bit", "gl16", "a2", "together", "wait", "unheard-of" }) do
                 asked = {}
                 use(way, false)
                 local r = script()
                 assert.are.same(houseWay(r), asked)
+                assert.is_true(MenuDrawingTrial.sendsTriggerAhead())
+                assert.is_false(MenuDrawingTrial.gl16Held())
             end
         end)
 
-        it("1-bit asks for fast while the menu is open, and ui where something closes", function()
+        it("DU asks for fast while the menu is open, and ui where something closes", function()
             use("one_bit")
             local r = script()
             local expected = houseWay(r)
             for k = 1, 4 do expected[k].mode = "fast" end
             assert.are.same(expected, asked)
-            assert.is_nil(menu.sharpen_task)
         end)
 
-        it("1-bit, then sharpen asks once more in ui, later, for the regions 1-bit touched", function()
-            use("one_bit_then_sharpen")
-            local queued = #UIManager._task_queue
-            newMenu()
-            local first = menu.layers[1]
-            tapRow(first, 2)
-            assert.are.same({ "fast", "fast" }, modes(asked))
-            -- One pending pass for both, put off until the delay after the last.
-            local tasks = sharpenTasks()
-            assert.are.equal(1, #tasks)
-            assert.are.equal(queued + 1, #UIManager._task_queue)
-            local wait = tasks[1].time - time.now()
-            assert.is_true(wait <= time.s(LayeredMenu.SHARPEN_DELAY) and wait > time.s(LayeredMenu.SHARPEN_DELAY - 0.1))
-            local before = #asked
-            fastforward_ui_events()
-            assert.are.same({
-                { mode = "ui", region = rect(first:outerRegion()), repaint = false },
-                { mode = "ui", region = rect(first:rowRect(2)), repaint = false },
-            }, since(before))
-            -- And only once.
-            before = #asked
-            fastforward_ui_events()
-            assert.are.same({}, since(before))
-        end)
-
-        it("1-bit, then sharpen skips a region refreshed in ui in the meantime", function()
-            use("one_bit_then_sharpen")
-            newMenu()
-            local first = menu.layers[1]
-            tapRow(first, 1)
-            tapAt(first.x + first.w - px(4), first.y + px(10)) -- closes the deeper layer, in ui
-            assert.are.same({ "fast", "fast", "fast", "ui", "ui" }, modes(asked))
-            local before = #asked
-            fastforward_ui_events()
-            assert.are.same({ { mode = "ui", region = rect(first:outerRegion()), repaint = false } }, since(before))
-        end)
-
-        it("1-bit, then sharpen does not sharpen once the menu has closed", function()
-            use("one_bit_then_sharpen")
-            newMenu()
-            tapRow(menu.layers[1], 2)
-            local task = menu.sharpen_task
-            assert.is_not_nil(task)
-            tapAt(px(4), Screen:getHeight() - px(4))
-            for _, t in ipairs(UIManager._task_queue) do assert.are_not.equal(task, t.action) end
-            local before = #asked
-            fastforward_ui_events()
-            assert.are.same({}, since(before))
-        end)
-
-        it("white first sends a plain white box in fast, then the menu in ui, for each layer that opens", function()
-            use("white_first")
+        it("A2 asks for a2 while the menu is open, and ui where something closes", function()
+            use("a2")
             local r = script()
-            local list = since(0)
-            assert.are.same({ "fast", "sent", "ui", "ui", "fast", "sent", "ui", "ui", "ui", "ui", "ui" }, modes(list))
-            -- The first layer: a white box, then the menu, over the same region.
-            assert.are.same(r.first, list[1].region)
-            assert.are.same(r.first, list[3].region)
-            assert.are.equal(0, list[2].ink)
-            -- The deeper layer, the same way; the row that opened it lights in ui.
-            assert.are.same(r.second, list[5].region)
-            assert.are.same(r.second, list[7].region)
-            assert.are.equal(0, list[6].ink)
-            assert.are.same(r.opener, list[8].region)
-            -- A row change and closing, as now.
-            assert.are.same(r.night, list[4].region)
-            assert.are.same({ "ui", r.second }, { list[9].mode, list[9].region })
-            assert.are.same({ "ui", r.first, false }, { list[11].mode, list[11].region, list[11].repaint })
+            local expected = houseWay(r)
+            for k = 1, 4 do expected[k].mode = "a2" end
+            assert.are.same(expected, asked)
         end)
 
-        it("white first's blank box is the layer's box alone, and the menu drawn after it has text", function()
-            use("white_first")
+        it("is read once, as the menu opens: a change applies to the next menu", function()
+            use("one_bit")
+            newMenu()
+            use("a2")
+            tapRow(menu.layers[1], 2)
+            assert.are.same({ "fast", "fast" }, modes(asked))
+            menu:closeAll()
+            asked = {}
+            newMenu()
+            assert.are.same({ "a2" }, modes(asked))
+        end)
+
+        it("GL16 asks for plain ui on the emulator's screen, and holds nothing", function()
+            use("gl16")
+            assert.is_false(MenuDrawingTrial.canGL16())
+            local before = Screen.waveform_ui
+            local r = script()
+            assert.are.same(houseWay(r), asked)
+            assert.is_false(MenuDrawingTrial.gl16Held())
+            assert.are.equal(before, Screen.waveform_ui)
+        end)
+
+        it("GL16 sends ui as GL16 while the menu is open, closing included, then puts ui back", function()
+            use("gl16")
+            local fake = mtkScreen()
+            MenuDrawingTrial.screen = fake
+            assert.is_true(MenuDrawingTrial.canGL16())
+            -- What the real screen is sent, and the fake's ui waveform at that moment.
+            local real_imp = rawget(Screen, "refreshUIImp")
+            local during = {}
+            Screen.refreshUIImp = function(this, ...)
+                table.insert(during, fake.waveform_ui)
+                return getmetatable(this).__index.refreshUIImp(this, ...)
+            end
+            local ok, err = pcall(function()
+                newMenu()
+                -- While the menu is open, the driver code sends "ui" as GL16, and "fast" as DU.
+                assert.are.equal(3, fake.waveform_ui)
+                fake:refreshUIImp(0, 0, 100, 100)
+                fake:refreshFastImp(0, 0, 100, 100)
+                assert.are.same({ { flashing = false, waveform = 3 }, { flashing = false, waveform = 1 } }, fake.sent)
+                menu:closeAll()
+                asked = {}
+                -- What the menu asks for is the house way's, and closing sends its
+                -- refreshes at once, while still held; then ui is back.
+                local r = script()
+                local expected = houseWay(r)
+                table.insert(expected, { sent = true })
+                assert.are.same(expected, asked)
+                assert.is_true(#during >= 1)
+                assert.are.equal(3, during[#during])
+                assert.are.equal(257, fake.waveform_ui)
+                assert.is_false(MenuDrawingTrial.gl16Held())
+                fake.sent = {}
+                fake:refreshUIImp(0, 0, 100, 100)
+                assert.are.same({ { flashing = false, waveform = 257 } }, fake.sent)
+            end)
+            Screen.refreshUIImp = real_imp
+            assert(ok, err)
+        end)
+
+        it("GL16 puts ui back when the menu is closed by something else", function()
+            use("gl16")
+            local fake = mtkScreen()
+            MenuDrawingTrial.screen = fake
+            newMenu()
+            assert.are.equal(3, fake.waveform_ui)
+            UIManager:close(menu) -- another screen opening closes it, say
+            assert.are.equal(257, fake.waveform_ui)
+            -- A screen whose waveforms are not the MTK driver's is never held.
+            menu = nil
+            local other = mtkScreen()
+            other.waveform_partial = 5
+            MenuDrawingTrial.screen = other
+            newMenu()
+            assert.are.equal(257, other.waveform_ui)
+        end)
+
+        it("GL16 leaves the screen alone when the hold fails", function()
+            use("gl16")
+            local fake = mtkScreen()
+            MenuDrawingTrial.screen = setmetatable({}, { __index = fake, __newindex = function() error("read only") end })
+            local r = script()
+            assert.are.same(houseWay(r), asked)
+            assert.are.equal(257, fake.waveform_ui)
+        end)
+
+        it("trigger with the menu: one queued refresh for the lit control and the menu, none ahead", function()
+            use("together")
+            assert.is_false(MenuDrawingTrial.sendsTriggerAhead())
+            -- The control is lit, as a caller does, and not sent ahead.
+            local cell = anchor()
+            UIManager:setDirty("all", "ui", cell)
             newMenu()
             local first = menu.layers[1]
-            assert.are.equal(0, asked[2].ink)
-            UIManager:setDirty("all", "ui")
-            real_forceRePaint(UIManager)
-            assert.is_true(inkInside(first) > 0)
+            assert.are.equal(1, #UIManager._refresh_stack)
+            local queued = UIManager._refresh_stack[1]
+            assert.are.equal("ui", queued.mode)
+            assert.is_true(queued.region:contains(cell))
+            assert.is_true(queued.region:contains(first:outerRegion()))
+            for _, a in ipairs(asked) do assert.is_nil(a.sent) end
+            -- After that, as now.
+            UIManager._refresh_stack = {}
+            asked = {}
+            tapRow(first, 2)
+            assert.are.same({ { mode = "ui", region = rect(first:rowRect(2)), repaint = true } }, asked)
+        end)
+
+        it("wait for the trigger: the lit control is sent, the panel waited for, then the menu", function()
+            use("wait")
+            assert.is_true(MenuDrawingTrial.sendsTriggerAhead())
+            local cell = anchor()
+            UIManager:setDirty("all", "ui", cell)
+            newMenu()
+            local first = menu.layers[1]
+            assert.are.same({
+                { mode = "ui", region = rect(cell), repaint = true },
+                { sent = true },
+                { wait = true },
+                { mode = "ui", region = rect(first:outerRegion()), repaint = true },
+            }, asked)
+            menu:closeAll()
+            -- A control already sent ahead (by a caller's early repaint) is not sent again.
+            fastforward_ui_events()
+            asked = {}
+            UIManager:setDirty("all", "ui", cell)
+            UIManager:forceRePaint()
+            newMenu()
+            assert.are.same({ "ui", "sent", "wait", "ui" }, modes(asked))
         end)
 
         describe("from the developer menu", function()
@@ -806,7 +891,7 @@ describe("Layered menu", function()
                 end
             end
 
-            it("chooses one of four, one layer deeper, and saves each", function()
+            it("chooses one of six, one layer deeper, and saves each at once", function()
                 G_reader_settings:makeTrue("developer_mode")
                 local drawing = row(DeveloperMenu.items(nil), "Menu drawing")
                 assert.are.equal("deeper", MenuLayerRow.kindOf(drawing))
@@ -814,18 +899,30 @@ describe("Layered menu", function()
                 local choices = drawing.sub_item_table_func()
                 local shape = {}
                 for _, item in ipairs(choices) do table.insert(shape, item.text .. ":" .. MenuLayerRow.kindOf(item)) end
-                assert.are.same({ "As now:choose_one", "1-bit:choose_one", "1-bit, then sharpen:choose_one",
-                                  "White first:choose_one" }, shape)
+                -- The emulator's screen cannot take GL16, and its row says so.
+                assert.are.same({ "As now:choose_one", "DU:choose_one", "GL16 (sends ui here):choose_one",
+                                  "A2:choose_one", "Trigger with the menu:choose_one",
+                                  "Wait for the trigger:choose_one" }, shape)
+                assert.are.same({ "as_now", "one_bit", "gl16", "a2", "together", "wait" }, DeveloperMode.MENU_DRAWINGS)
+                local flushed = 0
+                local flush = G_reader_settings.flush
+                G_reader_settings.flush = function(this) flushed = flushed + 1 return flush(this) end
                 for k, way in ipairs(DeveloperMode.MENU_DRAWINGS) do
+                    local before = flushed
                     choices[k].callback()
+                    assert.is_true(flushed > before)
                     assert.are.equal(way, G_reader_settings:readSetting("developer_menu_drawing"))
                     assert.are.equal(way, DeveloperMode.menuDrawing())
                     for j, other in ipairs(choices) do assert.are.equal(j == k, other.checked_func()) end
                     assert.are.equal(DeveloperMenu.menuDrawingLabel(way), drawing.value_func())
                 end
+                G_reader_settings.flush = flush
+                -- Where the screen can take it, the row is plain "GL16".
+                MenuDrawingTrial.screen = mtkScreen()
+                assert.are.equal("GL16", DeveloperMenu.menuDrawingLabel("gl16"))
             end)
 
-            it("applies from the next refresh, this very menu's included", function()
+            it("applies to the next menu opened, not the one it was chosen in", function()
                 G_reader_settings:makeTrue("developer_mode")
                 menu = DeveloperMenu.show(nil, Geom:new{ x = px(20), y = 0, w = px(46), h = px(40) })
                 local first = menu.layers[1]
@@ -836,12 +933,16 @@ describe("Layered menu", function()
                 tapRow(first, index)
                 assert.are.same({ "ui", "ui", "ui" }, modes(asked))
                 local before = #asked
-                tapRow(menu.layers[2], 2) -- 1-bit
+                tapRow(menu.layers[2], 2) -- DU
                 assert.are.equal("one_bit", G_reader_settings:readSetting("developer_menu_drawing"))
                 assert.is_falsy(menu.closed)
                 local list = since(before)
-                assert.is_true(#list >= 2)
-                for _, a in ipairs(list) do assert.are.equal("fast", a.mode) end
+                assert.is_true(#list >= 1)
+                for _, a in ipairs(list) do assert.are.equal("ui", a.mode) end
+                menu:closeAll()
+                asked = {}
+                menu = DeveloperMenu.show(nil, Geom:new{ x = px(20), y = 0, w = px(46), h = px(40) })
+                assert.are.same({ "fast" }, modes(asked))
             end)
         end)
     end)
