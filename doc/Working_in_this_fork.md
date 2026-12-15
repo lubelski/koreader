@@ -123,6 +123,16 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   starts a drag of the handle. A row's dots cell wins over the bar's touch strip where
   the two overlap (the wider control, once shown, is drawn over the dots and takes
   their taps). A slot is a row's place on the page on screen (`i - list.first + 1`).
+- The book list's grid (`layout = "grid"`, saved as `library_book_list_layout`, the
+  list when unset): the same `ScrollList`, rebuilt by `setLayout` with `per_page = 8`
+  and a `slot_rect(slot)` option that places each book itself, so the paging, the bar
+  and the control stay one implementation. A slot is then a place in the grid,
+  `cellRect(slot)`; `bookRect(slot)` is the part a tap opens and a long press acts on,
+  and `rowRegion(slot)` follows the layout. The dots after the thin line at the strip's
+  right end open the View menu (`FileManagerLibraryHome:showViewMenu`). Grid rects are
+  made by `LibraryBookListScreen.span`, which rounds each edge where the design puts
+  it, so places that meet in the design meet on the screen at any scale. In `Geom`,
+  `intersectWith` means sharing area; `openIntersectWith` also counts a shared edge.
 - An open control (a control whose popover, menu or screen is up):
   `DesignTokens.paintOpenControl(bb, cell)`, the dotted fill and a 1 px ink border,
   square, 46 by 40, centred on the control's cell. The library's top bar, the reading
@@ -169,6 +179,12 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   defaults come from there. Watch for options whose argument is `false` (the
   `args_differ` ones): pick the argument with an `if`, not `and ... or`. Justify drives
   the stock text alignment style tweaks through `ReaderStyleTweak:onToggleStyleTweak`.
+- A row of cells (`row_kind = "cells"`, `menulayerrow.lua`): a row 52 tall with a box
+  of two or three cells at the right, each a mark (`MenuLayerRow.MARKS`: `list`,
+  `grid`) or a short word, the one in force with the dotted fill alone. A tap on a
+  cell calls `cells.set(value)` and the menu stays open (`LayeredMenu:activate` gets
+  the cell from `Row:partAt`, which returns `"cell", k`); a tap on the cell in force
+  does nothing. The book list's View menu uses it for Layout.
 - Slider steppers: a slider row may have `slider.stepper = true`: one 60 by 30 box at
   the rail's right, with slightly round corners and a hairline border, minus on its
   left half and plus on its right (the rail takes the room, as for a door; a slider has one or the other, and the stepper wins
