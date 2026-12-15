@@ -339,6 +339,7 @@ function BookmarkBrowser:show(files, filter_table)
     end
     self.filter_table.enabled_books_nb = #self.books
     self.bm_list = Menu:new{
+        stock_list = true, -- turns into a multi-select list in place: see ui/widget/listtakeovers.lua
         subtitle = "",
         is_borderless = true,
         is_popout = false,

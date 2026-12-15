@@ -246,6 +246,18 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   it). A box that only shows something has no footer: `ModalList.values` (so every
   short stock `KeyValuePage` it takes over) and a book's Information. A box that sets or
   asks something keeps its cells.
+- Full-screen stock lists (`Menu`): `frontend/ui/widget/listtakeovers.lua` turns a menu
+  into a page with the scroll list from the first line of `Menu:init`, and the menu keeps
+  its class: its one child is the `PageScreen`, `menu._list_page` holds the page's state,
+  and `Menu:updateItems`, `onNextPage`, `onPrevPage`, `onShowGotoDialog` and
+  `getFirstVisibleItemIndex` hand over to it when that is set. `menu.title_bar` is a stand-in
+  (callers set titles through it and hang their own menus from `title_bar.left_button.image.dimen`,
+  which is the page's dots). The page is not a window, so it repaints through the window
+  that holds the menu (`ListPage:window()`; some callers wrap the menu in a container).
+  `ListTakeovers.suits` says which menus stay stock; a caller can ask for the stock list
+  with `stock_list = true` (the Contents and the bookmarks do). A menu may say an item
+  goes deeper with `itemGoesDeeper(item)` (the OPDS browser does). `PageScreen` has an
+  optional `on_dots(cell)` for a page's own dots. Specs: `spec/unit/listpages_spec.lua`.
 - A book's Information: `frontend/apps/filemanager/bookinformationbox.lua`, opened from
   the top of `BookInfo:show` (`filemanagerbookinfo.lua`) through `UnifiedInterface.try`,
   so the library's book actions, the reader's menu (More, Book information) and every
@@ -276,7 +288,7 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   label). The body is `frontend/ui/widget/textpage.lua`: a `TextBoxWidget` one page
   tall, so only the page on screen is rendered, on a `ScrollList` with one row a page.
   The viewer's and the caller's buttons are a layered menu behind the page's dots,
-  `PageScreen`'s `dots` option (a page without it is drawn as before). Sizes follow the
+  `PageScreen`'s `on_dots`, lit at the tap by the text page itself. Sizes follow the
   stock viewer's font size setting (20 is the house's 14.5).
 
 `tools/library-render.sh modals` renders each modal over a page and the home, and the
@@ -295,6 +307,17 @@ the shade's dots outside itself (`shadeOnly`); a tap on the shade cancels and cl
 restores the page exactly. Steps run 1.5 s apart and a toast lasts 2 s, so a frame of
 a toast is taken in the step after it is shown, and the check that it went two steps
 after.
+
+`tools/library-render.sh lists` (scenes in `tools/listpages-render.lua`) shows the
+collections list, Advanced settings and the OPDS catalog's first list with the new
+interface off, opens the "reading now" book and shows a search's results the same way,
+then all four again as pages, with a row's dots, the page's dots, a page down and a made-up
+list going a level deeper and back, and writes each stock list beside its page
+(`30-` to `33-`). Its checks: a page down changes nothing above the list, back up a level
+and closing restore the frame exactly. The stock frames come first, so the same scenes on
+master's code give comparable frames: copy them to `renders/lists-before-this-change/` and
+it checks each stock list pixel for pixel. The OPDS scenes need no network
+(`NetworkMgr.runWhenConnected` is a no-op there).
 
 `tools/library-render.sh text-viewer` (scenes in `tools/textviewer-render.lua`) draws
 three texts with the stock viewer and then as pages: Stave One of A Christmas Carol

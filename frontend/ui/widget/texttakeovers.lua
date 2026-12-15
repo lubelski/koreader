@@ -238,7 +238,7 @@ function TextTakeovers.adoptTextViewer(viewer)
         viewer.on_back = function()
             if viewer.close_callback then viewer.close_callback() end
         end
-        viewer.dots = function(page, anchor) page:showDotsMenu(anchor) end
+        viewer.on_dots = function(cell) viewer:showDotsMenu(cell) end
         setmetatable(viewer, TextViewerPage)
         viewer:init()
         return true
@@ -419,6 +419,10 @@ end
 
 function TextViewerPage:showDotsMenu(anchor)
     if self.dots_menu then return end
+    -- Lit at the tap, before the menu is built (lean 7). PageScreen leaves that to the
+    -- page's owner: the list pages light theirs their own way.
+    self:setDotsOpen(true)
+    UIManager:forceRePaint()
     local LayeredMenu = require("ui/widget/layeredmenu")
     local margin = px(MENU.edge)
     local top = self.bar_bottom + margin

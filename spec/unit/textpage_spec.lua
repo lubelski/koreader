@@ -250,7 +250,7 @@ describe("Long text as a page", function()
             rows["Copy all"].callback()
             assert.are.same({ "copy" }, ran)
             assert.is_nil(viewer.dots_menu)
-            assert.is_nil(viewer.dots_open)
+            assert.is_false(viewer.dots_open)
             assert.is_true(UIManager:isWidgetShown(viewer))
         end)
 
@@ -303,7 +303,7 @@ describe("Long text as a page", function()
             assert.is_true(viewer.body.options.justified)
         end)
 
-        it("are not on a page that has no menu", function()
+        it("are not on a page that has none", function()
             local page = PageScreen:new{ title = "Contents", back_text = "A book" }
             assert.is_nil(page.dots_cell)
         end)
