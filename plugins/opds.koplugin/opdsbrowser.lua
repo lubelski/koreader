@@ -1592,6 +1592,11 @@ function OPDSBrowser:onMenuSelect(item)
     return true
 end
 
+-- For the new interface's list page: a catalog, a feed or Downloads opens another list.
+function OPDSBrowser:itemGoesDeeper(item)
+    return not (item.acquisitions and item.acquisitions[1]) and not item.searchable
+end
+
 function OPDSBrowser:onMenuHold(item)
     if #self.paths > 0 or item.idx == 1 then return true end -- not root list or Downloads item
     local server = self:getServerFromRootItem(item)
