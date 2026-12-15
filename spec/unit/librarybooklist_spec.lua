@@ -641,6 +641,32 @@ describe("Library book list", function()
         done()
     end)
 
+    it("leaves a book marked New off the home's books, and brings it back when it is Reading", function()
+        local ReadHistory = require("readhistory")
+        local copy, done = bookCopy()
+        -- History keeps a book by its real path, so use that path throughout.
+        local file = require("ffi/util").realpath(copy)
+        local doc_settings = DocSettings:open(file)
+        doc_settings:saveSetting("summary", { status = "reading" })
+        doc_settings:saveSetting("percent_finished", 0.42)
+        doc_settings:flush()
+        require("ui/widget/booklist").resetBookInfoCache(file)
+        ReadHistory:addItem(file, os.time() + 60) -- the most recent book
+        assert.are.equal(file, LibraryBooks.recent(5)[1]) -- the home's "reading now"
+        LibraryBookActions.setStatus(file, "new")
+        for _, shown in ipairs(LibraryBooks.recent(5)) do assert.are_not.equal(file, shown) end
+        -- It is still in history: only the home leaves it out.
+        local in_history = false
+        for _, entry in ipairs(ReadHistory.hist) do in_history = in_history or entry.file == file end
+        assert.is_true(in_history)
+        LibraryBookActions.setStatus(file, "reading")
+        assert.are.equal(file, LibraryBooks.recent(5)[1])
+        ReadHistory:removeItemByPath(file)
+        LibraryBooks.forget(file)
+        DocSettings:open(file):purge()
+        done()
+    end)
+
     it("turns a book marked New back to Reading when it opens, at the place it kept", function()
         local DocumentRegistry = require("document/documentregistry")
         local ReaderUI = require("apps/reader/readerui")
