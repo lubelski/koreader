@@ -285,19 +285,108 @@ describe("1-bit developer menu (trial)", function()
             assert.are.same(region, closing[1].region)
         end)
 
-        it("asks for fast whatever Menu drawing says: no white-first pass, no sharpening", function()
-            G_reader_settings:makeTrue(OneBitMenu.SETTING)
-            for _, way in ipairs({ "white_first", "one_bit_then_sharpen", "as_now" }) do
-                G_reader_settings:saveSetting("developer_menu_drawing", way)
+        -- MENU DRAWING TRIAL: the developer menu's Menu drawing row applies to the 1-bit menu.
+        describe("under Menu drawing", function()
+            local MenuDrawingTrial, forceRePaint, waitForVSync, sent, ground
+
+            setup(function() MenuDrawingTrial = require("ui/menudrawingtrial") end)
+            before_each(function()
+                -- A window under the menu: with none left, the UI loop stops before it repaints.
+                ground = require("ui/widget/widget"):new{ dimen = Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() } }
+                ground.paintTo = function() end
+                UIManager:show(ground)
+                G_reader_settings:makeTrue(OneBitMenu.SETTING)
+                UIManager._refresh_stack = {}
+                sent = {}
+                forceRePaint, waitForVSync = UIManager.forceRePaint, UIManager.waitForVSync
+                UIManager.forceRePaint = function(this)
+                    table.insert(sent, "sent")
+                    return forceRePaint(this)
+                end
+                UIManager.waitForVSync = function(this)
+                    table.insert(sent, "wait")
+                    return waitForVSync(this)
+                end
+            end)
+            after_each(function()
+                UIManager.forceRePaint, UIManager.waitForVSync = forceRePaint, waitForVSync
+                if menu and not menu.closed then menu:closeAll() end
+                fastforward_ui_events()
+                UIManager:close(ground)
+                G_reader_settings:delSetting("developer_menu_drawing")
+                MenuDrawingTrial.resetForTest()
+            end)
+
+            -- Open the menu, change a row, close it: the modes asked for.
+            local function script()
                 open()
-                dirty = {}
-                menu:onShow()
-                assert.are.equal(1, #dirty)
-                assert.are.equal("fast", dirty[1].mode)
-                assert.is_nil(menu.sharpen_task)
+                local layer = menu.layers[1]
+                tapRow(layer, rowNamed(layer, "Keep awake"))
                 menu:closeAll()
+                local modes = {}
+                for _, d in ipairs(dirty) do if d.mode then table.insert(modes, d.mode) end end
+                return modes
             end
-            G_reader_settings:delSetting("developer_menu_drawing")
+
+            it("as now, DU, and ways taken out of the trial: fast while open, as before", function()
+                for _, way in ipairs({ "as_now", "one_bit", "white_first", "one_bit_then_sharpen" }) do
+                    G_reader_settings:saveSetting("developer_menu_drawing", way)
+                    dirty = {}
+                    local modes = script()
+                    assert.are.equal("fast", modes[1])
+                    assert.are.equal("fast", modes[2])
+                    assert.are.equal("ui", modes[#modes])
+                end
+            end)
+
+            it("A2: a2 in place of fast, ui on closing", function()
+                G_reader_settings:saveSetting("developer_menu_drawing", "a2")
+                local modes = script()
+                assert.are.equal("a2", modes[1])
+                assert.are.equal("a2", modes[2])
+                assert.are.equal("ui", modes[#modes])
+                for _, mode in ipairs(modes) do assert.are_not.equal("fast", mode) end
+            end)
+
+            it("GL16: ui everywhere, held at GL16 on an MTK screen, plain ui on the emulator's", function()
+                G_reader_settings:saveSetting("developer_menu_drawing", "gl16")
+                local modes = script()
+                for _, mode in ipairs(modes) do assert.are.equal("ui", mode) end
+                assert.is_false(MenuDrawingTrial.gl16Held())
+                local fake = { waveform_ui = 257, waveform_fast = 1, waveform_a2 = 6, waveform_partial = 4,
+                               waveform_full = 2, mech_refresh = function() end }
+                MenuDrawingTrial.screen = fake
+                open()
+                assert.are.equal(3, fake.waveform_ui)
+                sent = {}
+                menu:closeAll()
+                assert.are.same({ "sent" }, sent) -- the closing refresh, sent while held
+                assert.are.equal(257, fake.waveform_ui)
+            end)
+
+            it("trigger with the menu: one refresh for the lit control and the menu, in its own fast", function()
+                G_reader_settings:saveSetting("developer_menu_drawing", "together")
+                UIManager:setDirty("all", "ui", anchor()) -- the lit control, not sent ahead
+                open()
+                assert.are.same({}, sent)
+                assert.are.equal(1, #UIManager._refresh_stack)
+                local queued = UIManager._refresh_stack[1]
+                assert.are.equal("fast", queued.mode)
+                assert.is_true(queued.region:contains(anchor()))
+                assert.is_true(queued.region:contains(menu.layers[1]:outerRegion()))
+                assert.is_true(onGrid(queued.region))
+            end)
+
+            it("wait for the trigger: the lit control sent, the panel waited for, then the menu in fast", function()
+                G_reader_settings:saveSetting("developer_menu_drawing", "wait")
+                UIManager:setDirty("all", "ui", anchor())
+                dirty = {}
+                open()
+                assert.are.same({ "sent", "wait" }, sent)
+                assert.are.equal(1, #UIManager._refresh_stack)
+                assert.are.equal("fast", UIManager._refresh_stack[1].mode)
+                assert.are.same(menu.layers[1]:outerRegion(), UIManager._refresh_stack[1].region)
+            end)
         end)
 
         it("gives a deeper layer the same rules: fast to open, ui to close", function()

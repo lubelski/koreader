@@ -19,14 +19,16 @@ When it is on:
   second for a request file in `REQUEST_DIR`, which an SSH session makes with `touch`:
   `restart` restarts KOReader the way the menu does, `shot` writes the screen to
   `screen.png` there, `wake` and `sleep` do what the power button does (each only when
-  it would change something). The running state is written to `status` there: the pid,
-  whether it is watching, whether the device is asleep and charging, and whether a
-  sleep now would leave it reachable (`remote_wake`).
+  it would change something), and `refreshes` writes the record of the last refreshes
+  sent to the screen to `refreshes.txt` there. The running state is written to
+  `status` there: the pid, whether it is watching, whether the device is asleep and
+  charging, and whether a sleep now would leave it reachable (`remote_wake`).
 - A small "DEV" mark shows in the library's top bar and on the reading bars. A tap on
   it opens the developer menu (ui/developermenu), with the three switches above.
 - Menu drawing (`developer_menu_drawing`, "as_now" by default): an experiment in how
-  layered menus ask the screen to show them, chosen in the developer menu. Ignored
-  while developer mode is off.
+  layered menus ask the screen to show them, chosen in the developer menu, and a record
+  of the refreshes sent to the screen (ui/menudrawingtrial). Ignored, and nothing
+  recorded, while developer mode is off.
 
 When it is off, none of that runs: no server started, no timer, no hold on standby,
 no mark. If an SSH server that developer mode started is still running, it is stopped.
@@ -43,6 +45,7 @@ The setting is `developer_mode`. See doc/Working_in_this_fork.md for the compute
 local DataStorage = require("datastorage")
 local Device = require("device")
 local Event = require("ui/event")
+local MenuDrawingTrial = require("ui/menudrawingtrial")
 local PluginShare = require("pluginshare")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
@@ -103,6 +106,7 @@ function DeveloperMode.resetForTest()
     UIManager:unschedule(DeveloperMode.checkWifi)
     UIManager:unschedule(DeveloperMode.keepHold)
     UIManager:unschedule(DeveloperMode.watchSleep)
+    MenuDrawingTrial.resetForTest()
     state = { ssh_checked = false, holding = false, pause_before = nil, watching = false, status_checked = false,
               status_text = nil, wifi_kept = false }
 end
@@ -153,11 +157,12 @@ function DeveloperMode.setRequests(on)
 end
 
 -- An experiment, to be judged on the device: how a layered menu asks the screen to show
--- it (see `LayeredMenu:refresh`). "as_now" is the house way.
-DeveloperMode.MENU_DRAWINGS = { "as_now", "one_bit", "one_bit_then_sharpen", "white_first" }
+-- it (see ui/menudrawingtrial). "as_now" is the house way; "one_bit" is the one called DU.
+DeveloperMode.MENU_DRAWINGS = { "as_now", "one_bit", "gl16", "a2", "together", "wait" }
 
 --- The way layered menus are drawn: the saved choice while developer mode is on, and
--- "as_now" while it is off, or when nothing (or something unknown) is saved.
+-- "as_now" while it is off, or when nothing (or something unknown, such as a way
+-- taken out of the trial) is saved.
 function DeveloperMode.menuDrawing()
     if not DeveloperMode.isEnabled() then return "as_now" end
     local way = G_reader_settings:readSetting(MENU_DRAWING)
@@ -167,7 +172,7 @@ function DeveloperMode.menuDrawing()
     return "as_now"
 end
 
---- Save the way layered menus are drawn; it applies from the next refresh.
+--- Save the way layered menus are drawn, now; it applies to the next menu opened.
 function DeveloperMode.setMenuDrawing(way)
     G_reader_settings:saveSetting(MENU_DRAWING, way)
     G_reader_settings:flush()
@@ -226,6 +231,7 @@ function DeveloperMode.update()
         end
         DeveloperMode.guard("keeping the device awake", DeveloperMode.setHold, on and DeveloperMode.keepsAwake())
         DeveloperMode.guard("watching for requests", DeveloperMode.setWatching, on and DeveloperMode.takesRequests())
+        DeveloperMode.guard("recording refreshes", MenuDrawingTrial.setRecording, on)
     end)
 end
 
@@ -550,7 +556,7 @@ end
 -- Requests from an SSH session -------------------------------------------------------
 
 -- The requests, in the order they are handled when several wait at once.
-local REQUEST_NAMES = { "shot", "restart", "wake", "sleep" }
+local REQUEST_NAMES = { "shot", "refreshes", "restart", "wake", "sleep" }
 
 local function yesNo(value)
     if value == nil then return "unknown" end
@@ -619,6 +625,15 @@ function DeveloperMode.writeScreen()
     return final
 end
 
+--- Write the record of the last refreshes sent to the screen to `refreshes.txt` in the
+-- request folder, oldest first, one line each; returns its path.
+function DeveloperMode.writeRefreshes()
+    local final = path("refreshes.txt")
+    writeFile(final, MenuDrawingTrial.text())
+    logger.info("Developer mode: wrote the record of refreshes to", final)
+    return final
+end
+
 function DeveloperMode.checkRequests()
     if not state.watching then return end
     DeveloperMode.guard("handling a request", function()
@@ -626,6 +641,11 @@ function DeveloperMode.checkRequests()
             -- Remove the request first: if that fails, do nothing rather than repeat.
             if os.remove(path("shot")) then
                 DeveloperMode.guard("writing the screen", DeveloperMode.writeScreen)
+            end
+        end
+        if exists(path("refreshes")) then
+            if os.remove(path("refreshes")) then
+                DeveloperMode.guard("writing the record of refreshes", DeveloperMode.writeRefreshes)
             end
         end
         if exists(path("restart")) then
