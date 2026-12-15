@@ -111,8 +111,9 @@ describe("Library book list", function()
     end)
 
     describe("scrolling and the open dots", function()
-        local Blitbuffer, DesignTokens, Geom, ffi
+        local Blitbuffer, DesignTokens, Geom, ScrollList, ffi
         setup(function()
+            ScrollList = require("ui/widget/scrolllist")
             Blitbuffer = require("ffi/blitbuffer")
             DesignTokens = require("ui/designtokens")
             Geom = require("ui/geometry")
@@ -252,6 +253,28 @@ describe("Library book list", function()
             screen:onTap(nil, { pos = at(100, screen:rowRect(1).y + 20) })
             assert.is_false(screen.list.control_shown)
             assert.are.equal("Book 8", opened and opened.title)
+        end)
+
+        it("opens a book's actions from the dots' right edge, where the bar's strip overlaps them", function()
+            show(20)
+            local acted
+            screen.actions.actions = function(book) acted = book end
+            local dots = screen:dotsRect(2)
+            local pos = at(dots.x + dots.w - 1, dots.y + math.floor(dots.h / 2))
+            -- The point is inside the bar's touch strip at the right edge.
+            assert.is_true(pos.x >= screen.list.rect.x + screen.list.rect.w - DesignTokens.px(ScrollList.D.rest.touch_w))
+            screen:onTap(nil, { pos = pos })
+            assert.are.equal("Book 2", acted and acted.title)
+            assert.is_false(screen.list.control_shown)
+            -- Outside the dots cells, the strip still shows the control.
+            local gap = screen:rowRect(2)
+            screen:onTap(nil, { pos = at(screen.dimen.w - 3, gap.y + 4) })
+            assert.is_true(screen.list.control_shown)
+            -- With the control showing, a tap where the dots are goes to the control.
+            acted = nil
+            screen:onTap(nil, { pos = pos })
+            assert.is_nil(acted)
+            assert.is_true(screen.list.control_shown)
         end)
 
         it("marks only the dots while a book's actions are open, and repaints only them", function()

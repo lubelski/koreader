@@ -102,7 +102,9 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   (below) with the screen's own row painter, 7 rows a page from the design's first row,
   so it pages and shows the scroll bar exactly as the contents page does. A swipe left or
   right does nothing; a long press on a row opens the book's actions, and on the bar it
-  starts a drag of the handle. A slot is a row's place on the page on screen (`i - list.first + 1`).
+  starts a drag of the handle. A row's dots cell wins over the bar's touch strip where
+  the two overlap (the wider control, once shown, is drawn over the dots and takes
+  their taps). A slot is a row's place on the page on screen (`i - list.first + 1`).
 - An open control (a control whose popover, menu or screen is up):
   `DesignTokens.paintOpenControl(bb, cell)`, the dotted fill and a 1 px ink border,
   square, 46 by 40, centred on the control's cell. The library's top bar, the reading

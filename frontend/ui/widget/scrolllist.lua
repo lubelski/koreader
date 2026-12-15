@@ -62,7 +62,9 @@ A list of `rows`; `on_select(i, pos)` runs on a tap on row `i`.
 @param o table, optional, for rows other than text rows (screen px):
   `row_h`; `top_pad` (from the top of the rect to the first row); `per_page` (rows a
   page, else as many as fit); `paint_row(bb, row, rect, i)`; `on_scroll()`, after the
-  list moves to another page.
+  list moves to another page; `row_keeps(pos)`, true where a touch in the bar's strip
+  at the right edge belongs to the row under it (a control on the row) while the bar
+  is at rest.
 ]]
 function ScrollList.new(rows, on_select, o)
     return setmetatable({ rows = rows, on_select = on_select, first = 1, control_shown = false,
@@ -251,7 +253,10 @@ end
 function ScrollList:zoneAt(pos)
     if not self:scrolls() then return "list" end
     if self.control_shown and self:controlBox():contains(pos) then return "control" end
-    if not self.control_shown and pos.x >= self.rect.x + self.rect.w - px(D.rest.touch_w) then return "edge" end
+    if not self.control_shown and pos.x >= self.rect.x + self.rect.w - px(D.rest.touch_w)
+            and not (self.options.row_keeps and self.options.row_keeps(pos)) then
+        return "edge"
+    end
     return "list"
 end
 

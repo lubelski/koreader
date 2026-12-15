@@ -105,6 +105,8 @@ function LibraryBookListScreen:init()
         per_page = D.rows.per_page,
         paint_row = function(bb, book, _row_rect, i) self:paintRow(bb, i - self.list.first + 1, book) end,
         on_scroll = function() self:loadCovers() end,
+        -- A row's dots win over the bar's strip where the two overlap.
+        row_keeps = function(pos) return self:dotsSlotAt(pos) ~= nil end,
     })
     self.list.page = self -- the list asks this screen to refresh(rect)
     self.list:layout(rect)
@@ -171,6 +173,13 @@ function LibraryBookListScreen:dotsRect(slot)
     local d = D.rows.dots
     local row = self:rowRect(slot)
     return Geom:new{ x = px(d.cell_x), y = row.y + px(d.cell_dy), w = px(d.cell_w), h = px(d.cell_h) }
+end
+
+--- The slot whose dots cell holds `pos`, if any.
+function LibraryBookListScreen:dotsSlotAt(pos)
+    for slot = 1, #self:pageBooks() do
+        if self:dotsRect(slot):contains(pos) then return slot end
+    end
 end
 
 --- Where the dots of the row in `slot` are drawn open: what marking them repaints.
