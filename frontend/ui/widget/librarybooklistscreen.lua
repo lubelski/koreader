@@ -3,7 +3,9 @@ The list of books ("All books"): a row per book with its cover, title, author, a
 how far along it is (a meter and a percentage) or "New". Words across the top filter
 by status: Reading, New, On hold, Finished, All. The chosen one has an ink bar under
 it; every word keeps its face and place whatever is chosen, so a change of filter
-moves only the bar. The dots on each row open the book's actions; a tap on the row
+moves only the bar. After them, a small chevron opens the collections
+(@{ui.widget.collectionfiltermenu}): a collection is a filter too, and once chosen its
+name stands on the strip, with the chevron after it. The dots on each row open the book's actions; a tap on the row
 opens the book. Rows keep their places from page to page.
 
 The rows scroll a page at a time with the house scroll bar: the list is a
@@ -21,6 +23,7 @@ Sizes are the design's (drawn at 536 x 724), in the table `D`.
 ]]
 
 local BookList = require("ui/widget/booklist")
+local CollectionFilterMenu = require("ui/widget/collectionfiltermenu")
 local Device = require("device")
 local DesignTokens = require("ui/designtokens")
 local Geom = require("ui/geometry")
@@ -48,6 +51,11 @@ local D = {
         -- Under the chosen word, its foot on the rule: the word plus `reach` at each
         -- end, and never under `min_w`.
         bar = { h = 3, reach = 8, min_w = 40 },
+        -- The strip's filters end here (a line and the layout control are to the right).
+        stop = 484,
+        -- The chevron after the last word: 9 wide, 4.5 high, a 1.5 line, its middle
+        -- `mid` above the words' baseline, so it stands level with them.
+        chevron = { w = 9, h = 4.5, t = 1.5, mid = 5 },
     },
     rule_y = 116,
     rows = {
@@ -71,22 +79,42 @@ for i, id in ipairs({ "reading", "new", "abandoned", "complete", "all" }) do
     FILTERS[i] = { id = id, text = BookList.getBookStatusString(id) }
 end
 
+-- A collection's filter is its name after this.
+local COLLECTION = "collection:"
+
 local LibraryBookListScreen = InputContainer:extend{
     name = "librarybooklist",
     covers_fullscreen = true,
     title = nil,
     books = nil,      -- every book: { file, title, authors, status, percent, ... }
-    filter = "all",
+    filter = "all",   -- a status (FILTERS), or a collection's (collectionFilter)
+    collections = nil, -- every collection, in the order the menu lists them: { { id, text }, ... }
     -- What a tap does: `open(book, row_rect)`, `actions(book, dots_rect)`, `back()`,
     -- `menu(dots_rect)`, `search()`, `filterChanged(filter)`, `cover(file)`.
     actions = nil,
 }
 LibraryBookListScreen.FILTERS = FILTERS
 
---- Whether `id` names one of the filters.
-function LibraryBookListScreen.isFilter(id)
+--- The filter for the collection named `name`.
+function LibraryBookListScreen.collectionFilter(name)
+    return COLLECTION .. name
+end
+
+--- The collection a filter is for, or nil for a status.
+function LibraryBookListScreen.collectionOf(filter)
+    if type(filter) == "string" and filter:sub(1, #COLLECTION) == COLLECTION then
+        return filter:sub(#COLLECTION + 1)
+    end
+end
+
+--- Whether `id` names one of the filters: a status, or one of `collections`.
+function LibraryBookListScreen.isFilter(id, collections)
     for _, filter in ipairs(FILTERS) do
         if filter.id == id then return true end
+    end
+    local name = LibraryBookListScreen.collectionOf(id)
+    for _, collection in ipairs(name and collections or {}) do
+        if collection.id == name then return true end
     end
     return false
 end
@@ -99,6 +127,7 @@ function LibraryBookListScreen:init()
             self.ges_events[event] = { GestureRange:new{ ges = ges, range = self.dimen } }
         end
     end
+    self.collections = self.collections or {}
     self:layoutFilters()
     self.top_bar = LibraryTopBar.new{ title = self.title or _("All books"), width = self.dimen.w, show_back = true }
     -- The row's dots: grey at rest; in ink while open, as the bar's dots, to read on the dots.
@@ -125,11 +154,19 @@ function LibraryBookListScreen:init()
     self:setBooks(self.books or {})
 end
 
---- The books matching a filter, in list order.
+--- The books matching a filter, in list order. For a collection, a book's
+-- `collections` (a set of names) says what it is in.
 function LibraryBookListScreen.matching(books, filter)
     local shown = {}
+    local name = LibraryBookListScreen.collectionOf(filter)
     for _, book in ipairs(books) do
-        if filter == "all" or book.status == filter then table.insert(shown, book) end
+        local match
+        if name then
+            match = book.collections ~= nil and book.collections[name] ~= nil
+        else
+            match = filter == "all" or book.status == filter
+        end
+        if match then table.insert(shown, book) end
     end
     return shown
 end
@@ -145,6 +182,7 @@ end
 --- Filter by status; the list goes back to its first page, with its bar at rest.
 function LibraryBookListScreen:setFilter(filter)
     self.filter = filter
+    self:layoutMore()
     self.list.first = 1
     self.list.control_shown = false
     self:setBooks(self.books)
@@ -199,6 +237,49 @@ function LibraryBookListScreen:openDotsRect(slot)
     return DesignTokens.openControlRect(self:dotsRect(slot))
 end
 
+--- Set the collections (when they may have changed): `{ { id, text }, ... }`, in the
+-- order the menu lists them.
+function LibraryBookListScreen:setCollections(collections)
+    self.collections = collections
+    self:layoutMore()
+end
+
+--- The collections the menu offers: all but the one on the strip.
+function LibraryBookListScreen:otherCollections()
+    local chosen = LibraryBookListScreen.collectionOf(self.filter)
+    local others = {}
+    for _, collection in ipairs(self.collections) do
+        if collection.id ~= chosen then table.insert(others, collection) end
+    end
+    return others
+end
+
+-- What follows the status words: the chosen collection's name, as a sixth word in
+-- `filter_words` (cut with "…" to the room before `stop`), and the chevron
+-- (`self.chevron`, `{ x, w }`), when a collection is left to offer.
+function LibraryBookListScreen:layoutMore()
+    local f = D.filters
+    local last = self.filter_words[#FILTERS]
+    local x = last.x + last.w + px(f.gap)
+    local stop = px(f.stop) - math.floor(px(f.gap) / 2)
+    local others = #self:otherCollections() > 0
+    local chevron_w = px(f.chevron.w)
+    self.filter_words[#FILTERS + 1] = nil
+    local name = LibraryBookListScreen.collectionOf(self.filter)
+    if name then
+        local text = name
+        for _, collection in ipairs(self.collections) do
+            if collection.id == name then text = collection.text end
+        end
+        local room = stop - x - (others and px(f.gap) + chevron_w or 0)
+        local word = LibraryPieces.text(text, face(font.regular, f.size), colour.ink, room)
+        self.filter_words[#FILTERS + 1] = { x = x, w = word:getWidth(), text = text, room = room }
+        word:free()
+        x = x + self.filter_words[#FILTERS + 1].w + px(f.gap)
+    end
+    self.chevron = others and { x = x, w = chevron_w } or nil
+end
+
 -- Where each filter's word goes, set by its own width: `self.filter_words[i]` is
 -- `{ x, w }` in pixels.
 function LibraryBookListScreen:layoutFilters()
@@ -211,6 +292,31 @@ function LibraryBookListScreen:layoutFilters()
         self.filter_words[i] = { x = x, w = w }
         x = x + w + px(f.gap)
     end
+    self:layoutMore()
+end
+
+-- The chevron's strokes, as painted: `t` is the line across a stroke, so the run down
+-- a 45 degree stroke is √2 times that.
+local function chevronRun()
+    return math.max(2, px(D.filters.chevron.t * math.sqrt(2)))
+end
+
+--- The chevron as painted, in screen px (nil when it does not show).
+function LibraryBookListScreen:chevronMark()
+    if not self.chevron then return nil end
+    local c = D.filters.chevron
+    local half = math.floor(self.chevron.w / 2)
+    local h = half + chevronRun()
+    return Geom:new{ x = self.chevron.x, y = px(D.filters.baseline - c.mid - c.h / 2), w = 2 * half + 1, h = h }
+end
+
+--- The chevron's tap target: the strip's band, from half a gap after the word before
+-- it to where the strip's filters stop.
+function LibraryBookListScreen:chevronRect()
+    if not self.chevron then return nil end
+    local f = D.filters
+    local x = self.chevron.x - math.floor(px(f.gap) / 2)
+    return Geom:new{ x = x, y = px(f.top), w = px(f.stop) - x, h = px(f.bottom) - px(f.top) }
 end
 
 --- The tap target of filter `i`: the strip's full band, reaching half the gap to
@@ -260,16 +366,47 @@ end
 function LibraryBookListScreen:paintFilters(bb)
     local f = D.filters
     local word_face = face(font.regular, f.size)
-    for i, filter in ipairs(FILTERS) do
-        if filter.id == self.filter then
+    for i, place in ipairs(self.filter_words) do
+        local filter = FILTERS[i]
+        -- The sixth word is the chosen collection's name: it is there only when chosen.
+        if not filter or filter.id == self.filter then
             local bar = self:barRect(i)
             bb:paintRect(bar.x, bar.y, bar.w, bar.h, colour.ink)
         end
         -- State never changes weight: every word is in the same face.
-        local word = LibraryPieces.text(filter.text, word_face)
-        LibraryPieces.paintAtBaseline(bb, word, self.filter_words[i].x, px(f.baseline))
+        local word = LibraryPieces.text(filter and filter.text or place.text, word_face, colour.ink, place.room)
+        LibraryPieces.paintAtBaseline(bb, word, place.x, px(f.baseline))
         word:free()
     end
+    -- The chevron: bare, and the same whether its menu is open or not.
+    local mark = self:chevronMark()
+    if mark then
+        local half = math.floor(mark.w / 2)
+        DesignTokens.paintChevron(bb, mark.x + half, mark.y, half, chevronRun(), false)
+    end
+end
+
+--- Open the collections' menu under the chevron, listing those not on the strip.
+function LibraryBookListScreen:openCollections()
+    local others = self:otherCollections()
+    if #others == 0 or self.collection_menu then return end
+    self.collection_menu = CollectionFilterMenu:new{
+        names = others,
+        anchor = self:chevronMark(),
+        on_pick = function(name) self:chooseFilter(LibraryBookListScreen.collectionFilter(name)) end,
+        close_callback = function() self.collection_menu = nil end,
+    }
+    UIManager:show(self.collection_menu)
+end
+
+--- Choose a filter, as a tap does: the list shows it from its first page, the file
+-- browser hears of it, and the strip and the list are repainted.
+function LibraryBookListScreen:chooseFilter(filter)
+    if filter == self.filter then return end
+    self:setFilter(filter)
+    if self.actions.filterChanged then self.actions.filterChanged(filter) end
+    UIManager:setDirty(self, "ui", Geom:new{ x = 0, y = px(D.filters.top), w = self.dimen.w,
+        h = self.dimen.h - px(D.filters.top) })
 end
 
 -- What the progress line says: a percentage, or a word for a book with no place yet.
@@ -364,16 +501,20 @@ function LibraryBookListScreen:onTap(_, ges)
     if bar.dev and bar.dev:contains(pos) and self.actions.developer then
         return self.actions.developer(bar.dev) or true
     end
-    for i, filter in ipairs(FILTERS) do
+    for i in ipairs(self.filter_words) do
         if self:filterRect(i):contains(pos) then
-            if filter.id ~= self.filter then
-                self:setFilter(filter.id)
-                if self.actions.filterChanged then self.actions.filterChanged(filter.id) end
-                UIManager:setDirty(self, "ui", Geom:new{ x = 0, y = px(D.filters.top), w = self.dimen.w,
-                    h = self.dimen.h - px(D.filters.top) })
+            if FILTERS[i] then
+                self:chooseFilter(FILTERS[i].id)
+            else
+                self:openCollections() -- the chosen collection's name: the others
             end
             return true
         end
+    end
+    local chevron = self:chevronRect()
+    if chevron and chevron:contains(pos) then
+        self:openCollections()
+        return true
     end
     -- The list: its scroll bar and control, then the rows (tapRow).
     if self.list.rect:contains(pos) then self.list:onTap(pos) end
@@ -446,6 +587,7 @@ function LibraryBookListScreen:onShowingReader()
 end
 
 function LibraryBookListScreen:onCloseWidget()
+    if self.collection_menu then self.collection_menu:close() end
     self:freeCovers()
     self.top_bar:free()
     self.dots_icon:free()

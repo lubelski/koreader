@@ -101,6 +101,46 @@ describe("Library book list", function()
         assert.are.equal("all", FileManagerLibraryHome.listFilter("unknown", { { file = "a", status = "new" } }))
     end)
 
+    it("filters by a collection, from the books' own collections", function()
+        local books = {
+            { file = "a", status = "reading", collections = { Plays = true } },
+            { file = "b", status = "new", collections = {} },
+            { file = "c", status = "complete", collections = { Plays = true, Poetry = true } },
+            { file = "d", status = "abandoned" },
+        }
+        local plays = LibraryBookListScreen.matching(books, LibraryBookListScreen.collectionFilter("Plays"))
+        assert.are.same({ "a", "c" }, { plays[1].file, plays[2].file })
+        assert.are.equal(1, #LibraryBookListScreen.matching(books, LibraryBookListScreen.collectionFilter("Poetry")))
+        assert.are.equal(0, #LibraryBookListScreen.matching(books, LibraryBookListScreen.collectionFilter("Empty")))
+        assert.are.equal("Plays", LibraryBookListScreen.collectionOf(LibraryBookListScreen.collectionFilter("Plays")))
+        assert.is_nil(LibraryBookListScreen.collectionOf("reading"))
+    end)
+
+    it("restores a saved collection, and falls back to Reading when it is gone", function()
+        local books = { { file = "a", status = "reading", collections = { Plays = true } } }
+        local collections = { { id = "favorites", text = "Favorites" }, { id = "Plays", text = "Plays" } }
+        local plays = LibraryBookListScreen.collectionFilter("Plays")
+        assert.are.equal(plays, FileManagerLibraryHome.listFilter(plays, books, collections))
+        -- A collection with no books stays chosen: the list says "No books here."
+        local favorites = LibraryBookListScreen.collectionFilter("favorites")
+        assert.are.equal(favorites, FileManagerLibraryHome.listFilter(favorites, books, collections))
+        local gone = LibraryBookListScreen.collectionFilter("Gone")
+        assert.are.equal("reading", FileManagerLibraryHome.listFilter(gone, books, collections))
+        assert.are.equal("reading", FileManagerLibraryHome.listFilter(plays, books, {}))
+    end)
+
+    it("lists the collections Favorites first, then by name", function()
+        local ReadCollection = require("readcollection")
+        local saved = ReadCollection.coll
+        ReadCollection.coll = { Poetry = {}, favorites = {}, ["Holiday reading"] = {}, Plays = {} }
+        local collections = FileManagerLibraryHome.listCollections()
+        ReadCollection.coll = saved
+        local texts = {}
+        for i, collection in ipairs(collections) do texts[i] = collection.text end
+        assert.are.same({ "Favorites", "Holiday reading", "Plays", "Poetry" }, texts)
+        assert.are.equal("favorites", collections[1].id)
+    end)
+
     it("says New or a percentage, never a mark that needs a legend", function()
         assert.are.equal("New", LibraryBookListScreen.progressText{ status = "new" })
         assert.are.equal("42%", LibraryBookListScreen.progressText{ status = "reading", percent = 0.42 })
@@ -358,6 +398,195 @@ describe("Library book list", function()
             assert.are.equal("abandoned", screen.filter)
             screen:onTap(nil, { pos = at(edge.x + edge.w - 1, px(110)) })
             assert.are.equal("abandoned", screen.filter)
+        end)
+
+        describe("collections behind the chevron", function()
+            local CollectionFilterMenu
+            setup(function() CollectionFilterMenu = require("ui/widget/collectionfiltermenu") end)
+            local function collections(n)
+                local names = { "Favorites", "Holiday reading", "Plays", "Poetry", "Read aloud", "Science fiction",
+                    "Sea stories", "Short reads", "Travel", "Winter evenings" }
+                local t = {}
+                for i = 1, n do t[i] = { id = names[i], text = names[i] } end
+                return t
+            end
+            local function showWith(n, filter)
+                local list = books(3)
+                list[1].collections = { Plays = true }
+                screen = LibraryBookListScreen:new{ books = list, filter = filter or "all", collections = collections(n),
+                    actions = { actions = function() end, open = function() end } }
+                UIManager:show(screen)
+                return screen
+            end
+            local function tapAt(rect) screen:onTap(nil, { pos = at(rect.x + math.floor(rect.w / 2), rect.y + math.floor(rect.h / 2)) }) end
+            local function menu() return screen.collection_menu end
+            local function tapName(text)
+                local m = menu()
+                local page = m.pages[m.page]
+                for i = page.first, page.last do
+                    if m.names[i].text == text then
+                        local row = m:rowRect(i - page.first + 1)
+                        m:onTap(nil, { pos = at(row.x + 20, row.y + math.floor(row.h / 2)) })
+                        return
+                    end
+                end
+                error("no " .. text .. " on this page")
+            end
+            after_each(function()
+                if screen and screen.collection_menu then screen.collection_menu:close() end
+            end)
+
+            it("shows the chevron only while a collection is off the strip", function()
+                local px = DesignTokens.px
+                showWith(0)
+                assert.is_nil(screen:chevronMark())
+                UIManager:close(screen)
+                showWith(1)
+                local mark = screen:chevronMark()
+                assert.is_not_nil(mark)
+                local all = screen.filter_words[5]
+                assert.are.equal(all.x + all.w + px(30), mark.x) -- 30 after the last word
+                local target = screen:chevronRect()
+                assert.are.equal(all.x + all.w + math.floor(px(30) / 2), target.x)
+                assert.are.equal(px(484), target.x + target.w)
+                -- With the one collection chosen, none is off the strip: no chevron, and the
+                -- name does nothing.
+                screen:chooseFilter(LibraryBookListScreen.collectionFilter("Favorites"))
+                assert.is_nil(screen:chevronMark())
+                tapAt(screen:filterRect(6))
+                assert.is_nil(menu())
+            end)
+
+            it("opens its menu under the chevron: top at 106, right edge 14 past the chevron, in order", function()
+                local px = DesignTokens.px
+                showWith(7)
+                tapAt(screen:chevronRect())
+                local m = menu()
+                assert.is_not_nil(m)
+                local mark = screen:chevronMark()
+                assert.are.equal(px(106), m.box.y)
+                assert.are.equal(mark.x + mark.w + px(14), m.box.x + m.box.w)
+                local longest = 0
+                for _, c in ipairs(collections(7)) do
+                    longest = math.max(longest, require("ui/widget/librarypieces").widthOf(c.text,
+                        DesignTokens.face(DesignTokens.font.regular, 14)))
+                end
+                assert.are.equal(longest + px(32), m.box.w)
+                local texts = {}
+                for i, entry in ipairs(m.names) do texts[i] = entry.text end
+                assert.are.same({ "Favorites", "Holiday reading", "Plays", "Poetry", "Read aloud", "Science fiction",
+                    "Sea stories" }, texts)
+                -- The caret points at the chevron's middle.
+                local caret = m:caretRect()
+                assert.are.equal(mark.x + math.floor(mark.w / 2), caret.x + math.floor(caret.w / 2))
+                assert.are.equal(m.box.y, caret.y + caret.h)
+            end)
+
+            it("leaves the strip as it was while the menu is open, and a tap outside closes it, changing nothing", function()
+                showWith(3)
+                local before = paint()
+                tapAt(screen:chevronRect())
+                assert.is_not_nil(menu())
+                local open = paint()
+                assert.is_nil(changed(before, open)) -- the chevron and the strip do not change
+                menu():onTap(nil, { pos = at(100, screen:rowRect(5).y) })
+                assert.is_nil(menu())
+                assert.are.equal("all", screen.filter)
+                open:free()
+                local after = paint()
+                assert.is_nil(changed(before, after))
+                before:free()
+                after:free()
+            end)
+
+            it("puts a picked collection's name on the strip with the bar, and lists the others next time", function()
+                local px = DesignTokens.px
+                showWith(3)
+                local chosen
+                screen.actions.filterChanged = function(id) chosen = id end
+                local status_words = {}
+                for i = 1, 5 do status_words[i] = { x = screen.filter_words[i].x, w = screen.filter_words[i].w } end
+                tapAt(screen:chevronRect())
+                tapName("Plays")
+                assert.is_nil(menu())
+                local plays = LibraryBookListScreen.collectionFilter("Plays")
+                assert.are.equal(plays, screen.filter)
+                assert.are.equal(plays, chosen)
+                assert.are.equal(1, #screen.shown) -- the one book in Plays
+                -- The name stands where the chevron stood, the chevron after it; no status word moved.
+                local all = screen.filter_words[5]
+                local name = screen.filter_words[6]
+                assert.are.equal(all.x + all.w + px(30), name.x)
+                assert.are.equal(name.x + name.w + px(30), screen:chevronMark().x)
+                for i = 1, 5 do assert.are.same(status_words[i], { x = screen.filter_words[i].x, w = screen.filter_words[i].w }) end
+                -- The bar is under the name, by the same rule, and under no status.
+                local bb = paint()
+                local bar = screen:barRect(6)
+                assert.are.equal(math.max(name.w + 2 * px(8), px(40)), bar.w)
+                assert.are.equal(0, bb:getPixel(bar.x + 1, bar.y + 1):getColor8().a)
+                for i = 1, 5 do
+                    local other = screen:barRect(i)
+                    assert.are.equal(0xFF, bb:getPixel(other.x + 1, other.y + 1):getColor8().a)
+                end
+                bb:free()
+                -- A tap on the name opens the menu again, with the others only.
+                tapAt(screen:filterRect(6))
+                local texts = {}
+                for i, entry in ipairs(menu().names) do texts[i] = entry.text end
+                assert.are.same({ "Favorites", "Holiday reading" }, texts)
+                -- So does a tap on its chevron (the menu closes first, as any tap outside it).
+                menu():close()
+                tapAt(screen:chevronRect())
+                assert.is_not_nil(menu())
+                menu():close()
+                -- A status tap goes back to the status, and the name leaves the strip.
+                tapAt(screen:filterRect(1))
+                assert.are.equal("reading", screen.filter)
+                assert.is_nil(screen.filter_words[6])
+                assert.are.equal(all.x + all.w + px(30), screen:chevronMark().x)
+            end)
+
+            it("cuts a long name on the strip, keeping it and the chevron short of the line at 484", function()
+                local px = DesignTokens.px
+                screen = LibraryBookListScreen:new{ books = books(2), filter = "all",
+                    collections = { { id = "long", text = "A very long collection name indeed" }, { id = "b", text = "B" } },
+                    actions = { actions = function() end, open = function() end } }
+                screen:chooseFilter(LibraryBookListScreen.collectionFilter("long"))
+                local name = screen.filter_words[6]
+                assert.is_true(name.w <= name.room)
+                local mark = screen:chevronMark()
+                assert.is_true(mark.x + mark.w <= px(484))
+                assert.is_true(name.w < require("ui/widget/librarypieces").widthOf("A very long collection name indeed",
+                    DesignTokens.face(DesignTokens.font.regular, 14)))
+            end)
+
+            it("pages past eight names, one size from page to page, by its strips and by a swipe", function()
+                showWith(10)
+                tapAt(screen:chevronRect())
+                local m = menu()
+                assert.are.same({ { first = 1, last = 8, foot = true }, { first = 9, last = 10, head = true } }, m.pages)
+                local box = m.box:copy()
+                local strip = m:footStrip()
+                assert.are.equal(DesignTokens.px(24), strip.h)
+                m:onTap(nil, { pos = at(strip.x + math.floor(strip.w / 2), strip.y + math.floor(strip.h / 2)) })
+                assert.are.equal(2, m.page)
+                assert.are.same(box, m.box)
+                tapName("Winter evenings")
+                assert.are.equal(LibraryBookListScreen.collectionFilter("Winter evenings"), screen.filter)
+                -- Nine others now: open again and swipe up, then down.
+                tapAt(screen:chevronRect())
+                m = menu()
+                m:onSwipe(nil, { direction = "north", pos = at(m.box.x + 10, m.box.y + 40) })
+                assert.are.equal(2, m.page)
+                local head = m:headStrip()
+                m:onTap(nil, { pos = at(head.x + math.floor(head.w / 2), head.y + math.floor(head.h / 2)) })
+                assert.are.equal(1, m.page)
+                m:onSwipe(nil, { direction = "south", pos = at(m.box.x + 10, m.box.y + 40) })
+                assert.are.equal(1, m.page)
+                -- Longer lists: a page between has both strips and seven names.
+                assert.are.same({ { first = 1, last = 8, foot = true }, { first = 9, last = 15, head = true, foot = true },
+                    { first = 16, last = 20, head = true } }, CollectionFilterMenu.pagesFor(20))
+            end)
         end)
 
         it("has the scroll bar only when the list is longer than a page", function()

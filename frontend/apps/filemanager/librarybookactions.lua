@@ -43,9 +43,24 @@ function LibraryBookActions.setStatus(file, status)
     return true
 end
 
+--- The name a collection is shown by: the default one is Favorites.
 local function collectionTitle(name)
     if name == ReadCollection.default_collection_name then return _("Favorites") end
     return name
+end
+LibraryBookActions.collectionTitle = collectionTitle
+
+--- Every collection's name, in the order the library lists them: Favorites first,
+-- then by name.
+function LibraryBookActions.collectionNames()
+    local names = {}
+    for name in pairs(ReadCollection.coll) do table.insert(names, name) end
+    table.sort(names, function(a, b)
+        if a == ReadCollection.default_collection_name then return true end
+        if b == ReadCollection.default_collection_name then return false end
+        return a < b
+    end)
+    return names
 end
 
 --- Whether `name` is taken: a collection's name, or the name a collection is shown by.
@@ -142,14 +157,7 @@ function LibraryBookActions.items(ui, book, hooks)
     -- layered menu lays a layer out again when its number of rows changes).
     local function fillCollectionItems(items)
         for k = #items, 1, -1 do items[k] = nil end
-        local names = {}
-        for name in pairs(ReadCollection.coll) do table.insert(names, name) end
-        table.sort(names, function(a, b)
-            if a == ReadCollection.default_collection_name then return true end
-            if b == ReadCollection.default_collection_name then return false end
-            return a < b
-        end)
-        for _, name in ipairs(names) do
+        for _, name in ipairs(LibraryBookActions.collectionNames()) do
             table.insert(items, {
                 text = collectionTitle(name),
                 checked_func = function() return ReadCollection:isFileInCollection(file, name) end,

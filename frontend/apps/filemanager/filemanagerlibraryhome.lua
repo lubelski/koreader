@@ -25,6 +25,7 @@ local UIManager = require("ui/uimanager")
 local UnifiedInterface = require("ui/unifiedinterface")
 local WaysOut = require("ui/waysout")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
+local ReadCollection = require("readcollection")
 local ReadHistory = require("readhistory")
 local filemanagerutil = require("apps/filemanager/filemanagerutil")
 local logger = require("logger")
@@ -328,6 +329,7 @@ function FileManagerLibraryHome:loadBooks()
         local book = {}
         for k, v in pairs(LibraryBooks.describe(file, self.ui)) do book[k] = v end
         book.recency = recency[file]
+        book.collections = ReadCollection:getCollectionsWithFile(file)
         book.sort_title = book.title:lower()
         table.insert(books, book)
     end
@@ -357,11 +359,23 @@ local function orderFor(books, filter)
 end
 
 --- The filter the book list opens on: the saved one if it is one of the list's
--- filters, else the default; All when that filter would show no books.
-function FileManagerLibraryHome.listFilter(saved, books)
-    local filter = LibraryBookListScreen.isFilter(saved) and saved or DEFAULT_FILTER
-    if #LibraryBookListScreen.matching(books, filter) == 0 then filter = "all" end
+-- filters (a status, or one of `collections`), else the default; All when a status
+-- would show no books. A collection with no books stays, and says so.
+function FileManagerLibraryHome.listFilter(saved, books, collections)
+    local filter = LibraryBookListScreen.isFilter(saved, collections) and saved or DEFAULT_FILTER
+    if not LibraryBookListScreen.collectionOf(filter) and #LibraryBookListScreen.matching(books, filter) == 0 then
+        filter = "all"
+    end
     return filter
+end
+
+--- Every collection, as the book list's filters name them, in the menu's order.
+function FileManagerLibraryHome.listCollections()
+    local collections = {}
+    for _, name in ipairs(LibraryBookActions.collectionNames()) do
+        table.insert(collections, { id = name, text = LibraryBookActions.collectionTitle(name) })
+    end
+    return collections
 end
 
 function FileManagerLibraryHome:showBookList()
@@ -369,12 +383,15 @@ function FileManagerLibraryHome:showBookList()
     UnifiedInterface.try("showing the book list", function()
         if FileManagerLibraryHome.fail_list_for_test then error("made to fail by a test") end
         local books = self:loadBooks()
-        local filter = FileManagerLibraryHome.listFilter(G_reader_settings:readSetting(FILTER_SETTING), books)
+        local collections = FileManagerLibraryHome.listCollections()
+        local filter = FileManagerLibraryHome.listFilter(G_reader_settings:readSetting(FILTER_SETTING), books,
+            collections)
         self.list_books = books
         self.list = LibraryBookListScreen:new{
             title = _("All books"),
             books = orderFor(books, filter),
             filter = filter,
+            collections = collections,
             actions = self:listActions(),
         }
         self.list.on_close = function() self.list = nil end
@@ -382,6 +399,12 @@ function FileManagerLibraryHome:showBookList()
             if self.list_stale then
                 self.list_stale = nil
                 self.list_books = self:loadBooks()
+                -- Collections may have come or gone (New… in a book's actions).
+                local collections = FileManagerLibraryHome.listCollections()
+                self.list:setCollections(collections)
+                if not LibraryBookListScreen.isFilter(self.list.filter, collections) then
+                    self.list:setFilter(FileManagerLibraryHome.listFilter(nil, self.list_books, collections))
+                end
                 self.list:setBooks(orderFor(self.list_books, self.list.filter))
             end
         end
