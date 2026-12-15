@@ -34,6 +34,7 @@ so it can be changed in one line: see `REFRESH_MODE`, `SUB_LAYER_STEP_LEFT`,
 
 local Device = require("device")
 local DesignTokens = require("ui/designtokens")
+local DeveloperMode = require("ui/developermode")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
@@ -60,6 +61,11 @@ local LayeredMenu = InputContainer:extend{
 -- Open choice ("Grey and shadow on the device"): the refresh mode for opening and
 -- closing a layer, and for a row that changes.
 LayeredMenu.REFRESH_MODE = "ui"
+
+-- An experiment behind developer mode ("Menu drawing", `DeveloperMode.menuDrawing`):
+-- under "one_bit_then_sharpen", how long after the last 1-bit refresh the menu asks
+-- for the same regions again in REFRESH_MODE, in seconds.
+LayeredMenu.SHARPEN_DELAY = 0.35
 
 -- A sub-layer steps this far left of its parent...
 LayeredMenu.SUB_LAYER_STEP_LEFT = 28
@@ -192,18 +198,86 @@ function LayeredMenu:openFirstLayer()
 end
 
 function LayeredMenu:onShow()
-    self:refresh(self.layers[1]:outerRegion())
+    self:refreshOpened(self.layers[1])
 end
 
--- Repaint everything (what is under a layer must be redrawn first, as a layer's
--- shadow darkens it), but refresh only `region`.
-function LayeredMenu:refresh(region)
-    UIManager:setDirty("all", LayeredMenu.REFRESH_MODE, region)
+--[[--
+Repaint everything (what is under a layer must be redrawn first, as a layer's
+shadow darkens it), but refresh only `region`.
+
+`kind` says why: "open" (a layer opening), "close" (a layer, a tooltip or the menu
+going, which brings back what was under it), or "change" (anything else while the
+menu is open: a row, a page, a tooltip showing). As the house draws it ("as_now"),
+every kind is REFRESH_MODE. The other ways are an experiment chosen in the developer
+menu (`DeveloperMode.menuDrawing`): "one_bit" and "one_bit_then_sharpen" ask for
+"fast" in place of it while the menu is open, except where something closes, and the
+second asks again in REFRESH_MODE once the menu has been still a moment
+(`sharpenLater`). "white_first" is in `refreshOpened`.
+]]
+function LayeredMenu:refresh(region, kind)
+    local way = DeveloperMode.menuDrawing()
+    local one_bit = kind ~= "close" and (way == "one_bit" or way == "one_bit_then_sharpen")
+    UIManager:setDirty("all", one_bit and "fast" or LayeredMenu.REFRESH_MODE, region)
+    if way == "one_bit_then_sharpen" then
+        if one_bit then self:sharpenLater(region) else self:dropSharpening(region) end
+    end
+end
+
+-- A layer has opened: refresh it. Under "white_first", it is first painted as a plain
+-- white box with its border, sent to the screen in "fast", and only then drawn whole.
+function LayeredMenu:refreshOpened(layer)
+    local region = layer:outerRegion()
+    if DeveloperMode.menuDrawing() == "white_first" then
+        self.blank_layer = layer
+        UIManager:setDirty("all", "fast", region)
+        UIManager:forceRePaint()
+        self.blank_layer = nil
+    end
+    self:refresh(region, "open")
+end
+
+-- "one_bit_then_sharpen": one pending pass per menu, put off until SHARPEN_DELAY after
+-- the last 1-bit refresh, that asks for every region touched since in REFRESH_MODE
+-- with no repaint (the buffer already holds the menu with its greys).
+function LayeredMenu:sharpenLater(region)
+    self.to_sharpen = self.to_sharpen or {}
+    table.insert(self.to_sharpen, region:copy())
+    if self.sharpen_task then UIManager:unschedule(self.sharpen_task) end
+    self.sharpen_task = function() self:sharpen() end
+    UIManager:scheduleIn(LayeredMenu.SHARPEN_DELAY, self.sharpen_task)
+end
+
+-- A region refreshed in REFRESH_MODE meanwhile needs no sharpening.
+function LayeredMenu:dropSharpening(region)
+    if not self.to_sharpen then return end
+    for k = #self.to_sharpen, 1, -1 do
+        if region:contains(self.to_sharpen[k]) then table.remove(self.to_sharpen, k) end
+    end
+end
+
+function LayeredMenu:sharpen()
+    local regions = self.to_sharpen
+    self.to_sharpen, self.sharpen_task = nil, nil
+    if self.closed or not regions then return end
+    -- The same dithering hint a repaint of these windows would give.
+    local dither = false
+    for _, window in ipairs(UIManager._window_stack) do
+        if window.widget.dithered then dither = true end
+    end
+    for _, region in ipairs(regions) do
+        UIManager:setDirty(nil, LayeredMenu.REFRESH_MODE, region, dither)
+    end
 end
 
 function LayeredMenu:paintTo(bb)
     for _, layer in ipairs(self.layers) do
-        layer:paintTo(bb)
+        if layer == self.blank_layer then
+            -- "white_first": the box and its 1 px border, nothing in it, no shadow.
+            bb:paintRect(layer.x, layer.y, layer.w, layer.h, DesignTokens.colour.paper)
+            bb:paintBorder(layer.x, layer.y, layer.w, layer.h, DesignTokens.line(1), DesignTokens.colour.ink)
+        else
+            layer:paintTo(bb)
+        end
     end
     if self.tooltip then self.tooltip:paintTo(bb) end
 end
@@ -243,8 +317,8 @@ function LayeredMenu:openSubLayer(parent, i, item)
     end
     parent.opened_row = i
     table.insert(self.layers, layer)
-    self:refresh(layer:outerRegion())
-    self:refresh(row)
+    self:refreshOpened(layer)
+    self:refresh(row, "change")
 end
 
 --- Close every layer above `layer`.
@@ -262,7 +336,7 @@ function LayeredMenu:closeLayersAbove(layer)
         if row then table.insert(regions, row) end
         layer.opened_row = nil
     end
-    for _, region in ipairs(regions) do self:refresh(region) end
+    for _, region in ipairs(regions) do self:refresh(region, "close") end
 end
 
 --- Close `layer` and everything above it (the first layer: the whole menu).
@@ -288,6 +362,8 @@ end
 -- However it was closed (closeAll, or UIManager:close by someone else).
 function LayeredMenu:onCloseWidget()
     self.closed = true
+    if self.sharpen_task then UIManager:unschedule(self.sharpen_task) end
+    self.sharpen_task, self.to_sharpen = nil, nil
     for _, layer in ipairs(self.layers) do layer:free() end
     if self.tooltip then self.tooltip:free() end
     self.tooltip = nil
@@ -315,9 +391,9 @@ function LayeredMenu:refreshAll()
             else
                 layer:fitTo(self.bounds.y + self.bounds.h - layer.y)
             end
-            self:refresh(old:combine(layer:outerRegion()))
+            self:refresh(old:combine(layer:outerRegion()), "change")
         else
-            for _, rect in ipairs(changed) do self:refresh(rect) end
+            for _, rect in ipairs(changed) do self:refresh(rect, "change") end
         end
     end
 end
@@ -362,7 +438,7 @@ function LayeredMenu:onTap(_, ges)
         local region = self.tooltip:region()
         self.tooltip:free()
         self.tooltip = nil
-        self:refresh(region)
+        self:refresh(region, "close")
         return true
     end
     for index = #self.layers, 1, -1 do
@@ -487,13 +563,13 @@ function LayeredMenu:turnPage(layer, step)
     layer.page = page
     layer:buildRows()
     local first, last = layer:slotRect(1), layer:slotRect(layer.slots)
-    self:refresh(Geom:new{ x = layer.x, y = first.y, w = layer.w, h = last.y + last.h - first.y })
+    self:refresh(Geom:new{ x = layer.x, y = first.y, w = layer.w, h = last.y + last.h - first.y }, "change")
 end
 
 function LayeredMenu:showTooltip(text, icon_box)
     if not text then return end
     self.tooltip = MenuTooltip.new(text, icon_box, self.dimen)
-    self:refresh(self.tooltip:region())
+    self:refresh(self.tooltip:region(), "change")
 end
 
 -- Do what row `i` of `layer` is for. `cell` is the cell tapped in a `cells` row.
@@ -571,7 +647,7 @@ function LayeredMenu:openDoor(layer, i, item)
     if not door then return end
     self:closeLayersAbove(layer)
     layer.opened_row = i
-    self:refresh(layer:rowRegion(i))
+    self:refresh(layer:rowRegion(i), "change")
     UIManager:forceRePaint()
     self:openSubLayer(layer, i, { text = item.text, text_func = item.text_func, sub_item_table_func = door })
 end
@@ -593,14 +669,14 @@ function LayeredMenu:watchDialog(layer, i, before)
                     layer.dialogs[i] = nil
                     if not menu.closed then
                         local rect = layer:rowRegion(i)
-                        if rect then menu:refresh(rect) end
+                        if rect then menu:refresh(rect, "change") end
                         UIManager:nextTick(function() menu:refreshAll() end)
                     end
                 end
                 return handleEvent(this, event)
             end
             local rect = layer:rowRegion(i)
-            if rect then self:refresh(rect) end
+            if rect then self:refresh(rect, "change") end
             return
         end
     end

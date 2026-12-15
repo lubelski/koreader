@@ -615,7 +615,7 @@ describe("Developer mode", function()
             local shape = {}
             for _, item in ipairs(items) do table.insert(shape, item.text .. ":" .. MenuLayerRow.kindOf(item)) end
             assert.are.same({ "Keep awake:switch", "Remote requests:switch", "SSH server:switch",
-                              "Restart KOReader:action", "Take a screenshot:action", "Developer mode:switch" }, shape)
+                              "Menu drawing:deeper", "Restart KOReader:action", "Take a screenshot:action", "Developer mode:switch" }, shape)
         end)
 
         it("switches Keep awake and Remote requests", function()
