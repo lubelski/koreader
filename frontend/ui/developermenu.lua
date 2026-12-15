@@ -12,6 +12,9 @@ A layered menu (@{ui.widget.layeredmenu}) with:
   folder.
 * Developer mode: switching it off closes the menu and takes the mark away.
 
+ONE-BIT TRIAL: and "1-bit menu", just before Developer mode: a trial that draws this
+menu in black and white only (@{ui.onebit.onebitmenu}).
+
 @module ui.developermenu
 ]]
 
@@ -30,7 +33,7 @@ The menu's rows, for `ui` (a ReaderUI or FileManager, for its screenshot folder)
 ]]
 function DeveloperMenu.items(ui, holder)
     holder = holder or {}
-    return {
+    local items = {
         {
             text = _("Keep awake"),
             checked_func = function() return DeveloperMode.keepsAwake() end,
@@ -81,6 +84,9 @@ function DeveloperMenu.items(ui, holder)
             end,
         },
     }
+    -- ONE-BIT TRIAL: the "1-bit menu" switch, just before Developer mode (ui/onebit/onebitmenu).
+    table.insert(items, #items, require("ui/onebit/onebitmenu").switchItem(holder))
+    return items
 end
 
 --[[--
@@ -99,6 +105,8 @@ function DeveloperMenu.show(ui, anchor, bounds, close_callback, anchor_gap)
         anchor_gap = anchor_gap,
         bounds = bounds,
         close_callback = close_callback,
+        -- ONE-BIT TRIAL: drawn in 1 bit and refreshed "fast" when its switch is on.
+        one_bit = require("ui/onebit/onebitmenu").isOn() or nil,
     }
     holder.menu = menu
     UIManager:show(menu)

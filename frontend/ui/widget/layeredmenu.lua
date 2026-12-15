@@ -188,6 +188,8 @@ function LayeredMenu:openFirstLayer()
     layer:fitTo(max_h)
     layer.x, layer.y = x, caret.direction == "down" and y - layer.h or y
     layer.caret = caret
+    -- ONE-BIT TRIAL: a 1-bit menu places, sizes and draws its own layers (ui/onebit/onebitmenu).
+    if self.one_bit then require("ui/onebit/onebitmenu").adopt(self, layer, max_h) end
     self.layers[1] = layer
 end
 
@@ -198,6 +200,8 @@ end
 -- Repaint everything (what is under a layer must be redrawn first, as a layer's
 -- shadow darkens it), but refresh only `region`.
 function LayeredMenu:refresh(region)
+    -- ONE-BIT TRIAL: a 1-bit menu asks for its own refresh mode (ui/onebit/onebitmenu).
+    if self.one_bit then return require("ui/onebit/onebitmenu").refresh(self, region) end
     UIManager:setDirty("all", LayeredMenu.REFRESH_MODE, region)
 end
 
@@ -237,6 +241,8 @@ function LayeredMenu:openSubLayer(parent, i, item)
         end
     end
     layer:fitTo(max_h)
+    -- ONE-BIT TRIAL: a 1-bit menu places, sizes and draws its own layers (ui/onebit/onebitmenu).
+    if self.one_bit then require("ui/onebit/onebitmenu").adopt(self, layer, max_h) end
     if layer.target_index and layer.paged then
         layer.page = math.floor((layer.target_index - 1) / layer.per_page) + 1
         layer:buildRows()

@@ -614,8 +614,10 @@ describe("Developer mode", function()
             local items = DeveloperMenu.items(nil)
             local shape = {}
             for _, item in ipairs(items) do table.insert(shape, item.text .. ":" .. MenuLayerRow.kindOf(item)) end
+            -- ONE-BIT TRIAL: "1-bit menu:switch" is the trial's row (ui/onebit/onebitmenu).
             assert.are.same({ "Keep awake:switch", "Remote requests:switch", "SSH server:switch",
-                              "Restart KOReader:action", "Take a screenshot:action", "Developer mode:switch" }, shape)
+                              "Restart KOReader:action", "Take a screenshot:action", "1-bit menu:switch",
+                              "Developer mode:switch" }, shape)
         end)
 
         it("switches Keep awake and Remote requests", function()
