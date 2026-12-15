@@ -389,7 +389,7 @@ function LayeredMenu:onTapInLayer(layer, pos)
     local item = layer.item_table[i]
     local row = layer.rows[i]
     local rect = layer:rowRect(i)
-    local part = row:partAt(pos.x - rect.x, pos.y - rect.y)
+    local part, cell = row:partAt(pos.x - rect.x, pos.y - rect.y)
     if part == "info" then
         local box = row:infoIconBox()
         return self:showTooltip(MenuLayerRow.helpOf(item, layer), Geom:new{
@@ -397,7 +397,7 @@ function LayeredMenu:onTapInLayer(layer, pos)
     end
     if not row.enabled then return end
     self.slider_x = pos.x - rect.x
-    self:activate(layer, i, item, row, part)
+    self:activate(layer, i, item, row, part, cell)
 end
 
 -- The slider row of the top layer under `pos`, if any: layer, index, row and rect.
@@ -496,10 +496,20 @@ function LayeredMenu:showTooltip(text, icon_box)
     self:refresh(self.tooltip:region())
 end
 
--- Do what row `i` of `layer` is for.
-function LayeredMenu:activate(layer, i, item, row, part)
+-- Do what row `i` of `layer` is for. `cell` is the cell tapped in a `cells` row.
+function LayeredMenu:activate(layer, i, item, row, part, cell)
     local kind = row.kind
     if kind == "info" then return end
+    if kind == "cells" then
+        -- A tap on a cell sets its value at once and the menu stays open, the fill
+        -- moving to that cell; a tap on the cell in force, or beside the box, does nothing.
+        local choice = part == "cell" and item.cells and item.cells.choices[cell]
+        if choice and choice.value ~= item.cells.get() then
+            item.cells.set(choice.value)
+            self:refreshAll()
+        end
+        return
+    end
     if kind == "deeper" then
         return self:openSubLayer(layer, i, item)
     end
