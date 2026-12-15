@@ -16,6 +16,12 @@ The body is an object laid out into the page's body rect, with:
 
 The body asks for a repaint of part of itself with `page:refresh(rect)`.
 
+A page may have dots at the right end of its bar (`dots`, a function): a tap on them
+runs `dots(page, anchor)`, with `anchor` the open control's rect, to open the page's
+own menu. `page:setDotsOpen(true)` draws them open (the dotted fill and its border)
+while that menu is up. A page with no `dots` draws none, and its title is placed as
+before; with them, the title is kept clear of their open control.
+
     UIManager:show(PageScreen:new{
         title = _("Contents"), back_text = "Frankenstein",
         body = some_body, on_back = function() end,
@@ -45,6 +51,8 @@ local D = {
     chevron = { x = 17, w = 9, h = 16 },
     back = { x = 44, size = 14, after = 12 }, -- the name of the place it goes back to
     title = { size = 18, gap = 16 },          -- centred; kept this far from the back name
+    -- The dots, where a page has them: centred where the reading bars' dots are (508).
+    dots = { cell_x = 480, cell_w = 56, icon_w = 18, icon_h = 4 },
 }
 local PAGE_REFRESH = "ui"
 
@@ -54,6 +62,7 @@ local PageScreen = InputContainer:extend{
     back_text = "",
     body = nil,
     on_back = nil,  -- after the page closes from its way back
+    dots = nil,     -- optional: function(page, anchor), run on a tap on the dots at the bar's right end
 }
 PageScreen.D = D
 
@@ -81,7 +90,17 @@ function PageScreen:layout()
     -- The title, centred on the bar; then the back name, cut first if the two would meet.
     local title_face = face(font.bold, D.title.size)
     local back_x = px(D.back.x)
-    self.title_widget = LibraryPieces.text(self.title or "", title_face, colour.ink, w - 2 * back_x)
+    local title_max = w - 2 * back_x
+    self.dots_cell = nil
+    if self.dots then
+        -- The dots' tap cell runs the bar's height; the title stays clear of their open control.
+        self.dots_cell = Geom:new{ x = px(D.dots.cell_x), y = 0, w = w - px(D.dots.cell_x), h = px(D.bar_h) }
+        self.dots_icon = IconWidget:new{ file = "resources/icons/library/dots.svg",
+            width = px(D.dots.icon_w), height = px(D.dots.icon_h), alpha = true }
+        local open_left = DesignTokens.openControlRect(self.dots_cell).x
+        title_max = math.min(title_max, 2 * (open_left - px(D.title.gap)) - w)
+    end
+    self.title_widget = LibraryPieces.text(self.title or "", title_face, colour.ink, title_max)
     local title_left = math.floor((w - self.title_widget:getWidth()) / 2)
     local back_max = math.max(px(D.back.size), title_left - px(D.title.gap) - back_x)
     self.back_widget = LibraryPieces.text(self.back_text or "", face(font.regular, D.back.size), colour.ink, back_max)
@@ -116,6 +135,12 @@ function PageScreen:paintTo(bb)
     self.chevron:paintTo(bb, px(D.chevron.x), self.mid - math.floor(px(D.chevron.h) / 2))
     paintMiddled(bb, self.back_widget, self.back_x, self.mid)
     paintMiddled(bb, self.title_widget, self.title_x, self.mid)
+    if self.dots_cell then
+        if self.dots_open then DesignTokens.paintOpenControl(bb, self.dots_cell) end
+        local size = self.dots_icon:getSize()
+        self.dots_icon:paintTo(bb, self.dots_cell.x + math.floor((self.dots_cell.w - size.w) / 2),
+            self.mid - math.floor(size.h / 2))
+    end
     bb:paintRect(0, px(D.bar_h), w, line(1), colour.ink)
     DesignTokens.paintBarShadow(bb, 0, self.bar_bottom, w, px(D.shadow.h))
     if self.body and self.body.paintOver then self.body:paintOver(bb) end
@@ -128,6 +153,13 @@ end
 
 function PageScreen:onShow()
     UIManager:setDirty(self, PAGE_REFRESH)
+end
+
+--- Draw the dots open (their menu is up) or at rest, refreshing only their open control.
+function PageScreen:setDotsOpen(open)
+    if not self.dots_cell or (self.dots_open or false) == (open or false) then return end
+    self.dots_open = open or nil
+    self:refresh(DesignTokens.openControlRect(self.dots_cell))
 end
 
 --- Leave the page for the place it came from.
@@ -145,6 +177,13 @@ end
 function PageScreen:onTap(_, ges)
     if self.back_cell:contains(ges.pos) then
         self:goBack()
+        return true
+    end
+    if self.dots_cell and self.dots_cell:contains(ges.pos) then
+        -- Lit at the tap, before the menu is built (lean 7).
+        self:setDotsOpen(true)
+        UIManager:forceRePaint()
+        self.dots(self, DesignTokens.openControlRect(self.dots_cell))
         return true
     end
     if ges.pos.y < self.bar_bottom then return true end
@@ -166,7 +205,7 @@ function PageScreen:onClose()
 end
 
 function PageScreen:freeBar()
-    for _, field in ipairs({ "chevron", "title_widget", "back_widget" }) do
+    for _, field in ipairs({ "chevron", "title_widget", "back_widget", "dots_icon" }) do
         if self[field] then self[field]:free() end
         self[field] = nil
     end
