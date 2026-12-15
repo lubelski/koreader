@@ -4,6 +4,8 @@
 > **FYI: the changes in this fork are AI-generated code.** One person directs the work and tries it on the device, and AI coding agents write it. This is said here, first, so that anyone who would rather not engage with AI-generated code can decide how far to go.
 >
 > For KOReader as its authors ship it, read [the original README](https://github.com/koreader/koreader/blob/master/README.md).
+>
+> To support the authors, they accept donations at [their Liberapay page](https://liberapay.com/KOReader).
 
 # KOReader, reworked for the Kobo Clara BW
 
