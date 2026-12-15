@@ -1,7 +1,9 @@
 > [!IMPORTANT]
 > **This is a fork of [KOReader](https://github.com/koreader/koreader).** It is built for one device, the Kobo Clara BW, and it reworks large parts of KOReader's menus and of how the reader is used.
 >
-> FYI: the changes are tried on a Clara BW only, and none of them is in KOReader itself. For KOReader as its authors ship it, read [the original README](https://github.com/koreader/koreader/blob/master/README.md).
+> **FYI: the changes in this fork are AI-generated code.** One person directs the work and tries it on the device, and AI coding agents write it. This is said here, first, so that anyone who would rather not engage with AI-generated code can decide how far to go.
+>
+> For KOReader as its authors ship it, read [the original README](https://github.com/koreader/koreader/blob/master/README.md).
 
 # KOReader, reworked for the Kobo Clara BW
 
@@ -51,6 +53,7 @@ Taken with the emulator at the Clara BW's size (1072 by 1448, 16 greys), with pu
 
 ## What to expect
 
+- **AI-generated code.** Everything that differs from KOReader was written by AI coding agents, and each pull request says so. One person decides what gets built and judges it on the device.
 - **One device.** Sizes, type and refresh choices are made for the Kobo Clara BW. The interface scales on other screens, and nobody has tried it on one.
 - **A work in progress.** Many screens are still KOReader's own, and they look it: text entry and the keyboard, long lists such as History and bookmarks, the dictionary window, and most of what plugins draw.
 - **No releases.** There is nothing to download. See below for how it gets onto a device.
