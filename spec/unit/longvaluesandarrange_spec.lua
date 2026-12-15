@@ -123,6 +123,8 @@ describe("Long values and long arrange lists", function()
             assert.is_true(entries[3].truncated)
             assert.is_true(entries[4].separator) -- the "----" string is a separator under the entry before it
             tapEntry(kvp, 3)
+            -- The whole value opens in the text viewer, which is itself a page while the new
+            -- interface is on (ui/widget/texttakeovers).
             local top = UIManager._window_stack[#UIManager._window_stack].widget
             -- The stock text viewer, or the page it becomes with the new interface on.
             assert.are_not.equal(kvp, top)
