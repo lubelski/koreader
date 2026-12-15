@@ -38,6 +38,7 @@ local DeveloperMode = require("ui/developermode")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
+local MenuDrawingTrial = require("ui/menudrawingtrial")
 local MenuLayer = require("ui/widget/menulayer")
 local MenuLayerRow = require("ui/widget/menulayerrow")
 local MenuTooltip = require("ui/widget/menutooltip")
@@ -61,11 +62,6 @@ local LayeredMenu = InputContainer:extend{
 -- Open choice ("Grey and shadow on the device"): the refresh mode for opening and
 -- closing a layer, and for a row that changes.
 LayeredMenu.REFRESH_MODE = "ui"
-
--- An experiment behind developer mode ("Menu drawing", `DeveloperMode.menuDrawing`):
--- under "one_bit_then_sharpen", how long after the last 1-bit refresh the menu asks
--- for the same regions again in REFRESH_MODE, in seconds.
-LayeredMenu.SHARPEN_DELAY = 0.35
 
 -- A sub-layer steps this far left of its parent...
 LayeredMenu.SUB_LAYER_STEP_LEFT = 28
@@ -167,6 +163,9 @@ function LayeredMenu.itemsFromTabs(tab_item_table, titles)
 end
 
 function LayeredMenu:init()
+    -- An experiment behind developer mode ("Menu drawing", @{ui.menudrawingtrial}): the
+    -- way this menu asks the screen to show it, read once, as it opens.
+    self.drawing = DeveloperMode.menuDrawing()
     self.dimen = Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() }
     self.bounds = self.bounds or self.dimen:copy()
     self.layers = {}
@@ -200,6 +199,8 @@ function LayeredMenu:openFirstLayer()
 end
 
 function LayeredMenu:onShow()
+    -- "wait": the lit control first, and the panel done with it, before the menu.
+    if self.drawing == "wait" then MenuDrawingTrial.sendTriggerAndWait() end
     self:refreshOpened(self.layers[1])
 end
 
@@ -211,79 +212,42 @@ shadow darkens it), but refresh only `region`.
 going, which brings back what was under it), or "change" (anything else while the
 menu is open: a row, a page, a tooltip showing). As the house draws it ("as_now"),
 every kind is REFRESH_MODE. The other ways are an experiment chosen in the developer
-menu (`DeveloperMode.menuDrawing`): "one_bit" and "one_bit_then_sharpen" ask for
-"fast" in place of it while the menu is open, except where something closes, and the
-second asks again in REFRESH_MODE once the menu has been still a moment
-(`sharpenLater`). "white_first" is in `refreshOpened`.
+menu (`self.drawing`, see @{ui.menudrawingtrial}): "one_bit" and "a2" ask for "fast"
+and "a2" in place of it while the menu is open, except where something closes; "gl16"
+holds the screen's "ui" waveform at GL16 while the menu is open. "together" and "wait"
+are in `refreshOpened` and `onShow`.
 ]]
 function LayeredMenu:refresh(region, kind)
     -- ONE-BIT TRIAL: a 1-bit menu asks for its own refresh mode (ui/onebit/onebitmenu).
     if self.one_bit then return require("ui/onebit/onebitmenu").refresh(self, region, kind) end
-    local way = DeveloperMode.menuDrawing()
-    local one_bit = kind ~= "close" and (way == "one_bit" or way == "one_bit_then_sharpen")
-    UIManager:setDirty("all", one_bit and "fast" or LayeredMenu.REFRESH_MODE, region)
-    if way == "one_bit_then_sharpen" then
-        if one_bit then self:sharpenLater(region) else self:dropSharpening(region) end
+    local way = self.drawing
+    local mode = LayeredMenu.REFRESH_MODE
+    if kind ~= "close" and way == "one_bit" then
+        mode = "fast"
+    elseif kind ~= "close" and way == "a2" then
+        mode = "a2"
+    elseif way == "gl16" and not self.closed then
+        MenuDrawingTrial.holdGL16(self)
     end
+    UIManager:setDirty("all", mode, region)
 end
 
--- A layer has opened: refresh it. Under "white_first", it is first painted as a plain
--- white box with its border, sent to the screen in "fast", and only then drawn whole.
+--[[--
+A layer has opened: refresh it. Under "together", the first layer's refresh also covers
+the control that opened it (`anchor`), so that it merges with the control's own refresh,
+still queued, into one.
+]]
 function LayeredMenu:refreshOpened(layer)
-    -- ONE-BIT TRIAL: a 1-bit menu is drawn whole at once, whatever Menu drawing says.
-    if self.one_bit then return self:refresh(layer:outerRegion(), "open") end
     local region = layer:outerRegion()
-    if DeveloperMode.menuDrawing() == "white_first" then
-        self.blank_layer = layer
-        UIManager:setDirty("all", "fast", region)
-        UIManager:forceRePaint()
-        self.blank_layer = nil
+    if self.drawing == "together" and layer == self.layers[1] and self.anchor then
+        region = region:combine(self.anchor)
     end
     self:refresh(region, "open")
 end
 
--- "one_bit_then_sharpen": one pending pass per menu, put off until SHARPEN_DELAY after
--- the last 1-bit refresh, that asks for every region touched since in REFRESH_MODE
--- with no repaint (the buffer already holds the menu with its greys).
-function LayeredMenu:sharpenLater(region)
-    self.to_sharpen = self.to_sharpen or {}
-    table.insert(self.to_sharpen, region:copy())
-    if self.sharpen_task then UIManager:unschedule(self.sharpen_task) end
-    self.sharpen_task = function() self:sharpen() end
-    UIManager:scheduleIn(LayeredMenu.SHARPEN_DELAY, self.sharpen_task)
-end
-
--- A region refreshed in REFRESH_MODE meanwhile needs no sharpening.
-function LayeredMenu:dropSharpening(region)
-    if not self.to_sharpen then return end
-    for k = #self.to_sharpen, 1, -1 do
-        if region:contains(self.to_sharpen[k]) then table.remove(self.to_sharpen, k) end
-    end
-end
-
-function LayeredMenu:sharpen()
-    local regions = self.to_sharpen
-    self.to_sharpen, self.sharpen_task = nil, nil
-    if self.closed or not regions then return end
-    -- The same dithering hint a repaint of these windows would give.
-    local dither = false
-    for _, window in ipairs(UIManager._window_stack) do
-        if window.widget.dithered then dither = true end
-    end
-    for _, region in ipairs(regions) do
-        UIManager:setDirty(nil, LayeredMenu.REFRESH_MODE, region, dither)
-    end
-end
-
 function LayeredMenu:paintTo(bb)
     for _, layer in ipairs(self.layers) do
-        if layer == self.blank_layer then
-            -- "white_first": the box and its 1 px border, nothing in it, no shadow.
-            bb:paintRect(layer.x, layer.y, layer.w, layer.h, DesignTokens.colour.paper)
-            bb:paintBorder(layer.x, layer.y, layer.w, layer.h, DesignTokens.line(1), DesignTokens.colour.ink)
-        else
-            layer:paintTo(bb)
-        end
+        layer:paintTo(bb)
     end
     if self.tooltip then self.tooltip:paintTo(bb) end
 end
@@ -370,8 +334,8 @@ end
 -- However it was closed (closeAll, or UIManager:close by someone else).
 function LayeredMenu:onCloseWidget()
     self.closed = true
-    if self.sharpen_task then UIManager:unschedule(self.sharpen_task) end
-    self.sharpen_task, self.to_sharpen = nil, nil
+    -- "gl16": the screen's "ui" waveform goes back once the closing refreshes are sent.
+    if self.drawing == "gl16" then MenuDrawingTrial.releaseGL16(self) end
     for _, layer in ipairs(self.layers) do layer:free() end
     if self.tooltip then self.tooltip:free() end
     self.tooltip = nil

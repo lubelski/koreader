@@ -283,7 +283,8 @@ function FileManagerLibraryHome:showLightPopover(anchor, screen)
     screen = screen or self.screen
     if not screen or self.light_popover then return end
     screen:setBarActive("light", true)
-    UIManager:forceRePaint()
+    -- MENU DRAWING TRIAL: under "Trigger with the menu", lit with the menu, not ahead of it.
+    if require("ui/menudrawingtrial").sendsTriggerAhead() then UIManager:forceRePaint() end
     local top = LibraryTopBar.height() + px(MENU.edge)
     local margin = px(MENU.edge)
     local function closed()
@@ -305,7 +306,8 @@ function FileManagerLibraryHome:showDeveloperMenu(anchor, screen)
     screen = screen or self.screen
     if not screen or self.developer_menu then return end
     screen:setBarActive("dev", true)
-    UIManager:forceRePaint()
+    -- MENU DRAWING TRIAL: under "Trigger with the menu", lit with the menu, not ahead of it.
+    if require("ui/menudrawingtrial").sendsTriggerAhead() then UIManager:forceRePaint() end
     local top = LibraryTopBar.height() + px(MENU.edge)
     local margin = px(MENU.edge)
     self.developer_menu = require("ui/developermenu").show(self.ui, anchor,
