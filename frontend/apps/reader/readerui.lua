@@ -512,7 +512,9 @@ function ReaderUI:init()
     self.md5_checksum = nil
 
     local summary = self.doc_settings:readSetting("summary", {})
-    if BookList.getBookStatusString(summary.status) == nil then
+    -- A book marked New again (from the library's book actions) keeps its place and
+    -- settings, and becomes Reading when it is opened, as a book with no status does.
+    if summary.status == "new" or BookList.getBookStatusString(summary.status) == nil then
         summary.status = "reading"
         summary.modified = os.date("%Y-%m-%d", os.time())
     end

@@ -328,7 +328,50 @@ sets.list = {
         say("the book is still there after Cancel (want true):", list() ~= nil and #list().shown > 0)
         tapIn(list():filterRect(2)) -- New
     end,
-    function() shoot("11-book-list-new") end,
+    function() shoot("11-book-list-new"); tapIn(listRowDots(1)) end,
+    -- A book never opened: Status has New checked; Collections ends with New…, which
+    -- asks for a name and makes a collection holding the book.
+    function() tapIn(menuRow(home().layered_menu, "Status")) end,
+    function()
+        shoot("12-status-of-a-book-never-opened")
+        local layer = home().layered_menu.layers[2]
+        local checked = {}
+        for _, item in ipairs(layer.item_table) do
+            if item.checked_func() then table.insert(checked, item.text) end
+        end
+        say("a book never opened has four statuses, New checked (want New of 4):",
+            table.concat(checked, ", ") .. " of " .. #layer.item_table)
+        home().layered_menu:closeLayersAbove(home().layered_menu.layers[1])
+    end,
+    function() tapIn(menuRow(home().layered_menu, "Collections")) end,
+    function() shoot("13-collections-with-new"); tapIn(menuRow(home().layered_menu, "New")) end,
+    function()
+        shoot("14-new-collection-prompt")
+        local prompt
+        for _, window in ipairs(UIManager._window_stack) do
+            if window.widget.title == "Enter collection name" then prompt = window.widget end
+        end
+        say("New… opens the name prompt over the menu (want true):", prompt ~= nil and home().layered_menu ~= nil)
+        prompt:setInputText("Plays in verse")
+        for _, row in ipairs(prompt.buttons) do
+            for _, button in ipairs(row) do
+                if button.text == "Create" then button.callback() end
+            end
+        end
+    end,
+    function()
+        shoot("15-new-collection-made")
+        local menu = home().layered_menu
+        local layer = menu.layers[#menu.layers]
+        local on
+        for _, item in ipairs(layer.item_table) do
+            if item.text == "Plays in verse" then on = item.checked_func() end
+        end
+        say("the layer shows the new collection, switched on (want true):", on)
+        say("...and the Collections row names it (want true):",
+            (menu.layers[1].item_table[3].value_func() or ""):find("Plays in verse", 1, true) ~= nil)
+        menu:closeAll()
+    end,
     function()
         list().actions.back()
     end,

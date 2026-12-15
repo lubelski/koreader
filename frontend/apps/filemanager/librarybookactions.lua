@@ -1,8 +1,9 @@
 --[[--
 A book's actions, as layered menu items (see @{ui.widget.menulayerrow}): Open;
-Status, going deeper to a choose-one layer; Collections, going deeper to a switch
-per collection; Information; Remove from device…, which asks first and names the
-book by its title, not its path.
+Status, going deeper to a choose-one layer (New, Reading, On hold, Finished: one is
+always in force); Collections, going deeper to a switch per collection and a last row,
+New…, that makes a collection holding the book; Information; Remove from device…,
+which asks first and names the book by its title, not its path.
 
 @module apps.filemanager.librarybookactions
 ]]
@@ -10,29 +11,99 @@ book by its title, not its path.
 local BookList = require("ui/widget/booklist")
 local ConfirmBox = require("ui/widget/confirmbox")
 local DocSettings = require("docsettings")
+local InfoMessage = require("ui/widget/infomessage")
+local InputDialog = require("ui/widget/inputdialog")
 local ReadCollection = require("readcollection")
 local UIManager = require("ui/uimanager")
 local filemanagerutil = require("apps/filemanager/filemanagerutil")
+local util = require("util")
 local T = require("ffi/util").template
 local _ = require("gettext")
 
 local LibraryBookActions = {}
 
--- The statuses a person can choose (New is what a book is before it is opened).
-LibraryBookActions.STATUSES = { "reading", "abandoned", "complete" }
+-- The statuses a person can choose, in the order a book moves through them. New is
+-- what a book is before it is opened, and what it can be marked again later.
+LibraryBookActions.STATUSES = { "new", "reading", "abandoned", "complete" }
 
---- Set a book's status, keeping the rest of its summary (rating, note).
+--[[--
+Set a book's status, keeping the rest of its summary (rating, note) and everything
+else in its settings. New on a book that has been opened is stored as the status
+"new": its place, notes and settings stay, and opening it makes it Reading again
+(`ReaderUI`). New on a book never opened changes nothing and makes no settings file.
+Returns true if it wrote the status.
+]]
 function LibraryBookActions.setStatus(file, status)
+    if status == "new" and not DocSettings:hasSidecarFile(file) then return false end
     local doc_settings = DocSettings:open(file)
     local summary = doc_settings:readSetting("summary") or {}
     summary.status = status
     filemanagerutil.saveSummary(doc_settings, summary)
     BookList.setBookInfoCacheProperty(file, "status", status)
+    return true
 end
 
 local function collectionTitle(name)
     if name == ReadCollection.default_collection_name then return _("Favorites") end
     return name
+end
+
+--- Whether `name` is taken: a collection's name, or the name a collection is shown by.
+function LibraryBookActions.collectionNameTaken(name)
+    for existing in pairs(ReadCollection.coll) do
+        if name == existing or name == collectionTitle(existing) then return true end
+    end
+    return false
+end
+
+--[[--
+Make a collection named `name` holding `file`, and save it. Returns true if made; an
+empty name, or one that is taken (see `collectionNameTaken`), makes nothing.
+]]
+function LibraryBookActions.newCollection(file, name)
+    name = name and util.trim(name) or ""
+    if name == "" or LibraryBookActions.collectionNameTaken(name) then return false end
+    ReadCollection:addCollection(name)
+    ReadCollection:addItem(file, name)
+    ReadCollection:write({ [name] = true })
+    return true
+end
+
+--[[--
+Ask for a name, with the stock text box and keyboard, and make a collection holding
+`file`. `made(name)` runs after it is made, before the prompt closes.
+]]
+function LibraryBookActions.askForNewCollection(file, made)
+    local dialog
+    dialog = InputDialog:new{
+        title = _("Enter collection name"),
+        buttons = {{
+            {
+                text = _("Cancel"),
+                id = "close",
+                callback = function() UIManager:close(dialog) end,
+            },
+            {
+                text = _("Create"),
+                is_enter_default = true,
+                callback = function()
+                    local name = util.trim(dialog:getInputText() or "")
+                    if name == "" then return end
+                    if LibraryBookActions.collectionNameTaken(name) then
+                        UIManager:show(InfoMessage:new{
+                            text = T(_("Collection already exists: %1"), name),
+                        })
+                        return
+                    end
+                    if LibraryBookActions.newCollection(file, name) then made(name) end
+                    UIManager:close(dialog)
+                end,
+            },
+        }},
+    }
+    UIManager:show(dialog)
+    dialog:onShowKeyboard()
+    return dialog
 end
 
 --- The names of the collections holding `file`, for the Collections row's value.
@@ -62,13 +133,15 @@ function LibraryBookActions.items(ui, book, hooks)
             radio = true,
             checked_func = function() return BookList.getBookStatus(file) == status end,
             callback = function()
-                LibraryBookActions.setStatus(file, status)
-                hooks.changed()
+                if LibraryBookActions.setStatus(file, status) then hooks.changed() end
             end,
         })
     end
-    local collection_items = function()
-        local items = {}
+    -- The layer's rows: a switch per collection, Favorites first, then New…. Filled in
+    -- place, so that after New… the open layer finds the new collection's row (the
+    -- layered menu lays a layer out again when its number of rows changes).
+    local function fillCollectionItems(items)
+        for k = #items, 1, -1 do items[k] = nil end
         local names = {}
         for name in pairs(ReadCollection.coll) do table.insert(names, name) end
         table.sort(names, function(a, b)
@@ -91,8 +164,28 @@ function LibraryBookActions.items(ui, book, hooks)
                 end,
             })
         end
+        -- New… is set apart from the switches by the heavier rule under the last one.
+        if #items > 0 then items[#items].separator = true end
+        table.insert(items, {
+            text = _("New…"),
+            row_kind = "dialog",
+            keep_menu_open = true,
+            callback = function(layer)
+                LibraryBookActions.askForNewCollection(file, function()
+                    fillCollectionItems(items)
+                    hooks.changed()
+                    -- The layered menu re-reads its rows when the window it watched
+                    -- closes; on a device that can be the keyboard, not the prompt, so
+                    -- ask for it here too, once the prompt has closed.
+                    if layer and layer.updateItems then
+                        UIManager:nextTick(function() layer:updateItems() end)
+                    end
+                end)
+            end,
+        })
         return items
     end
+    local collection_items = function() return fillCollectionItems({}) end
     return {
         { text = _("Open"), callback = function() hooks.open() end },
         {
