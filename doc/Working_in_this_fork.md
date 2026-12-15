@@ -104,7 +104,9 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   The screen's name on the device is "Home"; the code still says library. Its top
   bar (`frontend/ui/widget/librarytopbar.lua`, shared with the book list) has a line
   and no shadow, and its sun opens the light popover.
-- Books for the library: `frontend/apps/filemanager/librarybooks.lua`.
+- Books for the library: `frontend/apps/filemanager/librarybooks.lua`. `recent()`, which the
+  home reads for "reading now" and its recent covers, leaves out a book marked New: it
+  stays in history, and the home does not show it as being read.
 - Ways out (Sleep, USB storage, Restart, Exit): `frontend/ui/waysout.lua`.
 - The book list and a book's actions: `frontend/ui/widget/librarybooklistscreen.lua`,
   `frontend/apps/filemanager/librarybookactions.lua`. Status has four choose-one rows,
