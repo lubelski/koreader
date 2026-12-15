@@ -100,6 +100,92 @@ local function switch(on)
     UIManager:setDirty("all", "ui")
 end
 
+-- ONE-BIT TRIAL: scenes of the 1-bit developer menu (ui/onebit/onebitmenu), on the home.
+-- Delete this block and its steps below with the trial.
+local OneBitMenu = require("ui/onebit/onebitmenu")
+local before_dir = out .. "/../developer-menu-before-this-change/"
+local function loadRender(path)
+    local f = io.open(path, "r")
+    if not f then return nil end
+    f:close()
+    local img = require("ui/renderimage"):renderImageFile(path, false)
+    if not img then return nil end
+    local bb = Blitbuffer.new(W, H, Blitbuffer.TYPE_BB8)
+    bb:blitFrom(img)
+    img:free()
+    return bb
+end
+-- A piece of a grab, scaled up `scale` times pixel for pixel.
+local function saveCrop(name, rect, scale)
+    local bb = grabs[name]
+    local c = Blitbuffer.new(rect.w * scale, rect.h * scale, Blitbuffer.TYPE_BB8)
+    for y = 0, rect.h * scale - 1 do
+        for x = 0, rect.w * scale - 1 do
+            c:setPixel(x, y, bb:getPixel(rect.x + math.floor(x / scale), rect.y + math.floor(y / scale)))
+        end
+    end
+    c:writePNG(out .. "/" .. name .. "-" .. scale .. "x.png")
+    c:free()
+end
+-- Pixels in `rect` of the screen as drawn (before a grab's 16 greys) that are not pure
+-- black or pure white.
+local function greysOnScreen(rect)
+    local n = 0
+    for y = rect.y, rect.y + rect.h - 1 do
+        for x = rect.x, rect.x + rect.w - 1 do
+            local v = Screen.bb:getPixel(x, y):getColor8().a
+            if v ~= 0 and v ~= 0xFF then n = n + 1 end
+        end
+    end
+    return n
+end
+local function onGrid(rect)
+    local g = OneBitMenu.GRID
+    return rect.x % g == 0 and rect.y % g == 0 and (rect.x + rect.w) % g == 0 and (rect.y + rect.h) % g == 0
+end
+-- The refreshes asked for, from the last `recordRefreshes()`.
+local refreshes = {}
+local set_dirty = UIManager.setDirty
+UIManager.setDirty = function(this, widget, mode, region)
+    if region then
+        table.insert(refreshes, string.format("%s %d,%d %dx%d", tostring(mode), region.x, region.y, region.w, region.h))
+    end
+    return set_dirty(this, widget, mode, region)
+end
+local function recordRefreshes() refreshes = {} end
+local function sayRefreshes(what)
+    say(what, #refreshes > 0 and table.concat(refreshes, "; ") or "none")
+end
+-- Leave the trial's row out of the menu, to compare it with master's.
+local items = DeveloperMenu.items
+local without_trial_row = false
+DeveloperMenu.items = function(...)
+    local list = items(...)
+    if without_trial_row then
+        for i = #list, 1, -1 do
+            if list[i].text == "1-bit menu" then table.remove(list, i) end
+        end
+    end
+    return list
+end
+local function devMenu() return FM().libraryhome.developer_menu end
+local function tapRowNamed(text)
+    local layer = devMenu().layers[1]
+    for i, item in ipairs(layer.item_table) do
+        if item.text == text then
+            local rect = layer:rowRect(i)
+            return tap(rect.x + math.floor(rect.w / 3), rect.y + math.floor(rect.h / 2))
+        end
+    end
+end
+-- The menu's rectangle with 16 px round it, for crops.
+local function cropRect(region)
+    local m = 16
+    local x, y = math.max(0, region.x - m), math.max(0, region.y - m)
+    return Geom:new{ x = x, y = y, w = math.min(W, region.x + region.w + m) - x, h = math.min(H, region.y + region.h + m) - y }
+end
+local one_bit_region
+
 local steps = {
     function() shoot("01-home-developer-mode-off") end,
     function() switch(true) end,
@@ -139,6 +225,127 @@ local steps = {
         shoot("06-home-off-again")
         say("home: turning it off again restores the frame (want none):",
             changed(grabs["01-home-developer-mode-off"], grabs["06-home-off-again"]))
+        -- ONE-BIT TRIAL: the trial's scenes, from here to the book opening.
+        G_reader_settings:delSetting(OneBitMenu.SETTING)
+        switch(true)
+    end,
+    function()
+        -- The menu with the switch off and the trial's row left out: master's menu.
+        without_trial_row = true
+        tapMark(homeScreen().top_bar.cells.dev, nil)
+    end,
+    function()
+        shoot("13-home-menu-switch-off-no-trial-row")
+        local before = loadRender(before_dir .. "04-home-developer-menu.png")
+        if before then
+            local differ = 0
+            local a, b = grabs["13-home-menu-switch-off-no-trial-row"], before
+            for y = 0, H - 1 do
+                for x = 0, W - 1 do
+                    if a:getPixel(x, y):getColor8().a ~= b:getPixel(x, y):getColor8().a then differ = differ + 1 end
+                end
+            end
+            before:free()
+            say("1-bit trial: the menu with the switch off (its row left out) against master's frame, pixels that differ (want 0):",
+                differ)
+        else
+            say("1-bit trial: no master frame in renders/developer-menu-before-this-change/ to compare with")
+        end
+        devMenu():closeAll()
+        without_trial_row = false
+    end,
+    function()
+        tapMark(homeScreen().top_bar.cells.dev, nil)
+    end,
+    function()
+        shoot("14-home-developer-menu-as-now")
+        saveCrop("14-home-developer-menu-as-now", cropRect(devMenu().layers[1]:outerRegion()), 2)
+        recordRefreshes()
+        tapRowNamed("1-bit menu") -- on, at once
+    end,
+    function()
+        sayRefreshes("1-bit trial: refreshes when the switch was tapped (want one ui over the old and new menu):")
+        shoot("15-home-developer-menu-one-bit")
+        local layer = devMenu().layers[1]
+        one_bit_region = layer:outerRegion()
+        say("1-bit trial: the switch saved (want true):", G_reader_settings:isTrue(OneBitMenu.SETTING))
+        say("1-bit trial: the menu's rectangle (box and shadow):", one_bit_region)
+        say("1-bit trial: the rectangle's edges on the 16 px grid (want true):", onGrid(one_bit_region))
+        say("1-bit trial: grey pixels in the 1-bit menu's rectangle (want 0):", greysOnScreen(one_bit_region))
+        saveCrop("15-home-developer-menu-one-bit", cropRect(one_bit_region), 2)
+        -- The right half at 3x, with the page round it: values, boxes, checks, the chevron,
+        -- the shadow.
+        local around = cropRect(one_bit_region)
+        local half = math.floor(one_bit_region.w / 2)
+        saveCrop("15-home-developer-menu-one-bit",
+            Geom:new{ x = one_bit_region.x + half, y = around.y, w = around.x + around.w - one_bit_region.x - half, h = around.h }, 3)
+        devMenu():closeAll()
+    end,
+    function()
+        shoot("16-home-one-bit-menu-closed")
+        say("1-bit trial: closing restores the frame (want none):",
+            changed(grabs["02-home-developer-mode-on"], grabs["16-home-one-bit-menu-closed"]))
+        recordRefreshes()
+        tapMark(homeScreen().top_bar.cells.dev, nil)
+    end,
+    function()
+        sayRefreshes("1-bit trial: refreshes when the 1-bit menu opened (want fast over its rectangle):")
+        recordRefreshes()
+        tapRowNamed("Keep awake")
+    end,
+    function()
+        sayRefreshes("1-bit trial: refreshes on a row change (want fast, inside the rectangle):")
+        shoot("17-home-one-bit-keep-awake-off")
+        say("1-bit trial: grey pixels after the row change (want 0):", greysOnScreen(one_bit_region))
+        tapRowNamed("Keep awake")
+    end,
+    function()
+        recordRefreshes()
+        tapRowNamed("Menu drawing") -- a deeper layer, with choose-one rows
+    end,
+    function()
+        sayRefreshes("1-bit trial: refreshes when a deeper layer opened (want fast, over it and its row):")
+        shoot("17b-home-one-bit-menu-drawing")
+        local menu = devMenu()
+        local first, sub = menu.layers[1], menu.layers[2]
+        if sub then
+            say("1-bit trial: the deeper layer's rectangle on the 16 px grid (want true):", onGrid(sub:outerRegion()))
+            say("1-bit trial: grey pixels in the deeper layer's rectangle, and the first's (want 0 0):",
+                greysOnScreen(sub:outerRegion()), greysOnScreen(first:outerRegion()))
+            saveCrop("17b-home-one-bit-menu-drawing", cropRect(sub:outerRegion():combine(first:outerRegion())), 2)
+        else
+            say("1-bit trial: Menu drawing opened no deeper layer")
+        end
+        recordRefreshes()
+        tap(first.x + first.w - 8, first.y + 8) -- the first layer's title: closes the deeper one
+    end,
+    function()
+        sayRefreshes("1-bit trial: refreshes when the deeper layer closed (want ui, where it was and for its row):")
+        recordRefreshes()
+        devMenu():closeAll()
+    end,
+    function()
+        sayRefreshes("1-bit trial: refreshes on closing (want ui over the rectangle):")
+        -- The same menu with Thin Bold for the row labels, to compare the two medium weights.
+        OneBitMenu.LABEL_FONT = "thin/bold"
+        tapMark(homeScreen().top_bar.cells.dev, nil)
+    end,
+    function()
+        shoot("18-home-developer-menu-one-bit-thin-bold")
+        local region = devMenu().layers[1]:outerRegion()
+        say("1-bit trial: grey pixels with Thin Bold labels (want 0):", greysOnScreen(region))
+        saveCrop("18-home-developer-menu-one-bit-thin-bold", cropRect(region), 2)
+        devMenu():closeAll()
+    end,
+    function()
+        OneBitMenu.LABEL_FONT = "classic/standard"
+        G_reader_settings:delSetting(OneBitMenu.SETTING)
+        switch(false)
+    end,
+    function()
+        shoot("19-home-off-after-the-trial")
+        say("1-bit trial: developer mode off again restores the frame (want none):",
+            changed(grabs["01-home-developer-mode-off"], grabs["19-home-off-after-the-trial"]))
         tapIn(homeScreen():nowRegion()) -- open the book being read
     end,
     function() end,

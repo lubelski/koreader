@@ -194,6 +194,8 @@ function LayeredMenu:openFirstLayer()
     layer:fitTo(max_h)
     layer.x, layer.y = x, caret.direction == "down" and y - layer.h or y
     layer.caret = caret
+    -- ONE-BIT TRIAL: a 1-bit menu places, sizes and draws its own layers (ui/onebit/onebitmenu).
+    if self.one_bit then require("ui/onebit/onebitmenu").adopt(self, layer, max_h) end
     self.layers[1] = layer
 end
 
@@ -215,6 +217,8 @@ second asks again in REFRESH_MODE once the menu has been still a moment
 (`sharpenLater`). "white_first" is in `refreshOpened`.
 ]]
 function LayeredMenu:refresh(region, kind)
+    -- ONE-BIT TRIAL: a 1-bit menu asks for its own refresh mode (ui/onebit/onebitmenu).
+    if self.one_bit then return require("ui/onebit/onebitmenu").refresh(self, region, kind) end
     local way = DeveloperMode.menuDrawing()
     local one_bit = kind ~= "close" and (way == "one_bit" or way == "one_bit_then_sharpen")
     UIManager:setDirty("all", one_bit and "fast" or LayeredMenu.REFRESH_MODE, region)
@@ -226,6 +230,8 @@ end
 -- A layer has opened: refresh it. Under "white_first", it is first painted as a plain
 -- white box with its border, sent to the screen in "fast", and only then drawn whole.
 function LayeredMenu:refreshOpened(layer)
+    -- ONE-BIT TRIAL: a 1-bit menu is drawn whole at once, whatever Menu drawing says.
+    if self.one_bit then return self:refresh(layer:outerRegion(), "open") end
     local region = layer:outerRegion()
     if DeveloperMode.menuDrawing() == "white_first" then
         self.blank_layer = layer
@@ -311,6 +317,8 @@ function LayeredMenu:openSubLayer(parent, i, item)
         end
     end
     layer:fitTo(max_h)
+    -- ONE-BIT TRIAL: a 1-bit menu places, sizes and draws its own layers (ui/onebit/onebitmenu).
+    if self.one_bit then require("ui/onebit/onebitmenu").adopt(self, layer, max_h) end
     if layer.target_index and layer.paged then
         layer.page = math.floor((layer.target_index - 1) / layer.per_page) + 1
         layer:buildRows()
