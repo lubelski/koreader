@@ -101,9 +101,9 @@ An e-ink panel has a fast way to draw and a slow way.
 19. **A box's close mark is always there and always cancels.** There is no Cancel
     button. Its bar is short, with the title at the left and the close mark at the
     right. A box that sets something or asks something has a footer of one row of big
-    cells: one for a setting (Set or Apply), one or two for a question. A box that
-    only shows something has no footer and no Done. The close mark is its way out. A
-    book's Information and a short list of values are boxes of that kind.
+    cells: one for a setting (Done, Set or Apply), one or two for a question. A box
+    that only shows something has no footer and no Done. The close mark is its way
+    out. A book's Information and a short list of values are boxes of that kind.
 20. **A page says where it goes back to.** Its bar has a back chevron with the name of
     the place beside it, and the title centred. No battery and no clock.
 
