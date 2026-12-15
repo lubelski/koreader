@@ -428,7 +428,7 @@ sets.list = {
     end,
     -- A book's Information, as a box: on a book that fits one screen, then on the book
     -- with the longest title.
-    function() tapIn(list():filterRect(4)) end, -- All, from the first page
+    function() tapIn(list():filterRect(FILTER_ALL)) end, -- All, from the first page
     function()
         shoot("16-all-before-information", false)
         -- The first book on the page, with an author, whose information fits one screen.
