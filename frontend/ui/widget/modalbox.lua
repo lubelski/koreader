@@ -21,6 +21,11 @@ simply closes). The footer is the way out that keeps the work:
 * `cells`: the caller's own cells, `{ { id =, text =, run = function(box) end }, ... }`,
   for a question with one or two answers (see @{ui.widget.messagebox}). `run` may
   return false to keep the box open.
+* `footer = false`: no footer at all. For a box that only shows something (a book's
+  information, a short list of values): the close mark is the way out.
+
+A box is centred, unless the caller gives its place: `design_top` and `design_bottom`
+(design units) fix its top and its foot, and the content gets the room between them.
 
 A box blocks the reader, so when the reading bars are not up it brings the shade (the
 lattice the bars paint over the page, `DesignTokens.paintShade`) over the whole screen
@@ -80,6 +85,9 @@ local ModalBox = InputContainer:extend{
     content = nil,
     design_w = nil,                 -- the box's width in design units; nil: 28 in from each side
     placement = "centre",           -- or "top", leaving room under it (for the keyboard)
+    design_top = nil,               -- with design_bottom: the box's top and foot, in design units
+    design_bottom = nil,
+    footer = true,                  -- false: no footer (the close mark is the way out)
     room_below = 0,                 -- screen px kept free under the box when placed at the top
     shade = true,                   -- bring the shade when the bars are not up
     dismissable = true,             -- false: a tap on the shade does nothing (the close mark still cancels)
@@ -106,7 +114,22 @@ end
 
 --- The most height a content may take, given where the box goes.
 function ModalBox:maxContentHeight()
-    return self:availableHeight() - self:headerHeight() - 2 * line(1) - px(D.footer.h) - self:extraRowsHeight()
+    if self:fixedPlace() then
+        return px(self.design_bottom) - px(self.design_top) - self:headerHeight() - 2 * line(1)
+            - self:footerHeight() - self:extraRowsHeight()
+    end
+    return self:availableHeight() - self:headerHeight() - 2 * line(1) - self:footerHeight() - self:extraRowsHeight()
+end
+
+--- Whether the caller gave the box its place (`design_top` and `design_bottom`).
+function ModalBox:fixedPlace()
+    return self.design_top ~= nil and self.design_bottom ~= nil
+end
+
+--- The footer's height: none for a box made with `footer = false`.
+function ModalBox:footerHeight()
+    if self.footer == false then return 0 end
+    return px(D.footer.h)
 end
 
 function ModalBox:extraRowsHeight()
@@ -152,8 +175,15 @@ function ModalBox:layout()
         width = px(D.close.size), height = px(D.close.size), alpha = true }
     self.header_h = self:headerHeight()
     self.content_h = self.content and self.content:height(self.w, self:maxContentHeight()) or 0
-    self.h = self.header_h + line(1) + self.content_h + self:extraRowsHeight() + line(1) + px(D.footer.h)
-    if self.placement == "top" then
+    if self:fixedPlace() then
+        -- The place is the caller's: the content has all the room between bar and foot.
+        self.content_h = self:maxContentHeight()
+    end
+    -- Under the content: the rule over the footer, or with no footer the box's own border.
+    self.h = self.header_h + line(1) + self.content_h + self:extraRowsHeight() + line(1) + self:footerHeight()
+    if self:fixedPlace() then
+        self.y = px(self.design_top)
+    elseif self.placement == "top" then
         self.y = px(D.edge)
     else
         self.y = math.floor((self.dimen.h - self.h) / 2)
@@ -167,6 +197,7 @@ end
 
 --- The footer's cells: the caller's, or one from `closing`.
 function ModalBox:footerCells()
+    if self.footer == false then return {} end
     if self.cells then return self.cells end
     return { { id = "main", text = self.closing == "commit" and self.action_text or self.done_text } }
 end
@@ -251,7 +282,9 @@ function ModalBox:paintTo(bb)
     end
     local area = self:contentArea()
     if self.content then self.content:paintTo(bb, area.x, area.y, area.w) end
-    bb:paintRect(x, y + h - px(D.footer.h) - line(1), w, line(1), colour.ink)
+    if self.footer ~= false then
+        bb:paintRect(x, y + h - px(D.footer.h) - line(1), w, line(1), colour.ink)
+    end
     self:paintFooter(bb)
 end
 

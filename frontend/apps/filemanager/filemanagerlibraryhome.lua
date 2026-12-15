@@ -45,9 +45,15 @@ local MENU = { design_w = 280, anchor_gap = 22, edge = 12 }
 -- bottom of the row's dots to the popover.
 local BOOK_MENU = { design_w = 290, anchor_gap = 16 }
 
+-- The book list's View menu, behind the dots at the right end of its filter strip, as
+-- drawn (design units): its width, and the gap from the bottom of the dots' open control.
+local VIEW_MENU = { design_w = 250, anchor_gap = 10 }
+
 -- The book list's filter when there is none saved yet, as drawn.
 local DEFAULT_FILTER = "reading"
 local FILTER_SETTING = "library_book_list_filter"
+-- The book list's layout: "list" (also when unset) or "grid".
+local LAYOUT_SETTING = "library_book_list_layout"
 
 local FileManagerLibraryHome = WidgetContainer:extend{
     name = "libraryhome",
@@ -392,6 +398,7 @@ function FileManagerLibraryHome:showBookList()
             books = orderFor(books, filter),
             filter = filter,
             collections = collections,
+            layout = G_reader_settings:readSetting(LAYOUT_SETTING) == "grid" and "grid" or "list",
             actions = self:listActions(),
         }
         self.list.on_close = function() self.list = nil end
@@ -427,6 +434,7 @@ function FileManagerLibraryHome:listActions()
         search = function() self:showSearch() end,
         light = function(anchor) self:showLightPopover(anchor, self.list) end,
         menu = function(anchor) self:showMenu(anchor, self.list) end,
+        view = function(anchor) self:showViewMenu(anchor) end,
         developer = function(anchor) self:showDeveloperMenu(anchor, self.list) end,
         filterChanged = function(filter)
             G_reader_settings:saveSetting(FILTER_SETTING, filter)
@@ -438,6 +446,47 @@ function FileManagerLibraryHome:listActions()
         end,
         actions = function(book, anchor, slot) self:showBookActions(book, anchor, slot) end,
     }
+end
+
+--- The View menu's rows: Layout, a box of two cells, the list and the grid.
+function FileManagerLibraryHome:viewItems(list)
+    return {
+        {
+            text = _("Layout"),
+            row_kind = "cells",
+            cells = {
+                choices = { { value = "list", mark = "list" }, { value = "grid", mark = "grid" } },
+                get = function() return list.layout end,
+                set = function(layout)
+                    list:setLayout(layout)
+                    G_reader_settings:saveSetting(LAYOUT_SETTING, layout)
+                end,
+            },
+        },
+    }
+end
+
+--- The View menu, hung from the dots at the right end of the book list's filter strip.
+-- A tap on a layout sets it at once, behind the menu, and the menu stays open.
+function FileManagerLibraryHome:showViewMenu(anchor)
+    local list = self.list
+    if not list or self.layered_menu then return end
+    local margin = px(MENU.edge)
+    local top = LibraryTopBar.height() + margin
+    self.layered_menu = LayeredMenu:new{
+        title = _("View"),
+        item_table = self:viewItems(list),
+        design_w = VIEW_MENU.design_w,
+        anchor = anchor,
+        anchor_gap = VIEW_MENU.anchor_gap,
+        bounds = Geom:new{ x = margin, y = top, w = list.dimen.w - 2 * margin, h = list.dimen.h - margin - top },
+        close_callback = function()
+            self.layered_menu = nil
+            if UIManager:isWidgetShown(list) then list:setViewActive(false) end
+        end,
+    }
+    list:setViewActive(true)
+    UIManager:show(self.layered_menu)
 end
 
 --- A book's actions, as a popover with a caret pointing at the row's dots.

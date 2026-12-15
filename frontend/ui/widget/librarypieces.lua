@@ -57,12 +57,17 @@ end
 A cover in a box: the image fills the box (cropped from the centre), with a 1 px ink
 border. Without an image, a placeholder card. Returns an object with `paintTo(bb, x, y)`
 and `free()`. The caller keeps ownership of `cover_bb`.
+
+`edges` (optional) gives the border's width on each side in screen px, `{ left, top,
+right, bottom }`, for a border that is not the same all round (the grid's covers have a
+spine at the left).
 ]]
-function LibraryPieces.coverBox(cover_bb, w, h)
+function LibraryPieces.coverBox(cover_bb, w, h, edges)
     local box = { w = w, h = h }
     local border = line(1)
+    edges = edges or { left = border, top = border, right = border, bottom = border }
     if cover_bb then
-        local inner_w, inner_h = w - 2 * border, h - 2 * border
+        local inner_w, inner_h = w - edges.left - edges.right, h - edges.top - edges.bottom
         local iw, ih = cover_bb:getWidth(), cover_bb:getHeight()
         box.image = ImageWidget:new{
             image = cover_bb,
@@ -74,11 +79,14 @@ function LibraryPieces.coverBox(cover_bb, w, h)
     end
     function box.paintTo(_, bb, x, y)
         if box.image then
-            box.image:paintTo(bb, x + border, y + border)
+            box.image:paintTo(bb, x + edges.left, y + edges.top)
         else
             bb:paintRect(x, y, w, h, colour.placeholder)
         end
-        bb:paintBorder(x, y, w, h, border, colour.ink)
+        bb:paintRect(x, y, w, edges.top, colour.ink)
+        bb:paintRect(x, y + h - edges.bottom, w, edges.bottom, colour.ink)
+        bb:paintRect(x, y, edges.left, h, colour.ink)
+        bb:paintRect(x + w - edges.right, y, edges.right, h, colour.ink)
     end
     function box.free()
         if box.image then box.image:free() end

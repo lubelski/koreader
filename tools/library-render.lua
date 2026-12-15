@@ -207,6 +207,23 @@ sets.home = {
 }
 
 local function list() return home() and home().list end
+
+-- A book on the list, by the start of its title.
+local function bookTitled(start)
+    for _, book in ipairs(list().shown) do
+        if book.title:find(start, 1, true) == 1 then return book end
+    end
+    error("no book " .. start)
+end
+local info_book
+-- Whether the Information box drew `book`'s whole title: the title's text is the book's
+-- own, and nothing in it was cut.
+local function sayTitleWhole(box, book)
+    local widget = box.content.widgets[1]
+    local text = widget.text:gsub("\u{2068}", ""):gsub("\u{2069}", "")
+    say("...the title drawn is the whole title (want true):", text == book.title and widget.line_with_ellipsis == nil,
+        "(" .. #widget.vertical_string_list .. " lines)")
+end
 local function listRowDots(slot) return list():dotsRect(slot) end
 -- A swipe on the book list, from the middle of its fourth row, as the gesture detector
 -- sends it: `pos` where the finger came down, `end_pos` where it lifted.
@@ -223,6 +240,12 @@ local function swipeList(direction)
 end
 -- Everything under the filters' rule: the list and its scroll bar.
 local function listRegion() return list().list.rect end
+-- A tap on cell `k` of the View menu's Layout row: 1 the list, 2 the grid.
+local function tapLayoutCell(k)
+    local layer = home().layered_menu.layers[1]
+    local rect, cell = layer:rowRect(1), layer.rows[1]:cellRect(k)
+    tap(rect.x + cell.x + math.floor(cell.w / 2), rect.y + cell.y + math.floor(cell.h / 2))
+end
 local FILTER_ALL, FILTER_NEW, FILTER_ON_HOLD = 5, 2, 3
 -- Pixels changed in the filters' strip (from its band's top down to the list) between
 -- two frames, outside the bars of filters `i` and `j`: a change of filter moves no word.
@@ -408,31 +431,231 @@ sets.list = {
         say("...and the Collections row names it (want true):",
             (menu.layers[1].item_table[3].value_func() or ""):find("Plays in verse", 1, true) ~= nil)
         menu:closeAll()
+    end,
+    -- A book's Information, as a box: on a book that fits one screen, then on the book
+    -- with the longest title.
+    function() tapIn(list():filterRect(FILTER_ALL)) end, -- All, from the first page
+    function()
+        shoot("16-all-before-information", false)
+        -- The first book on the page, with an author, whose information fits one screen.
+        local BookInformationBox = require("apps/filemanager/bookinformationbox")
+        info_book = nil
+        for _, book in ipairs(list():pageBooks()) do
+            local facts = not info_book and book.authors and BookInformationBox.gather(FM().bookinfo, book.file)
+            if facts then
+                local box = BookInformationBox.box(facts)
+                say("...", book.title, "takes", #box.content.pages, "pages")
+                if #box.content.pages == 1 then info_book = book end
+                box:onCloseWidget()
+            end
+        end
+        info_book = info_book or bookTitled("Frankenstein")
+        say("a book whose information fits one screen:", info_book.title)
+        tapIn(listRowDots(list():slotOf(info_book.file)))
+    end,
+    function()
+        shoot("16a-actions-before-information")
+        tapIn(menuRow(home().layered_menu, "Information"))
+    end,
+    function()
+        shoot("16-information")
+        local box = topWidget()
+        say("Information opens the box (want bookinformation):", box.name)
+        say("...with no footer and no Done (cells, want 0):", #box.buttons)
+        say("...28 in from each side, its top at 40 and its foot at 652 (want true):",
+            box.x == px(28) and box.w == W - 2 * px(28) and box.y == px(40) and box.y + box.h == px(652))
+        say("...on one page, with no scroll bar (pages, want 1):", #box.content.pages)
+        sayTitleWhole(box, info_book)
+        tapIn(box.close_rect)
+    end,
+    function()
+        shoot("17-information-closed", false)
+        say("Information closed the book's actions as it opened (want true):", home().layered_menu == nil)
+        say("closing the box restores the list (pixels changed, want 0):",
+            diff(grabs["16-all-before-information"], grabs["17-information-closed"]))
+        info_book = nil
+        for _, book in ipairs(list().shown) do
+            if not info_book or #book.title > #info_book.title then info_book = book end
+        end
+        local slot = list():slotOf(info_book.file)
+        if not slot then -- on another page: go there
+            for i, book in ipairs(list().shown) do
+                if book == info_book then list().list:goToRow(i) end
+            end
+            list().list:refreshAll()
+            slot = list():slotOf(info_book.file)
+        end
+        tapIn(listRowDots(slot))
+    end,
+    function() tapIn(menuRow(home().layered_menu, "Information")) end,
+    function()
+        shoot("18-information-longest-title")
+        local box = topWidget()
+        say("the book with the longest title has", #info_book.title, "characters in it")
+        sayTitleWhole(box, info_book)
+        say("...pages of information:", #box.content.pages)
+        if #box.content.pages > 1 then
+            local area = box:contentArea()
+            local x, y = area.x + math.floor(area.w / 2), area.y + math.floor(area.h / 2)
+            UIManager:sendEvent(Event:new("Gesture", {
+                ges = "swipe", direction = "north", distance = px(120), time = time.now(),
+                pos = Geom:new{ x = x, y = y, w = 0, h = 0 }, end_pos = Geom:new{ x = x, y = y - px(120), w = 0, h = 0 },
+            }))
+        end
+    end,
+    function()
+        local box = topWidget()
+        if box.name == "bookinformation" and #box.content.pages > 1 then
+            shoot("19-information-second-page")
+            say("a swipe up shows the box's second page (want 2):", box.content.scroll.first)
+        end
+        box:onClose()
+        -- None of the books here has a description, so draw one: the longest title's
+        -- facts, with a description, a rating and two collections added.
+        local BookInformationBox = require("apps/filemanager/bookinformationbox")
+        local facts = BookInformationBox.gather(FM().bookinfo, info_book.file)
+        facts.description = "A miser is visited on Christmas Eve by the ghost of his old partner and by three "
+            .. "spirits, who show him his past, his present and the Christmas yet to come."
+        local reading = facts.groups[2]
+        table.insert(reading.facts, reading.facts[2].name == "Place" and 3 or 2, { name = "Rating", value = "★★★★☆" })
+        reading.facts[#reading.facts].value = "Favorites, Short reads"
+        UIManager:show(BookInformationBox.box(facts, require("apps/filemanager/librarybooks").cover(info_book.file)))
+    end,
+    function()
+        shoot("19b-information-with-a-description")
+        topWidget():onClose()
+    end,
+    -- The View menu behind the strip's dots, and the grid of covers.
+    function()
         tapIn(list():filterRect(FILTER_ALL))
+        local scroll = list().list
+        if scroll.first ~= 1 then scroll:showFrom(1) end -- the first page, its covers loaded
+    end,
+    function()
+        shoot("22-the-strip-at-rest")
+        saveCrop("22b-the-strip-right-end-2x", grabs["22-the-strip-at-rest"],
+            Geom:new{ x = px(380), y = px(60), w = W - px(380), h = px(62) }, 2)
+        tapIn(list():viewDotsRect())
+    end,
+    function()
+        shoot("23-the-view-menu")
+        local menu = home().layered_menu
+        say("the strip's dots open the View menu, the dots marked open (want true):",
+            menu ~= nil and list().view_open == true)
+        say("opening it changes nothing outside the dots' open control and the menu (pixels changed, want 0):",
+            diff(grabs["22-the-strip-at-rest"], grabs["23-the-view-menu"],
+                { DesignTokens.openControlRect(list():viewDotsCell()), menu.layers[1]:outerRegion() }))
+        tapLayoutCell(2) -- the grid
+    end,
+    function()
+        shoot("24-the-grid-behind-the-menu")
+        local menu = home().layered_menu
+        say("a tap on the grid's cell sets it at once, and the menu stays open (want grid true):",
+            list().layout, menu ~= nil and not menu.closed)
+        say("switching to the grid changes nothing above the rows outside the menu (pixels changed, want 0):",
+            diff(grabs["23-the-view-menu"], grabs["24-the-grid-behind-the-menu"],
+                { listRegion(), menu.layers[1]:outerRegion() }))
+        tapLayoutCell(2) -- the cell in force: nothing
+    end,
+    function()
+        shoot("24b-the-cell-in-force-tapped", false)
+        say("a tap on the cell in force does nothing (pixels changed, want 0):",
+            diff(grabs["24-the-grid-behind-the-menu"], grabs["24b-the-cell-in-force-tapped"]))
+        home().layered_menu:closeAll()
+    end,
+    function()
+        shoot("25-the-grid")
+        say("the grid has", list().list.per_page, "books a page (want 8),", list().list:pageCount(), "pages")
+        say("closing the View menu changes nothing above the rows (pixels changed, want 0):",
+            diff(grabs["22-the-strip-at-rest"], grabs["25-the-grid"], { listRegion() }))
+        swipeList("north")
+    end,
+    function()
+        shoot("26-the-grid-page-two")
+        say("a swipe up shows the grid's next page (want 9):", list().list.first)
+        say("turning the grid's page changes nothing above the books (pixels changed, want 0):",
+            diff(grabs["25-the-grid"], grabs["26-the-grid-page-two"], { listRegion() }))
+        swipeList("south")
+    end,
+    function()
+        shoot("26b-the-grid-back-on-page-one", false)
+        say("back on the first page the grid is as it was (pixels changed, want 0):",
+            diff(grabs["25-the-grid"], grabs["26b-the-grid-back-on-page-one"]))
+        list():setActive(list():pageBooks()[3].file, 3)
+    end,
+    function()
+        shoot("26c-grid-dots-marked-open", false)
+        say("marking a book's dots open in the grid changes nothing outside the open control (pixels changed, want 0):",
+            diff(grabs["25-the-grid"], grabs["26c-grid-dots-marked-open"], { list():openDotsRect(3) }))
+        say("...and changes something inside it (want true):",
+            diff(grabs["25-the-grid"], grabs["26c-grid-dots-marked-open"]) ~= 0)
+        list():setActive(nil, 3)
+        tapIn(list():dotsRect(3))
+    end,
+    function()
+        shoot("27-the-grid-book-actions")
+        say("opening a book's actions in the grid changes nothing outside its dots' open control and the menu (pixels changed, want 0):",
+            diff(grabs["25-the-grid"], grabs["27-the-grid-book-actions"],
+                { list():openDotsRect(3), home().layered_menu.layers[1]:outerRegion() }))
+        home().layered_menu:closeAll()
+    end,
+    function()
+        shoot("27b-the-grid-actions-closed", false)
+        say("closing the actions restores the grid (pixels changed, want 0):",
+            diff(grabs["25-the-grid"], grabs["27b-the-grid-actions-closed"]))
+        tapIn(list():dotsRect(3))
+    end,
+    -- A grid book's Information opens the box, as from the list.
+    function() tapIn(menuRow(home().layered_menu, "Information")) end,
+    function()
+        shoot("27c-information-from-the-grid")
+        local box = topWidget()
+        say("Information from a grid book opens the box (want bookinformation):", box.name)
+        say("...and closes the book's actions as it opens (want true):", home().layered_menu == nil)
+        tapIn(box.close_rect)
+    end,
+    function()
+        shoot("27d-grid-information-closed", false)
+        say("closing the box restores the grid (pixels changed, want 0):",
+            diff(grabs["25-the-grid"], grabs["27d-grid-information-closed"]))
+        tapIn(list():viewDotsRect())
+    end,
+    function() tapLayoutCell(1) end, -- the list
+    function() home().layered_menu:closeAll() end,
+    function()
+        shoot("28-the-list-again")
+        say("switching back restores the list (pixels changed, want 0):",
+            diff(grabs["22-the-strip-at-rest"], grabs["28-the-list-again"]))
+        say("...and the layout is saved (want list):", G_reader_settings:readSetting("library_book_list_layout"))
     end,
     -- Collections behind the chevron at the strip's end.
+    function() tapIn(list():filterRect(FILTER_ALL)) end,
     function()
-        shoot("16-the-strip-with-its-chevron")
+        shoot("29-the-strip-with-its-chevron")
         local mark = list():chevronMark()
         say("the chevron shows, with collections off the strip (want true):", mark ~= nil)
-        saveCrop("16b-the-chevron-2x", grabs["16-the-strip-with-its-chevron"],
+        say("the chevron and its tap target end before the thin line (want true):",
+            mark.x + mark.w <= px(484) and list():chevronRect().x + list():chevronRect().w <= list():viewDotsRect().x)
+        saveCrop("29b-the-chevron-2x", grabs["29-the-strip-with-its-chevron"],
             Geom:new{ x = px(180), y = px(62), w = px(356), h = px(60) }, 2)
         tapIn(list():chevronRect())
     end,
     function()
-        shoot("17-more-filters-open")
+        shoot("30-more-filters-open")
         local menu = list().collection_menu
         say("the chevron opens the collections' menu (want true):", menu ~= nil)
         say("opening the menu changes nothing outside it and its shadow (pixels changed, want 0):",
-            diff(grabs["16-the-strip-with-its-chevron"], grabs["17-more-filters-open"], { menu:outerRegion() }))
+            diff(grabs["29-the-strip-with-its-chevron"], grabs["30-more-filters-open"], { menu:outerRegion() }))
         local mark = list():chevronMark()
         say("the chevron's pixels do not change when the menu opens (pixels changed, want 0):",
-            diff(grabs["16-the-strip-with-its-chevron"], grabs["17-more-filters-open"], {
+            diff(grabs["29-the-strip-with-its-chevron"], grabs["30-more-filters-open"], {
                 Geom:new{ x = 0, y = 0, w = W, h = mark.y }, Geom:new{ x = 0, y = mark.y + mark.h, w = W, h = H - mark.y - mark.h },
                 Geom:new{ x = 0, y = mark.y, w = mark.x, h = mark.h }, Geom:new{ x = mark.x + mark.w, y = mark.y, w = W - mark.x - mark.w, h = mark.h },
             }))
-        say(string.format("the menu's box: x %d..%d, top %d (pixels); the chevron x %d..%d",
-            menu.box.x, menu.box.x + menu.box.w - 1, menu.box.y, mark.x, mark.x + mark.w - 1))
+        local dots = list():viewDotsRect()
+        say("the menu leaves the strip's dots alone (want true):", not menu:outerRegion():intersectWith(dots))
+        say(string.format("the menu's box: x %d..%d, top %d (pixels); the chevron x %d..%d; the dots from x %d",
+            menu.box.x, menu.box.x + menu.box.w - 1, menu.box.y, mark.x, mark.x + mark.w - 1, dots.x))
         local names = {}
         for i, entry in ipairs(menu.names) do names[i] = entry.text end
         say("the menu lists:", table.concat(names, ", "))
@@ -440,10 +663,10 @@ sets.list = {
         tap(px(100), row.y + math.floor(row.h / 2)) -- outside the menu
     end,
     function()
-        shoot("17b-the-menu-closed", false)
+        shoot("30b-the-menu-closed", false)
         say("a tap outside closes the menu (want true):", list().collection_menu == nil)
         say("closing it restores the list (pixels changed, want 0):",
-            diff(grabs["16-the-strip-with-its-chevron"], grabs["17b-the-menu-closed"]))
+            diff(grabs["29-the-strip-with-its-chevron"], grabs["30b-the-menu-closed"]))
         tapIn(list():chevronRect())
     end,
     function()
@@ -453,24 +676,41 @@ sets.list = {
         end
     end,
     function()
-        shoot("18-book-list-on-a-collection")
+        shoot("31-book-list-on-a-collection")
         local titles = {}
         for _, book in ipairs(list().shown) do table.insert(titles, book.title) end
         say("the list on Gothic shows:", table.concat(titles, "; "))
         say("the filter is saved (want collection:Gothic):", G_reader_settings:readSetting("library_book_list_filter"))
         say("choosing a collection moves no status word (pixels changed in the strip outside the two bars and the name's place, want 0):",
-            diff(grabs["16-the-strip-with-its-chevron"], grabs["18-book-list-on-a-collection"], {
+            diff(grabs["29-the-strip-with-its-chevron"], grabs["31-book-list-on-a-collection"], {
                 Geom:new{ x = 0, y = 0, w = W, h = px(70) }, listRegion(),
                 list():barRect(FILTER_ALL), Geom:new{ x = list().filter_words[6].x - px(15), y = px(70), w = px(484) - list().filter_words[6].x + px(15), h = px(50) },
             }))
         tapIn(list():filterRect(6)) -- the name
     end,
     function()
-        shoot("19-the-menu-from-the-name")
+        shoot("32-the-menu-from-the-name")
         local names = {}
         for i, entry in ipairs(list().collection_menu.names) do names[i] = entry.text end
         say("the name opens the menu with the others (want no Gothic):", table.concat(names, ", "))
         list().collection_menu:close()
+        tapIn(list():viewDotsRect())
+    end,
+    -- A collection in the grid: the same books, and the name and its bar stay on the strip.
+    function() tapLayoutCell(2) end, -- the grid
+    function() home().layered_menu:closeAll() end,
+    function()
+        shoot("33-a-collection-in-the-grid")
+        local titles = {}
+        for _, book in ipairs(list().shown) do table.insert(titles, book.title) end
+        say("the grid on Gothic shows (want the same three):", list().layout, table.concat(titles, "; "))
+        say("the grid keeps the strip, the name and its bar as they were (pixels changed above the books, want 0):",
+            diff(grabs["31-book-list-on-a-collection"], grabs["33-a-collection-in-the-grid"], { listRegion() }))
+        tapIn(list():viewDotsRect())
+    end,
+    function() tapLayoutCell(1) end, -- the list
+    function()
+        home().layered_menu:closeAll()
         -- More collections than a page holds, in memory only.
         local ReadCollection = require("readcollection")
         for _, name in ipairs({ "Poetry", "Read aloud", "Science fiction", "Sea stories", "Short reads", "Travel" }) do
@@ -481,27 +721,49 @@ sets.list = {
     end,
     function() tapIn(list():chevronRect()) end,
     function()
-        shoot("20-the-menu-first-page")
+        shoot("34-the-menu-first-page")
         local menu = list().collection_menu
         say("the menu has pages (want 2):", #menu.pages)
         tapIn(menu:footStrip())
     end,
     function()
-        shoot("21-the-menu-second-page")
+        shoot("35-the-menu-second-page")
         local menu = list().collection_menu
         say("the foot strip turns to the next page (want 2):", menu.page)
         say("the menu keeps its size (pixels changed outside the box, want 0):",
-            diff(grabs["20-the-menu-first-page"], grabs["21-the-menu-second-page"], { menu.box }))
+            diff(grabs["34-the-menu-first-page"], grabs["35-the-menu-second-page"], { menu.box }))
         menu:close()
         tapIn(list():filterRect(FILTER_ALL))
     end,
     function()
-        shoot("22-back-on-all", false)
+        shoot("35b-back-on-all", false)
         say("a status tap takes the name off the strip (want true):", list().filter == "all" and list().filter_words[6] == nil)
+    end,
+    function()
         list().actions.back()
     end,
     function()
         say("the list's chevron goes back to the home (want true):", list() == nil and topWidget() == homeScreen())
+        tapIn(homeScreen():nowRegion()) -- continue the book being read
+    end,
+    -- Information from the reader's menu: the bars, their dots, More, Book information.
+    function() tap(math.floor(W / 2), math.floor(H / 16)) end,
+    function()
+        shoot("20-reader-bars", false)
+        tapIn(RD().readingbars.bars.cells.menu)
+    end,
+    function() tapIn(menuRow(RD().readingbars.layered_menu, "More")) end,
+    function() tapIn(menuRow(RD().readingbars.layered_menu, "Book information")) end,
+    function()
+        shoot("20-information-from-the-reader")
+        local box = topWidget()
+        say("the reader's menu opens the box too (want bookinformation):", box.name)
+        tapIn(box.close_rect)
+    end,
+    function()
+        shoot("21-reader-information-closed", false)
+        say("closing it restores the bars and the page (pixels changed, want 0):",
+            diff(grabs["20-reader-bars"], grabs["21-reader-information-closed"]))
     end,
 }
 
@@ -1010,8 +1272,17 @@ sets.modals = {
         say("Cancel left the setting alone (want nil):", G_reader_settings:readSetting("render_number"))
         showModal(valuesPage())
     end,
-    function() shoot("15-read-values"); current_modal:onClose() end,
-    function() showModal(arrangeList()) end,
+    function()
+        shoot("15-read-values")
+        say("the values box only shows, so it has no footer (cells, want 0):", #current_modal.buttons)
+        tapIn(current_modal.close_rect)
+    end,
+    function()
+        shoot("15b-values-closed", false)
+        say("...and its close mark closes it, restoring the page exactly (pixels changed, want 0):",
+            diff(grabs["10-page"], grabs["15b-values-closed"]))
+        showModal(arrangeList())
+    end,
     function()
         shoot("16-arrange-items", false)
         local area = current_modal:contentArea()

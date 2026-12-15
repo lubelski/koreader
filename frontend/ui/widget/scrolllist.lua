@@ -22,8 +22,10 @@ A body for @{ui.widget.pagescreen}. Rows are `{ text, value, depth, current }`;
 
 Other screens put their own rows on it (the book list, @{ui.widget.librarybooklistscreen}):
 they give a row painter, a row height and how many rows a page holds, and the list
-keeps the paging, the bar and the control the same everywhere. Its host is whatever
-sets `list.page` to an object with `refresh(rect)`.
+keeps the paging, the bar and the control the same everywhere. A screen may also place
+a page's items itself (`slot_rect`), such as a grid of covers: the paging, the bar and
+the control are then the same as for rows. Its host is whatever sets `list.page` to an
+object with `refresh(rect)`.
 
 @module ui.widget.scrolllist
 ]]
@@ -64,7 +66,11 @@ A list of `rows`; `on_select(i, pos)` runs on a tap on row `i`.
   page, else as many as fit); `paint_row(bb, row, rect, i)`; `on_scroll()`, after the
   list moves to another page; `row_keeps(pos)`, true where a touch in the bar's strip
   at the right edge belongs to the row under it (a control on the row) while the bar
-  is at rest.
+  is at rest; `rail_x`, where the bar at rest stands (its left edge) when the list is
+  not the screen's width (a box's body); `control = false`, no wider control: the
+  bar only shows where the list is, and a touch at the edge is a touch on the list;
+  `slot_rect(slot)`, the screen rect of the item in place `slot` (1 for the first on
+  the page), for items not stacked as rows (a grid), in place of `row_h`.
 ]]
 function ScrollList.new(rows, on_select, o)
     return setmetatable({ rows = rows, on_select = on_select, first = 1, control_shown = false,
@@ -120,6 +126,7 @@ end
 function ScrollList:rowRect(i)
     local slot = i - self.first
     if slot < 0 or slot >= self.per_page or i > #self.rows then return nil end
+    if self.options.slot_rect then return self.options.slot_rect(slot + 1) end
     return Geom:new{ x = self.rect.x, y = self.list_top + slot * self.row_h, w = self.rect.w, h = self.row_h }
 end
 
@@ -127,7 +134,8 @@ end
 function ScrollList:restRail()
     local r = D.rest
     local top = self.rect.y + line(1)
-    return Geom:new{ x = px(r.rail_x), y = top, w = px(r.rail_w), h = self.rect.y + self.rect.h - px(r.bottom_pad) - top }
+    return Geom:new{ x = self.options.rail_x or px(r.rail_x), y = top, w = px(r.rail_w),
+        h = self.rect.y + self.rect.h - px(r.bottom_pad) - top }
 end
 
 function ScrollList:proportion(rail, min_h)
@@ -251,7 +259,7 @@ end
 
 -- Where a touch at `pos` falls: "control", "edge" (the bar at rest) or "list".
 function ScrollList:zoneAt(pos)
-    if not self:scrolls() then return "list" end
+    if not self:scrolls() or self.options.control == false then return "list" end
     if self.control_shown and self:controlBox():contains(pos) then return "control" end
     if not self.control_shown and pos.x >= self.rect.x + self.rect.w - px(D.rest.touch_w)
             and not (self.options.row_keeps and self.options.row_keeps(pos)) then

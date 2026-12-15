@@ -130,7 +130,7 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   `ReadCollection:getCollectionsWithFile`. The screen is given the collections
   (`collections`, `setCollections`; `FileManagerLibraryHome.listCollections()`, in
   `LibraryBookActions.collectionNames()` order). The chosen one's name is a sixth entry
-  in `filter_words`, cut to the room before `D.filters.stop` (x 484); the chevron after
+  in `filter_words`, cut to the room before the strip's thin line (`D.strip.line_x`, x 484); the chevron after
   the words or the name (`chevronMark`, `chevronRect`) opens
   `frontend/ui/widget/collectionfiltermenu.lua`, its own small widget, not a layered
   menu. The filter the list opens on is
@@ -139,6 +139,16 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   starts a drag of the handle. A row's dots cell wins over the bar's touch strip where
   the two overlap (the wider control, once shown, is drawn over the dots and takes
   their taps). A slot is a row's place on the page on screen (`i - list.first + 1`).
+- The book list's grid (`layout = "grid"`, saved as `library_book_list_layout`, the
+  list when unset): the same `ScrollList`, rebuilt by `setLayout` with `per_page = 8`
+  and a `slot_rect(slot)` option that places each book itself, so the paging, the bar
+  and the control stay one implementation. A slot is then a place in the grid,
+  `cellRect(slot)`; `bookRect(slot)` is the part a tap opens and a long press acts on,
+  and `rowRegion(slot)` follows the layout. The dots after the thin line at the strip's
+  right end open the View menu (`FileManagerLibraryHome:showViewMenu`). Grid rects are
+  made by `LibraryBookListScreen.span`, which rounds each edge where the design puts
+  it, so places that meet in the design meet on the screen at any scale. In `Geom`,
+  `intersectWith` means sharing area; `openIntersectWith` also counts a shared edge.
 - An open control (a control whose popover, menu or screen is up):
   `DesignTokens.paintOpenControl(bb, cell)`, the dotted fill and a 1 px ink border,
   square, 46 by 40, centred on the control's cell. The library's top bar, the reading
@@ -185,6 +195,12 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   defaults come from there. Watch for options whose argument is `false` (the
   `args_differ` ones): pick the argument with an `if`, not `and ... or`. Justify drives
   the stock text alignment style tweaks through `ReaderStyleTweak:onToggleStyleTweak`.
+- A row of cells (`row_kind = "cells"`, `menulayerrow.lua`): a row 52 tall with a box
+  of two or three cells at the right, each a mark (`MenuLayerRow.MARKS`: `list`,
+  `grid`) or a short word, the one in force with the dotted fill alone. A tap on a
+  cell calls `cells.set(value)` and the menu stays open (`LayeredMenu:activate` gets
+  the cell from `Row:partAt`, which returns `"cell", k`); a tap on the cell in force
+  does nothing. The book list's View menu uses it for Layout.
 - Slider steppers: a slider row may have `slider.stepper = true`: one 60 by 30 box at
   the rail's right, with slightly round corners and a hairline border, minus on its
   left half and plus on its right (the rail takes the room, as for a door; a slider has one or the other, and the stepper wins
@@ -221,6 +237,26 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   `KeyValuePage` or short `SortWidget` into a modal from inside the stock widget's
   `init`, so none of their callers change; the widget object stays the one its
   callbacks receive. `translator.lua` opens its language lists as a long pick.
+- A box's place and footer: `ModalBox` is centred and has a footer unless told
+  otherwise. `design_top` and `design_bottom` (design units) fix its top and foot, and
+  its content then gets all the room between them whatever height it asks for;
+  `footer = false` drops the footer and the rule over it (the box's own border closes
+  it). A box that only shows something has no footer: `ModalList.values` (so every
+  short stock `KeyValuePage` it takes over) and a book's Information. A box that sets or
+  asks something keeps its cells.
+- A book's Information: `frontend/apps/filemanager/bookinformationbox.lua`, opened from
+  the top of `BookInfo:show` (`filemanagerbookinfo.lua`) through `UnifiedInterface.try`,
+  so the library's book actions, the reader's menu (More, Book information) and every
+  stock caller get it; the old page is `BookInfo:showStock`, which its own edit flows
+  call again. `factsFrom` turns plain values into the groups of facts (specs in
+  `spec/unit/bookinformationbox_spec.lua`), `gather` reads them for a file. A deleted
+  book (no file) still gets the stock page. The content is laid out as one tall column
+  of pieces (a text line, a rule, a label), with the places a page may start; a page is
+  a row of a `ScrollList` (`per_page = 1`, the row as tall as the body), which keeps the
+  house paging and thin bar. Two `ScrollList` options came with it: `rail_x`, for a
+  bar that is not at the screen's right edge, and `control = false`, for no wider
+  control. A wrapped line is painted from its `TextBoxWidget`'s own render (`_bb`,
+  `line_height_px` a line), so a paragraph can break between pages.
 - Messages and questions: `frontend/ui/widget/toast.lua` (the toast) and
   `messagebox.lua` (Confirm, Choose, Error and Note boxes, on `ModalBox`).
   `messagetakeovers.lua` turns a stock `ConfirmBox`, `MultiConfirmBox`, `InfoMessage`
@@ -267,17 +303,28 @@ entry, with pixel checks for the control and the page turn. If
 `renders/contents-before-this-change/` holds an earlier run's PNGs (copy them there by
 hand), it also checks each frame against them, pixel for pixel.
 
+`tools/library-render.sh list` ends with a book's Information: on the first book on
+All books' first page whose box fits one screen (found by building each box unseen),
+on the book with the longest title and its second page, on the same book with a
+description added for the render (no book in the template has one), and from the
+reader's menu. Its checks: the box is placed as drawn with no cells, the title drawn
+is the whole title, and closing restores the list, and the bars, exactly. Tapping
+Information closes the book's actions, as any dialog row does, so the screen under
+the box is the list.
+
 `tools/library-render.sh list` opens All books, swipes up a page and left (nothing),
 shows the scroll control from the right edge and pages down with its arrow, swipes past
 both ends (no wrap), marks a row's dots open with no menu over them, then opens a book's
 actions for real, then chooses On hold and New. Its checks: a page turn changes nothing above the list, the control
 changes nothing outside itself, marking the dots changes nothing outside their open
 control, and a change of filter changes nothing in the strip outside the two bars. It
-also writes `02b-the-strip-2x.png` and prints where each word and the bar landed. Then
-it opens the collections' menu from the chevron, closes it, picks Gothic, opens the menu
-from the name, adds six collections in memory only (the template is not changed) and
-shows the menu's two pages; checks: the menu changes nothing outside it and its
-shadow, the chevron's pixels stay the same, and closing restores the list. Swipes are sent as the gesture detector sends them: `pos` where the finger
+also writes `02b-the-strip-2x.png` and prints where each word and the bar landed. After
+the grid's scenes (22 to 28), scenes 29 to 35 open the collections' menu from the
+chevron, close it, pick Gothic, open the menu from the name, show Gothic in the grid,
+add six collections in memory only (the template is not changed) and show the menu's
+two pages; checks: the menu changes nothing outside it and its shadow and leaves the
+strip's dots alone, the chevron's pixels stay the same, closing restores the list, and
+the grid keeps the strip with the name and its bar. Swipes are sent as the gesture detector sends them: `pos` where the finger
 came down, `end_pos` where it lifted.
 
 `tools/library-render.sh reader-taps` opens the "reading now" book, finds its page of
