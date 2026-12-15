@@ -107,10 +107,9 @@ end
 
 -- Who holds the screen's "ui" waveform at GL16, and what it was before.
 local hold = {
-    owner = nil,     -- the menu that holds it
-    screen = nil,    -- the screen it was set on
-    saved = nil,     -- the screen's waveform_ui before
-    releasing = nil, -- the owner whose release is waiting for the next repaint
+    owner = nil,  -- the menu that holds it
+    screen = nil, -- the screen it was set on
+    saved = nil,  -- the screen's waveform_ui before
 }
 
 --- Whether the screen's "ui" waveform is held at GL16 now.
@@ -118,20 +117,19 @@ function MenuDrawingTrial.gl16Held()
     return hold.owner ~= nil
 end
 
+local failed = setmetatable({}, { __mode = "k" }) -- menus whose hold failed: not tried again
+
 --[[--
 Hold the screen's "ui" refreshes at the GL16 waveform for `owner` (a menu): the
 framebuffer's `refreshUIImp` reads `waveform_ui` when it sends. Does nothing where the
 screen is not the Kobo MTK driver. A second menu takes the hold over. Returns true if
 the screen is held.
 ]]
-local failed = setmetatable({}, { __mode = "k" }) -- menus whose hold failed: not tried again
-
 function MenuDrawingTrial.holdGL16(owner)
     if failed[owner] then return false end
     local held = guard("holding GL16", function()
         if hold.owner then
-            -- Already held (by an earlier menu whose release is still to come, say).
-            hold.owner, hold.releasing = owner, nil
+            hold.owner = owner
             return true
         end
         local scr = screen()
@@ -139,7 +137,7 @@ function MenuDrawingTrial.holdGL16(owner)
         if not gl16 then return false end
         local saved = scr.waveform_ui
         scr.waveform_ui = gl16
-        hold.screen, hold.saved, hold.owner, hold.releasing = scr, saved, owner, nil
+        hold.screen, hold.saved, hold.owner = scr, saved, owner
         return true
     end)
     if held == nil then failed[owner] = true end
@@ -150,30 +148,35 @@ end
 function MenuDrawingTrial.restoreGL16()
     if not hold.owner then return end
     local scr, saved = hold.screen, hold.saved
-    hold.owner, hold.screen, hold.saved, hold.releasing = nil, nil, nil, nil
+    hold.owner, hold.screen, hold.saved = nil, nil, nil
     guard("putting the ui waveform back", function() scr.waveform_ui = saved end)
 end
 
 --[[--
-`owner` has closed: put the screen back once the refreshes its closing asked for have
-been sent, which is the next repaint (two ticks: tasks run before the repaint in a tick).
+`owner` has closed: put the screen back now. A menu that closes itself (`closeAll`)
+first sends the refreshes its closing asks for, so that they go out in GL16 too.
 ]]
 function MenuDrawingTrial.releaseGL16(owner)
+    if hold.owner and hold.owner == owner then MenuDrawingTrial.restoreGL16() end
+end
+
+--[[--
+A menu that holds GL16 is closing itself: send what is queued now (its closing
+refreshes, and the control it hung from going out), then put the screen back.
+]]
+function MenuDrawingTrial.sendAndRelease(owner)
     if not hold.owner or hold.owner ~= owner then return end
-    hold.releasing = owner
-    UIManager:tickAfterNext(function()
-        if hold.owner == owner and hold.releasing == owner then MenuDrawingTrial.restoreGL16() end
-    end)
+    guard("sending the closing refreshes", function() UIManager:forceRePaint() end)
+    MenuDrawingTrial.releaseGL16(owner)
 end
 
 -- A safety net, after each refresh sent while recording: a hold whose menu is no longer
--- shown, and that is not waiting for its release, is let go.
+-- shown is let go.
 local function checkHold()
     local owner = hold.owner
-    if not owner or hold.releasing == owner then return end
-    if not UIManager:isWidgetShown(owner) and owner.closed then
+    if owner and owner.closed and not UIManager:isWidgetShown(owner) and not owner.closing then
         logger.warn("Menu drawing trial: GL16 still held after its menu closed; putting ui back")
-        MenuDrawingTrial.releaseGL16(owner)
+        MenuDrawingTrial.restoreGL16()
     end
 end
 

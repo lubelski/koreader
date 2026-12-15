@@ -358,9 +358,9 @@ describe("1-bit developer menu (trial)", function()
                 MenuDrawingTrial.screen = fake
                 open()
                 assert.are.equal(3, fake.waveform_ui)
+                sent = {}
                 menu:closeAll()
-                assert.are.equal(3, fake.waveform_ui) -- until the closing refresh is sent
-                fastforward_ui_events()
+                assert.are.same({ "sent" }, sent) -- the closing refresh, sent while held
                 assert.are.equal(257, fake.waveform_ui)
             end)
 

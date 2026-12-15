@@ -325,17 +325,23 @@ function LayeredMenu:closeAll()
     local regions = {}
     for _, layer in ipairs(self.layers) do table.insert(regions, layer:outerRegion()) end
     if self.tooltip then table.insert(regions, self.tooltip:region()) end
+    self.closing = true
     UIManager:close(self)
     for _, region in ipairs(regions) do
         UIManager:setDirty(nil, LayeredMenu.REFRESH_MODE, region)
     end
+    self.closing = nil
+    -- "gl16": the closing refreshes go out now, while the screen still sends ui as GL16,
+    -- and then the screen is put back.
+    if self.drawing == "gl16" then MenuDrawingTrial.sendAndRelease(self) end
 end
 
 -- However it was closed (closeAll, or UIManager:close by someone else).
 function LayeredMenu:onCloseWidget()
     self.closed = true
-    -- "gl16": the screen's "ui" waveform goes back once the closing refreshes are sent.
-    if self.drawing == "gl16" then MenuDrawingTrial.releaseGL16(self) end
+    -- "gl16": closed by something else, the screen's "ui" waveform goes back now
+    -- (`closeAll` sends its own closing refreshes first).
+    if self.drawing == "gl16" and not self.closing then MenuDrawingTrial.releaseGL16(self) end
     for _, layer in ipairs(self.layers) do layer:free() end
     if self.tooltip then self.tooltip:free() end
     self.tooltip = nil

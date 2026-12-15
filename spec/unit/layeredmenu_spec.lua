@@ -768,7 +768,7 @@ describe("Layered menu", function()
             assert.are.equal(before, Screen.waveform_ui)
         end)
 
-        it("GL16 sends ui as GL16 while the menu is open, closing included, and puts ui back after", function()
+        it("GL16 sends ui as GL16 while the menu is open, closing included, then puts ui back", function()
             use("gl16")
             local fake = mtkScreen()
             MenuDrawingTrial.screen = fake
@@ -781,18 +781,22 @@ describe("Layered menu", function()
                 return getmetatable(this).__index.refreshUIImp(this, ...)
             end
             local ok, err = pcall(function()
-                local r = script()
-                -- What the menu asks for is the house way's.
-                assert.are.same(houseWay(r), asked)
-                -- The menu has closed; the screen is held until its closing refresh is sent.
+                newMenu()
+                -- While the menu is open, the driver code sends "ui" as GL16, and "fast" as DU.
                 assert.are.equal(3, fake.waveform_ui)
                 fake:refreshUIImp(0, 0, 100, 100)
                 fake:refreshFastImp(0, 0, 100, 100)
                 assert.are.same({ { flashing = false, waveform = 3 }, { flashing = false, waveform = 1 } }, fake.sent)
-                fastforward_ui_events()
-                -- The closing refresh went out while held; then ui is back.
+                menu:closeAll()
+                asked = {}
+                -- What the menu asks for is the house way's, and closing sends its
+                -- refreshes at once, while still held; then ui is back.
+                local r = script()
+                local expected = houseWay(r)
+                table.insert(expected, { sent = true })
+                assert.are.same(expected, asked)
                 assert.is_true(#during >= 1)
-                assert.are.equal(3, during[1])
+                assert.are.equal(3, during[#during])
                 assert.are.equal(257, fake.waveform_ui)
                 assert.is_false(MenuDrawingTrial.gl16Held())
                 fake.sent = {}
@@ -810,7 +814,6 @@ describe("Layered menu", function()
             newMenu()
             assert.are.equal(3, fake.waveform_ui)
             UIManager:close(menu) -- another screen opening closes it, say
-            fastforward_ui_events()
             assert.are.equal(257, fake.waveform_ui)
             -- A screen whose waveforms are not the MTK driver's is never held.
             menu = nil

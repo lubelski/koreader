@@ -447,9 +447,12 @@ the reader. When it is on:
   doc lists the six ways and how to take the trial out), with every hook elsewhere
   tagged `MENU DRAWING TRIAL`. As now ("ui" everywhere); DU (`one_bit`: "fast" while
   the menu is open, "ui" where a layer, a tooltip or the menu closes); GL16 (every
-  refresh in "ui" while the screen's `waveform_ui` is held at GL16, put back two ticks
-  after the menu closes, so its closing refresh goes out as GL16 too; only on the Kobo
-  MTK driver, and the row says "sends ui here" elsewhere); A2 (as DU with "a2");
+  refresh in "ui" while the screen's `waveform_ui` is held at GL16; `closeAll` sends its
+  closing refreshes at once with `forceRePaint` and then puts it back, and a menu closed
+  by something else puts it back in `onCloseWidget`; only on the Kobo MTK driver, and the
+  row says "sends ui here" elsewhere. Not `tickAfterNext`: on CI its second tick ran in
+  the same turn of the loop as the first, before the repaint, likely as the clock had
+  not moved on); A2 (as DU with "a2");
   Trigger with the menu (`together`: the callers' early `forceRePaint` after lighting the
   control is skipped, and the first layer's refresh covers the control, `anchor`, so
   that UIManager merges the two into one); Wait for the trigger (`wait`: in
