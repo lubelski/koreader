@@ -124,8 +124,17 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   across the top (Reading, New, On hold, Finished, All; `FILTERS`, named by
   `BookList.getBookStatusString`) are set by their measured widths at `init`
   (`layoutFilters`, kept in `filter_words`); `filterRect(i)` is a word's tap target and
-  `barRect(i)` the ink bar under the chosen one. The filter the list opens on is
-  `FileManagerLibraryHome.listFilter(saved, books)`. A swipe left or
+  `barRect(i)` the ink bar under the chosen one. A collection is a filter too: its
+  filter is `collectionFilter(name)` (`"collection:<name>"`, saved like a status), and a
+  book matches it through `book.collections`, the set `loadBooks` fills from
+  `ReadCollection:getCollectionsWithFile`. The screen is given the collections
+  (`collections`, `setCollections`; `FileManagerLibraryHome.listCollections()`, in
+  `LibraryBookActions.collectionNames()` order). The chosen one's name is a sixth entry
+  in `filter_words`, cut to the room before the strip's thin line (`D.strip.line_x`, x 484); the chevron after
+  the words or the name (`chevronMark`, `chevronRect`) opens
+  `frontend/ui/widget/collectionfiltermenu.lua`, its own small widget, not a layered
+  menu. The filter the list opens on is
+  `FileManagerLibraryHome.listFilter(saved, books, collections)`. A swipe left or
   right does nothing; a long press on a row opens the book's actions, and on the bar it
   starts a drag of the handle. A row's dots cell wins over the bar's touch strip where
   the two overlap (the wider control, once shown, is drawn over the dots and takes
@@ -309,7 +318,13 @@ both ends (no wrap), marks a row's dots open with no menu over them, then opens 
 actions for real, then chooses On hold and New. Its checks: a page turn changes nothing above the list, the control
 changes nothing outside itself, marking the dots changes nothing outside their open
 control, and a change of filter changes nothing in the strip outside the two bars. It
-also writes `02b-the-strip-2x.png` and prints where each word and the bar landed. Swipes are sent as the gesture detector sends them: `pos` where the finger
+also writes `02b-the-strip-2x.png` and prints where each word and the bar landed. After
+the grid's scenes (22 to 28), scenes 29 to 35 open the collections' menu from the
+chevron, close it, pick Gothic, open the menu from the name, show Gothic in the grid,
+add six collections in memory only (the template is not changed) and show the menu's
+two pages; checks: the menu changes nothing outside it and its shadow and leaves the
+strip's dots alone, the chevron's pixels stay the same, closing restores the list, and
+the grid keeps the strip with the name and its bar. Swipes are sent as the gesture detector sends them: `pos` where the finger
 came down, `end_pos` where it lifted.
 
 `tools/library-render.sh reader-taps` opens the "reading now" book, finds its page of

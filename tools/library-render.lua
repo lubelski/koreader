@@ -628,6 +628,117 @@ sets.list = {
             diff(grabs["22-the-strip-at-rest"], grabs["28-the-list-again"]))
         say("...and the layout is saved (want list):", G_reader_settings:readSetting("library_book_list_layout"))
     end,
+    -- Collections behind the chevron at the strip's end.
+    function() tapIn(list():filterRect(FILTER_ALL)) end,
+    function()
+        shoot("29-the-strip-with-its-chevron")
+        local mark = list():chevronMark()
+        say("the chevron shows, with collections off the strip (want true):", mark ~= nil)
+        say("the chevron and its tap target end before the thin line (want true):",
+            mark.x + mark.w <= px(484) and list():chevronRect().x + list():chevronRect().w <= list():viewDotsRect().x)
+        saveCrop("29b-the-chevron-2x", grabs["29-the-strip-with-its-chevron"],
+            Geom:new{ x = px(180), y = px(62), w = px(356), h = px(60) }, 2)
+        tapIn(list():chevronRect())
+    end,
+    function()
+        shoot("30-more-filters-open")
+        local menu = list().collection_menu
+        say("the chevron opens the collections' menu (want true):", menu ~= nil)
+        say("opening the menu changes nothing outside it and its shadow (pixels changed, want 0):",
+            diff(grabs["29-the-strip-with-its-chevron"], grabs["30-more-filters-open"], { menu:outerRegion() }))
+        local mark = list():chevronMark()
+        say("the chevron's pixels do not change when the menu opens (pixels changed, want 0):",
+            diff(grabs["29-the-strip-with-its-chevron"], grabs["30-more-filters-open"], {
+                Geom:new{ x = 0, y = 0, w = W, h = mark.y }, Geom:new{ x = 0, y = mark.y + mark.h, w = W, h = H - mark.y - mark.h },
+                Geom:new{ x = 0, y = mark.y, w = mark.x, h = mark.h }, Geom:new{ x = mark.x + mark.w, y = mark.y, w = W - mark.x - mark.w, h = mark.h },
+            }))
+        local dots = list():viewDotsRect()
+        say("the menu leaves the strip's dots alone (want true):", not menu:outerRegion():intersectWith(dots))
+        say(string.format("the menu's box: x %d..%d, top %d (pixels); the chevron x %d..%d; the dots from x %d",
+            menu.box.x, menu.box.x + menu.box.w - 1, menu.box.y, mark.x, mark.x + mark.w - 1, dots.x))
+        local names = {}
+        for i, entry in ipairs(menu.names) do names[i] = entry.text end
+        say("the menu lists:", table.concat(names, ", "))
+        local row = list():rowRect(5)
+        tap(px(100), row.y + math.floor(row.h / 2)) -- outside the menu
+    end,
+    function()
+        shoot("30b-the-menu-closed", false)
+        say("a tap outside closes the menu (want true):", list().collection_menu == nil)
+        say("closing it restores the list (pixels changed, want 0):",
+            diff(grabs["29-the-strip-with-its-chevron"], grabs["30b-the-menu-closed"]))
+        tapIn(list():chevronRect())
+    end,
+    function()
+        local menu = list().collection_menu
+        for k = 1, #menu.names do
+            if menu.names[k].text == "Gothic" then tapIn(menu:rowRect(k)) end
+        end
+    end,
+    function()
+        shoot("31-book-list-on-a-collection")
+        local titles = {}
+        for _, book in ipairs(list().shown) do table.insert(titles, book.title) end
+        say("the list on Gothic shows:", table.concat(titles, "; "))
+        say("the filter is saved (want collection:Gothic):", G_reader_settings:readSetting("library_book_list_filter"))
+        say("choosing a collection moves no status word (pixels changed in the strip outside the two bars and the name's place, want 0):",
+            diff(grabs["29-the-strip-with-its-chevron"], grabs["31-book-list-on-a-collection"], {
+                Geom:new{ x = 0, y = 0, w = W, h = px(70) }, listRegion(),
+                list():barRect(FILTER_ALL), Geom:new{ x = list().filter_words[6].x - px(15), y = px(70), w = px(484) - list().filter_words[6].x + px(15), h = px(50) },
+            }))
+        tapIn(list():filterRect(6)) -- the name
+    end,
+    function()
+        shoot("32-the-menu-from-the-name")
+        local names = {}
+        for i, entry in ipairs(list().collection_menu.names) do names[i] = entry.text end
+        say("the name opens the menu with the others (want no Gothic):", table.concat(names, ", "))
+        list().collection_menu:close()
+        tapIn(list():viewDotsRect())
+    end,
+    -- A collection in the grid: the same books, and the name and its bar stay on the strip.
+    function() tapLayoutCell(2) end, -- the grid
+    function() home().layered_menu:closeAll() end,
+    function()
+        shoot("33-a-collection-in-the-grid")
+        local titles = {}
+        for _, book in ipairs(list().shown) do table.insert(titles, book.title) end
+        say("the grid on Gothic shows (want the same three):", list().layout, table.concat(titles, "; "))
+        say("the grid keeps the strip, the name and its bar as they were (pixels changed above the books, want 0):",
+            diff(grabs["31-book-list-on-a-collection"], grabs["33-a-collection-in-the-grid"], { listRegion() }))
+        tapIn(list():viewDotsRect())
+    end,
+    function() tapLayoutCell(1) end, -- the list
+    function()
+        home().layered_menu:closeAll()
+        -- More collections than a page holds, in memory only.
+        local ReadCollection = require("readcollection")
+        for _, name in ipairs({ "Poetry", "Read aloud", "Science fiction", "Sea stories", "Short reads", "Travel" }) do
+            ReadCollection:addCollection(name)
+        end
+        list():setCollections(require("apps/filemanager/filemanagerlibraryhome").listCollections())
+        UIManager:setDirty(list(), "ui")
+    end,
+    function() tapIn(list():chevronRect()) end,
+    function()
+        shoot("34-the-menu-first-page")
+        local menu = list().collection_menu
+        say("the menu has pages (want 2):", #menu.pages)
+        tapIn(menu:footStrip())
+    end,
+    function()
+        shoot("35-the-menu-second-page")
+        local menu = list().collection_menu
+        say("the foot strip turns to the next page (want 2):", menu.page)
+        say("the menu keeps its size (pixels changed outside the box, want 0):",
+            diff(grabs["34-the-menu-first-page"], grabs["35-the-menu-second-page"], { menu.box }))
+        menu:close()
+        tapIn(list():filterRect(FILTER_ALL))
+    end,
+    function()
+        shoot("35b-back-on-all", false)
+        say("a status tap takes the name off the strip (want true):", list().filter == "all" and list().filter_words[6] == nil)
+    end,
     function()
         list().actions.back()
     end,
