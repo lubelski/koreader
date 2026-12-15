@@ -492,3 +492,16 @@ template>` (scenes in `tools/developermode-render.lua`): the home and the readin
 with the mark off and on, the mark lit at the tap (grabbed by wrapping
 `DeveloperMenu.show`, before the menu is drawn), the menu open, and closed again. With
 no dropbear in the emulator, the SSH server row is drawn disabled.
+
+ONE-BIT TRIAL: the developer menu has a "1-bit menu" switch (`developer_one_bit_menu`,
+off unless set), a trial that draws that menu, and only it, in black and white only, in
+PxOS's pixel fonts, on the driver's 16 px grid, refreshed "fast" while open. It lives in
+`frontend/ui/onebit/` (its module doc says what it does), `resources/pixelfonts/` and
+`spec/unit/onebitmenu_spec.lua`; every hook elsewhere is marked `ONE-BIT TRIAL`. A
+layered menu with `one_bit` set hands each layer to `OneBitMenu.adopt`, which replaces
+the layer's `paintTo`, `outerRegion` and `fitTo` on that instance only, so no other menu
+runs a line of it. The render set above also draws the trial's scenes (frames 13 to 19);
+copy a run of master's frames to `renders/developer-menu-before-this-change/` first, and
+it checks that the menu with the switch off, its row left out, is master's pixel for
+pixel. A folder under `resources/` must not start with `fonts`: the Makefile's release
+excludes (`resources/fonts*`) would leave it out of the package.
