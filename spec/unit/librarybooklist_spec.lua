@@ -22,6 +22,7 @@ describe("Library book list", function()
         G_reader_settings:delSetting("home_dir")
         G_reader_settings:delSetting("unified_interface")
         G_reader_settings:delSetting("library_book_list_filter")
+        G_reader_settings:delSetting("library_book_list_layout")
     end)
 
     local function topWidget()
@@ -159,8 +160,8 @@ describe("Library book list", function()
             return t
         end
         local screen
-        local function show(n)
-            screen = LibraryBookListScreen:new{ books = books(n), filter = "all",
+        local function show(n, layout)
+            screen = LibraryBookListScreen:new{ books = books(n), filter = "all", layout = layout,
                 actions = { actions = function() end, open = function() end } }
             UIManager:show(screen)
             return screen
@@ -290,10 +291,12 @@ describe("Library book list", function()
                 end
             end
             -- Outside the words' own boxes and the bar, the band is white: no fill, no border.
+            -- (Up to the thin line at the strip's right end; the View menu's dots are after it.)
             local band_top, band_bottom = DesignTokens.px(70), bar.y - 1
             local f = screen.filter_words
+            local line_x = DesignTokens.px(LibraryBookListScreen.D.strip.line_x)
             for y = band_top, band_bottom do
-                for x = 0, screen.dimen.w - 1 do
+                for x = 0, line_x - 1 do
                     local in_word = false
                     for _, word in ipairs(f) do
                         if x >= word.x - 2 and x < word.x + word.w + 2 then in_word = true end
@@ -454,6 +457,200 @@ describe("Library book list", function()
             open:free()
             closed:free()
         end)
+
+        -- The middle of a rect, as a tap's place.
+        local function middle(rect) return at(rect.x + math.floor(rect.w / 2), rect.y + math.floor(rect.h / 2)) end
+        local function inside(inner, outer)
+            return inner.x >= outer.x and inner.y >= outer.y
+                and inner.x + inner.w <= outer.x + outer.w and inner.y + inner.h <= outer.y + outer.h
+        end
+
+        it("keeps the strip's dots clear of every filter's tap target", function()
+            show(20)
+            local dots = screen:viewDotsRect()
+            local line_x = DesignTokens.px(LibraryBookListScreen.D.strip.line_x)
+            for i in ipairs(LibraryBookListScreen.FILTERS) do
+                local filter = screen:filterRect(i)
+                assert.is_false(filter:intersectWith(dots))
+                assert.is_true(filter.x + filter.w <= line_x)
+            end
+            -- From the line to the right edge, the strip's full height.
+            assert.are.equal(screen.dimen.w, dots.x + dots.w)
+            assert.is_true(dots.x > line_x)
+            local viewed
+            screen.actions.view = function(cell) viewed = cell end
+            screen:onTap(nil, { pos = at(dots.x + 1, dots.y + 1) })
+            assert.are.same(screen:viewDotsCell(), viewed)
+            assert.are.equal("all", screen.filter)
+        end)
+
+        it("marks the strip's dots open, changing nothing outside their open control", function()
+            show(20)
+            local before = paint()
+            screen:setViewActive(true)
+            local open = paint()
+            local cell = DesignTokens.openControlRect(screen:viewDotsCell())
+            local box = changed(before, open)
+            assert.is_not_nil(box)
+            assert.is_true(inside(box, cell))
+            screen:setViewActive(false)
+            local closed = paint()
+            assert.is_nil(changed(before, closed))
+            before:free()
+            open:free()
+            closed:free()
+        end)
+
+        it("pages the grid by eight, four across, with no wrap, books keeping their places", function()
+            show(20, "grid")
+            assert.are.equal(8, screen.list.per_page)
+            local first = screen.list:rowRect(1)
+            local fifth = screen.list:rowRect(5)
+            assert.are.equal(first.y, screen.list:rowRect(4).y) -- four across
+            assert.are.equal(first.x, fifth.x)                   -- then the next row
+            swipe("south")
+            assert.are.equal(1, screen.list.first)
+            swipe("north")
+            assert.are.equal(9, screen.list.first)
+            assert.are.equal("Book 9", screen:pageBooks()[1].title)
+            assert.are.same(first, screen.list:rowRect(9))
+            swipe("north")
+            assert.are.equal(17, screen.list.first)
+            assert.are.equal(4, #screen:pageBooks()) -- the last page is part empty
+            swipe("north")
+            assert.are.equal(17, screen.list.first)
+            assert.is_true(screen.list:scrolls())
+        end)
+
+        it("draws a grid cover at the design's size, its dots clear of the next book's place", function()
+            show(8, "grid")
+            local px = DesignTokens.px
+            assert.are.equal(px(107), screen.covers[1].box.w)
+            assert.are.equal(px(158), screen.covers[1].box.h)
+            for slot = 1, 8 do
+                local cell, dots = screen:cellRect(slot), screen:dotsRect(slot)
+                assert.is_true(dots.w >= px(44) - 1 and dots.h >= px(40) - 1) -- (edges rounded where the design puts them)
+                assert.is_true(inside(dots, cell))
+                assert.is_true(inside(screen:bookRect(slot), cell))
+                if slot > 1 then assert.is_false(cell:intersectWith(screen:cellRect(slot - 1))) end
+            end
+        end)
+
+        it("opens a book from its cover or its title, and its actions from its dots", function()
+            show(20, "grid")
+            local opened, acted, anchor
+            screen.actions.open = function(book) opened = book end
+            screen.actions.actions = function(book, rect) acted, anchor = book, rect end
+            local cover = screen:bookRect(3)
+            screen:onTap(nil, { pos = at(cover.x + math.floor(cover.w / 2), cover.y + DesignTokens.px(80)) })
+            assert.are.equal("Book 3", opened and opened.title)
+            opened = nil
+            -- The title, under the cover.
+            screen:onTap(nil, { pos = at(cover.x + DesignTokens.px(20), cover.y + DesignTokens.px(6 + 158 + 15)) })
+            assert.are.equal("Book 3", opened and opened.title)
+            opened = nil
+            screen:onTap(nil, { pos = middle(screen:dotsRect(6)) })
+            assert.are.equal("Book 6", acted and acted.title)
+            assert.are.same(screen:dotsRect(6), anchor)
+            assert.is_nil(opened)
+            -- The fourth column's dots win over the bar's strip at the right edge.
+            acted = nil
+            local dots = screen:dotsRect(4)
+            screen:onTap(nil, { pos = at(dots.x + dots.w - 1, dots.y + 2) })
+            assert.are.equal("Book 4", acted and acted.title)
+            assert.is_false(screen.list.control_shown)
+        end)
+
+        it("opens a book's actions on a long press anywhere on it in the grid", function()
+            show(20, "grid")
+            local acted
+            screen.actions.actions = function(book) acted = book end
+            screen:onHold(nil, { pos = middle(screen:bookRect(7)) })
+            assert.are.equal("Book 7", acted and acted.title)
+        end)
+
+        it("marks only a grid book's dots while its actions are open", function()
+            show(20, "grid")
+            local before = paint()
+            local dirty
+            local setDirty = UIManager.setDirty
+            UIManager.setDirty = function(this, widget, mode, region)
+                if widget == screen then dirty = region end
+                return setDirty(this, widget, mode, region)
+            end
+            screen:setActive("book6", 6)
+            UIManager.setDirty = setDirty
+            local open = paint()
+            local cell = screen:openDotsRect(6)
+            local box = changed(before, open)
+            assert.is_not_nil(box)
+            assert.is_true(inside(box, cell))
+            assert.are.same(cell, dirty)
+            screen:setActive(nil, 6)
+            local closed = paint()
+            assert.is_nil(changed(before, closed))
+            before:free()
+            open:free()
+            closed:free()
+        end)
+
+        it("marks a grid book opening all round, as the home marks a recent cover", function()
+            show(20, "grid")
+            local before = paint()
+            local region = screen:showOpening(screen:pageBooks()[2], 2)
+            assert.are.same(screen:bookRect(2), region)
+            local after = paint()
+            local box = changed(before, after)
+            assert.is_not_nil(box)
+            assert.is_true(inside(box, region))
+            before:free()
+            after:free()
+        end)
+
+        it("keeps the filter and the first book on screen when the layout changes, and nothing above the books moves", function()
+            show(20)
+            swipe("north")
+            assert.are.equal(8, screen.list.first)
+            local list_page = paint()
+            screen:setLayout("grid")
+            assert.are.equal("grid", screen.layout)
+            assert.are.equal("all", screen.filter)
+            assert.are.equal(1, screen.list.first) -- the page of eight that holds Book 8
+            assert.are.equal("Book 8", screen:pageBooks()[8].title)
+            local grid = paint()
+            local box = changed(list_page, grid)
+            assert.is_not_nil(box)
+            assert.is_true(box.y >= screen.list.rect.y)
+            swipe("north")
+            swipe("north")
+            assert.are.equal(17, screen.list.first)
+            screen:setLayout("list")
+            assert.are.equal(15, screen.list.first) -- the page of seven that holds Book 17
+            screen:setFilter("reading")
+            screen:setLayout("grid")
+            assert.are.equal("reading", screen.filter)
+            list_page:free()
+            grid:free()
+        end)
+
+        it("comes back to the list as it was, and says No books here the same in both layouts", function()
+            show(20)
+            local before = paint()
+            screen:setLayout("grid")
+            screen:setLayout("list")
+            local after = paint()
+            assert.is_nil(changed(before, after))
+            before:free()
+            after:free()
+            UIManager:close(screen)
+            show(0)
+            local empty_list = paint()
+            screen:setLayout("grid")
+            local empty_grid = paint()
+            assert.is_nil(changed(empty_list, empty_grid))
+            empty_list:free()
+            empty_grid:free()
+        end)
     end)
 
     -- A copy of a public-domain book in a folder of its own, so its settings file
@@ -553,6 +750,35 @@ describe("Library book list", function()
         for _, item in ipairs(items) do table.insert(t, item.text) end
         return t
     end
+
+    it("saves the layout and restores it, the list when none is saved", function()
+        G_reader_settings:delSetting("library_book_list_layout")
+        local home = fm.libraryhome
+        home:openRow("all_books")
+        local list = home.list
+        assert.are.equal("list", list.layout)
+        -- The strip's dots open the View menu, with a Layout row of two cells.
+        list.actions.view(list:viewDotsCell())
+        local menu = home.layered_menu
+        assert.is_not_nil(menu)
+        assert.is_true(list.view_open)
+        local layer = menu.layers[1]
+        assert.are.equal("cells", layer.rows[1].kind)
+        assert.are.equal("list", layer.rows[1].chosen)
+        local rect, cell = layer:rowRect(1), layer.rows[1]:cellRect(2)
+        menu:handleEvent(require("ui/event"):new("Gesture", { ges = "tap", pos = require("ui/geometry"):new{
+            x = rect.x + cell.x + math.floor(cell.w / 2), y = rect.y + cell.y + math.floor(cell.h / 2), w = 0, h = 0 } }))
+        assert.are.equal("grid", list.layout)
+        assert.are.equal("grid", G_reader_settings:readSetting("library_book_list_layout"))
+        assert.is_falsy(menu.closed) -- the menu stays open
+        assert.are.equal("grid", layer.rows[1].chosen)
+        menu:closeAll()
+        assert.is_nil(list.view_open)
+        UIManager:close(list)
+        home:openRow("all_books")
+        assert.are.equal("grid", home.list.layout)
+        G_reader_settings:delSetting("library_book_list_layout")
+    end)
 
     it("offers four statuses, with New checked on a book never opened", function()
         local file, done = bookCopy()

@@ -240,6 +240,12 @@ local function swipeList(direction)
 end
 -- Everything under the filters' rule: the list and its scroll bar.
 local function listRegion() return list().list.rect end
+-- A tap on cell `k` of the View menu's Layout row: 1 the list, 2 the grid.
+local function tapLayoutCell(k)
+    local layer = home().layered_menu.layers[1]
+    local rect, cell = layer:rowRect(1), layer.rows[1]:cellRect(k)
+    tap(rect.x + cell.x + math.floor(cell.w / 2), rect.y + cell.y + math.floor(cell.h / 2))
+end
 local FILTER_ALL, FILTER_NEW, FILTER_ON_HOLD = 5, 2, 3
 -- Pixels changed in the filters' strip (from its band's top down to the list) between
 -- two frames, outside the bars of filters `i` and `j`: a change of filter moves no word.
@@ -518,6 +524,109 @@ sets.list = {
     function()
         shoot("19b-information-with-a-description")
         topWidget():onClose()
+    end,
+    -- The View menu behind the strip's dots, and the grid of covers.
+    function()
+        tapIn(list():filterRect(FILTER_ALL))
+        local scroll = list().list
+        if scroll.first ~= 1 then scroll:showFrom(1) end -- the first page, its covers loaded
+    end,
+    function()
+        shoot("22-the-strip-at-rest")
+        saveCrop("22b-the-strip-right-end-2x", grabs["22-the-strip-at-rest"],
+            Geom:new{ x = px(380), y = px(60), w = W - px(380), h = px(62) }, 2)
+        tapIn(list():viewDotsRect())
+    end,
+    function()
+        shoot("23-the-view-menu")
+        local menu = home().layered_menu
+        say("the strip's dots open the View menu, the dots marked open (want true):",
+            menu ~= nil and list().view_open == true)
+        say("opening it changes nothing outside the dots' open control and the menu (pixels changed, want 0):",
+            diff(grabs["22-the-strip-at-rest"], grabs["23-the-view-menu"],
+                { DesignTokens.openControlRect(list():viewDotsCell()), menu.layers[1]:outerRegion() }))
+        tapLayoutCell(2) -- the grid
+    end,
+    function()
+        shoot("24-the-grid-behind-the-menu")
+        local menu = home().layered_menu
+        say("a tap on the grid's cell sets it at once, and the menu stays open (want grid true):",
+            list().layout, menu ~= nil and not menu.closed)
+        say("switching to the grid changes nothing above the rows outside the menu (pixels changed, want 0):",
+            diff(grabs["23-the-view-menu"], grabs["24-the-grid-behind-the-menu"],
+                { listRegion(), menu.layers[1]:outerRegion() }))
+        tapLayoutCell(2) -- the cell in force: nothing
+    end,
+    function()
+        shoot("24b-the-cell-in-force-tapped", false)
+        say("a tap on the cell in force does nothing (pixels changed, want 0):",
+            diff(grabs["24-the-grid-behind-the-menu"], grabs["24b-the-cell-in-force-tapped"]))
+        home().layered_menu:closeAll()
+    end,
+    function()
+        shoot("25-the-grid")
+        say("the grid has", list().list.per_page, "books a page (want 8),", list().list:pageCount(), "pages")
+        say("closing the View menu changes nothing above the rows (pixels changed, want 0):",
+            diff(grabs["22-the-strip-at-rest"], grabs["25-the-grid"], { listRegion() }))
+        swipeList("north")
+    end,
+    function()
+        shoot("26-the-grid-page-two")
+        say("a swipe up shows the grid's next page (want 9):", list().list.first)
+        say("turning the grid's page changes nothing above the books (pixels changed, want 0):",
+            diff(grabs["25-the-grid"], grabs["26-the-grid-page-two"], { listRegion() }))
+        swipeList("south")
+    end,
+    function()
+        shoot("26b-the-grid-back-on-page-one", false)
+        say("back on the first page the grid is as it was (pixels changed, want 0):",
+            diff(grabs["25-the-grid"], grabs["26b-the-grid-back-on-page-one"]))
+        list():setActive(list():pageBooks()[3].file, 3)
+    end,
+    function()
+        shoot("26c-grid-dots-marked-open", false)
+        say("marking a book's dots open in the grid changes nothing outside the open control (pixels changed, want 0):",
+            diff(grabs["25-the-grid"], grabs["26c-grid-dots-marked-open"], { list():openDotsRect(3) }))
+        say("...and changes something inside it (want true):",
+            diff(grabs["25-the-grid"], grabs["26c-grid-dots-marked-open"]) ~= 0)
+        list():setActive(nil, 3)
+        tapIn(list():dotsRect(3))
+    end,
+    function()
+        shoot("27-the-grid-book-actions")
+        say("opening a book's actions in the grid changes nothing outside its dots' open control and the menu (pixels changed, want 0):",
+            diff(grabs["25-the-grid"], grabs["27-the-grid-book-actions"],
+                { list():openDotsRect(3), home().layered_menu.layers[1]:outerRegion() }))
+        home().layered_menu:closeAll()
+    end,
+    function()
+        shoot("27b-the-grid-actions-closed", false)
+        say("closing the actions restores the grid (pixels changed, want 0):",
+            diff(grabs["25-the-grid"], grabs["27b-the-grid-actions-closed"]))
+        tapIn(list():dotsRect(3))
+    end,
+    -- A grid book's Information opens the box, as from the list.
+    function() tapIn(menuRow(home().layered_menu, "Information")) end,
+    function()
+        shoot("27c-information-from-the-grid")
+        local box = topWidget()
+        say("Information from a grid book opens the box (want bookinformation):", box.name)
+        say("...and closes the book's actions as it opens (want true):", home().layered_menu == nil)
+        tapIn(box.close_rect)
+    end,
+    function()
+        shoot("27d-grid-information-closed", false)
+        say("closing the box restores the grid (pixels changed, want 0):",
+            diff(grabs["25-the-grid"], grabs["27d-grid-information-closed"]))
+        tapIn(list():viewDotsRect())
+    end,
+    function() tapLayoutCell(1) end, -- the list
+    function() home().layered_menu:closeAll() end,
+    function()
+        shoot("28-the-list-again")
+        say("switching back restores the list (pixels changed, want 0):",
+            diff(grabs["22-the-strip-at-rest"], grabs["28-the-list-again"]))
+        say("...and the layout is saved (want list):", G_reader_settings:readSetting("library_book_list_layout"))
     end,
     function()
         list().actions.back()

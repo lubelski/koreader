@@ -355,6 +355,101 @@ describe("Layered menu", function()
         end)
     end)
 
+    describe("a row of cells", function()
+        local Blitbuffer
+        local menu, value, sets
+        setup(function() Blitbuffer = require("ffi/blitbuffer") end)
+        local function cellsItem(choices)
+            return { text = "Layout", row_kind = "cells", cells = {
+                choices = choices,
+                get = function() return value end,
+                set = function(v) value, sets = v, sets + 1 end,
+            } }
+        end
+        local function open(choices)
+            menu = LayeredMenu:new{
+                title = "View", design_w = 250,
+                item_table = { cellsItem(choices or { { value = "list", mark = "list" }, { value = "grid", mark = "grid" } }) },
+                anchor = Geom:new{ x = Screen:getWidth() - px(51), y = px(72), w = px(46), h = px(40) },
+            }
+            UIManager:show(menu)
+        end
+        before_each(function() value, sets = "list", 0 end)
+        after_each(function() if menu and not menu.closed then menu:closeAll() end end)
+
+        local function tapCell(k)
+            local layer = menu.layers[1]
+            local rect, cell = layer:rowRect(1), layer.rows[1]:cellRect(k)
+            menu:handleEvent(Event:new("Gesture", { ges = "tap", pos = Geom:new{
+                x = rect.x + cell.x + math.floor(cell.w / 2), y = rect.y + cell.y + math.floor(cell.h / 2), w = 0, h = 0 } }))
+        end
+        -- Whether cell `k` has the dotted fill: ink in a corner of it, clear of its mark.
+        local function filled(k)
+            local layer = menu.layers[1]
+            local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight(), Blitbuffer.TYPE_BB8)
+            bb:fill(Blitbuffer.COLOR_WHITE)
+            menu:paintTo(bb, 0, 0)
+            local rect, cell = layer:rowRect(1), layer.rows[1]:cellRect(k)
+            local ink = 0
+            for y = rect.y + cell.y + px(3), rect.y + cell.y + px(8) do
+                for x = rect.x + cell.x + px(3), rect.x + cell.x + px(10) do
+                    if bb:getPixel(x, y):getColor8().a < 0x80 then ink = ink + 1 end
+                end
+            end
+            bb:free()
+            return ink > 0
+        end
+
+        it("is a kind of its own, a taller row with its box at the right end", function()
+            assert.are.equal("cells", MenuLayerRow.kindOf(cellsItem({})))
+            open()
+            local layer = menu.layers[1]
+            local row = layer.rows[1]
+            assert.is_true(row.h > px(MenuLayerRow.HEIGHT))
+            local last = row:cellRect(2)
+            assert.are.equal(row.w - px(14), last.x + last.w)
+            assert.are.equal(px(30), last.h) -- as tall as a slider's stepper
+            assert.is_nil(row:cellRect(3))
+        end)
+
+        it("sets at a tap on a cell, the menu staying open and the fill moving to that cell", function()
+            open()
+            assert.is_true(filled(1))
+            assert.is_false(filled(2))
+            tapCell(2)
+            assert.are.equal("grid", value)
+            assert.are.equal(1, sets)
+            assert.is_falsy(menu.closed)
+            assert.are.equal(1, #menu.layers)
+            assert.are.equal("grid", menu.layers[1].rows[1].chosen)
+            assert.is_false(filled(1))
+            assert.is_true(filled(2))
+        end)
+
+        it("does nothing on a tap on the cell in force, or on the label", function()
+            open()
+            tapCell(1)
+            assert.are.equal(0, sets)
+            local rect = menu.layers[1]:rowRect(1)
+            menu:handleEvent(Event:new("Gesture", { ges = "tap", pos = Geom:new{
+                x = rect.x + px(30), y = rect.y + math.floor(rect.h / 2), w = 0, h = 0 } }))
+            assert.are.equal(0, sets)
+            assert.is_falsy(menu.closed)
+        end)
+
+        it("holds three cells as well, each a short word", function()
+            open({ { value = "s", text = "S" }, { value = "m", text = "M" }, { value = "l", text = "L" } })
+            value = "s"
+            menu:refreshAll()
+            local row = menu.layers[1].rows[1]
+            assert.are.equal(3, row.cells_n)
+            assert.is_not_nil(row.cell_words[3])
+            tapCell(3)
+            assert.are.equal("l", value)
+            assert.is_true(filled(3))
+        end)
+    end)
+
     describe("a menu too long for its room", function()
         local menu, layer
 

@@ -17,6 +17,10 @@ A row says what kind it is by what sits at its right-hand end:
   box split down the middle, minus on the left and plus on the right, each press
   moving the knob to the next tick that way) or a door (a square button with a
   chevron that opens a layer with finer control). See `slider`.
+* `cells`: a taller row, the label at the left and, at the right, a box of two or
+  three cells, each holding a small mark or a short word. The cell in force has the
+  dotted fill, and nothing else marks it. A tap on another cell sets its value at once
+  and the menu stays open; a tap on the cell in force does nothing. See `cells`.
 
 Old menu item tables map to kinds by `MenuLayerRow.kindOf()`. An item may name its
 kind outright in the optional field `row_kind`, which wins.
@@ -40,6 +44,10 @@ Fields a row reads from an item, besides the usual menu ones (`text`, `text_func
   Positions run 0 to n - 1. A slider has a stepper or a door, not both: with both
   given, the stepper is drawn and the door is not. The layered menu draws the door
   open while its layer is open (`door_open`).
+* `cells`: for a `cells` row, `{ choices = { { value = v, mark = name } or { value = v,
+  text = word }, ... }, get = function() return value end, set = function(value) end }`.
+  A mark is one of `MenuLayerRow.MARKS` (`list`: three short lines; `grid`: four small
+  squares), drawn in ink.
 
 @module ui.widget.menulayerrow
 ]]
@@ -58,7 +66,7 @@ local ICONS = "resources/icons/layeredmenu/"
 
 local MenuLayerRow = {}
 
-MenuLayerRow.KINDS = { "deeper", "switch", "choose_one", "number", "dialog", "action", "info", "slider" }
+MenuLayerRow.KINDS = { "deeper", "switch", "choose_one", "number", "dialog", "action", "info", "slider", "cells" }
 local KNOWN_KIND = {}
 for _, kind in ipairs(MenuLayerRow.KINDS) do KNOWN_KIND[kind] = true end
 
@@ -82,6 +90,10 @@ local D = {
                door_w = 30, door_y = 41, door_corner = 0, door_chevron_size = 16,
                stepper_w = 60, stepper_h = 30, stepper_y = 41, stepper_corner = 6, stepper_line = 0.5, sign_size = 16,
                tap_top = 32, tap_bottom = 80 },
+    -- A row of cells (the book list's View menu, drawn 250 wide): a box as tall as the
+    -- slider's stepper, each cell a tap target the full height of the row.
+    cells = { h = 52, cell_w = 55, box_h = 30, line = 1, word_size = 13,
+              list_mark = { w = 14, h = 2, pitch = 5 }, grid_mark = { side = 6, gap = 2 } },
 }
 MenuLayerRow.HEIGHT = D.h
 MenuLayerRow.D = D
@@ -89,6 +101,7 @@ MenuLayerRow.D = D
 --- A row's height, in design units.
 function MenuLayerRow.heightOf(item)
     if item.row_kind == "slider" then return D.slider.h end
+    if item.row_kind == "cells" then return D.cells.h end
     return D.h
 end
 
@@ -162,6 +175,11 @@ function Row:evaluate()
     self.value = self.value ~= nil and tostring(self.value) or nil
     self.has_info = MenuLayerRow.showsInfoIcon(item, self.owner)
     self.position = self.kind == "slider" and item.slider and item.slider.get() or nil
+    self.chosen = nil
+    if self.kind == "cells" then
+        self.value = nil
+        self.chosen = item.cells and item.cells.get() or nil
+    end
     self:layout()
 end
 
@@ -169,7 +187,7 @@ end
 function Row:signature()
     return table.concat({ self.kind, self.text, tostring(self.enabled), tostring(self.checked),
                           tostring(self.value), tostring(self.has_info), tostring(self.position),
-                          tostring(self.door_open) }, "\1")
+                          tostring(self.door_open), tostring(self.chosen) }, "\1")
 end
 
 local function text(str, text_face, colour_value, max_width)
@@ -190,6 +208,8 @@ function Row:layout()
     -- then draw it with its fast refresh.
     if self.kind == "slider" and not disabled then value_colour = colour.ink end
     local suffix = disabled and "-disabled" or ""
+
+    self.label_dy, self.cells_x = nil, nil
 
     -- The right-hand end: where it starts (x), and what is in it.
     local mark_left = right
@@ -215,6 +235,8 @@ function Row:layout()
         mark_left = self.number_x
     elseif self.kind == "slider" then
         self:layoutSlider(ink)
+    elseif self.kind == "cells" then
+        mark_left = self:layoutCells(ink)
     end
 
     -- The label, then (if any) the info icon, then the value, right-aligned before the mark.
@@ -237,6 +259,55 @@ function Row:layout()
         end
     end
 end
+
+-- The box of cells at the right end of a `cells` row; returns where the box starts.
+function Row:layoutCells(ink)
+    local c = D.cells
+    local choices = self.item.cells and self.item.cells.choices or {}
+    self.cells_n = #choices
+    self.cells_x = self.w - px(D.right) - self.cells_n * px(c.cell_w)
+    -- A row taller than the usual: the label sits in its middle.
+    self.label_dy = math.floor((px(c.h) - px(D.h)) / 2)
+    self.cell_words = {}
+    for k, choice in ipairs(choices) do
+        if choice.text and not choice.mark then
+            self.cell_words[k] = text(choice.text, face(font.regular, c.word_size), ink, px(c.cell_w) - 2 * px(4))
+        end
+    end
+    return self.cells_x
+end
+
+--- Cell `k` of a `cells` row's box, relative to the row.
+function Row:cellRect(k)
+    if not self.cells_x or k < 1 or k > self.cells_n then return nil end
+    local c = D.cells
+    local box_h = px(c.box_h)
+    return Geom:new{ x = self.cells_x + (k - 1) * px(c.cell_w), y = math.floor((self.h - box_h) / 2),
+        w = px(c.cell_w), h = box_h }
+end
+
+-- The marks a cell can hold, each painted in ink, centred on (cx, cy), with no grey.
+MenuLayerRow.MARKS = {
+    -- Three short lines, one under another: a list.
+    list = function(bb, cx, cy, ink)
+        local m = D.cells.list_mark
+        local w, h, pitch = px(m.w), line(m.h), px(m.pitch)
+        for k = -1, 1 do
+            bb:paintRect(cx - math.floor(w / 2), cy + k * pitch - math.floor(h / 2), w, h, ink)
+        end
+    end,
+    -- Four small squares, two by two: a grid.
+    grid = function(bb, cx, cy, ink)
+        local m = D.cells.grid_mark
+        local side, gap = px(m.side), px(m.gap)
+        local left, top = cx - side - math.floor(gap / 2), cy - side - math.floor(gap / 2)
+        for _, dx in ipairs({ 0, side + gap }) do
+            for _, dy in ipairs({ 0, side + gap }) do
+                bb:paintRect(left + dx, top + dy, side, side, ink)
+            end
+        end
+    end,
+}
 
 --[[--
 The position a press on a slider's stepper moves to from `position`: the nearest of
@@ -370,6 +441,14 @@ function Row:partAt(x, y)
         if x >= self.plus_x then return "plus" end
         if x >= self.minus_x then return "minus" end
     end
+    if self.kind == "cells" then
+        -- A cell takes the row's whole height; left of the box is the label.
+        if self.cells_x and x >= self.cells_x then
+            local k = math.floor((x - self.cells_x) / px(D.cells.cell_w)) + 1
+            if k <= self.cells_n then return "cell", k end
+        end
+        return "row"
+    end
     if self.kind == "slider" then
         local sl = D.slider
         if y < px(sl.tap_top) or y >= px(sl.tap_bottom) then return "row" end
@@ -388,7 +467,7 @@ function Row:partAt(x, y)
 end
 
 function Row:paintTo(bb, x, y)
-    local baseline = y + px(D.label_baseline)
+    local baseline = y + px(D.label_baseline) + (self.label_dy or 0)
     local function at_baseline(widget, wx, base)
         widget:paintTo(bb, wx, (base or baseline) - widget:getBaseline())
     end
@@ -412,6 +491,7 @@ function Row:paintTo(bb, x, y)
         self.mark:paintTo(bb, x + self.mark_x, y + self.mark_y)
     end
     if self.kind == "slider" then self:paintSlider(bb, x, y) end
+    if self.kind == "cells" then self:paintCells(bb, x, y) end
     if self.kind == "number" then
         local n = D.number
         at_baseline(self.number, x + self.number_x + math.floor((px(n.value_w) - self.number:getWidth()) / 2),
@@ -419,6 +499,40 @@ function Row:paintTo(bb, x, y)
         local tap_w = px(n.tap_w)
         at_baseline(self.minus, x + self.minus_x + math.floor((tap_w - self.minus:getWidth()) / 2), y + px(n.sign_baseline))
         at_baseline(self.plus, x + self.plus_x + math.floor((tap_w - self.plus:getWidth()) / 2), y + px(n.sign_baseline))
+    end
+end
+
+-- The box of cells: the cell in force has the dotted fill; a 1 px ink line round the
+-- box and between the cells; each cell's mark or word in its middle.
+function Row:paintCells(bb, x, y)
+    if not self.cells_x or self.cells_n == 0 then return end
+    local ink = self.enabled and colour.ink or colour.disabled
+    local choices = self.item.cells.choices
+    local first, last = self:cellRect(1), self:cellRect(self.cells_n)
+    local bx, by = x + first.x, y + first.y
+    local bw, bh = last.x + last.w - first.x, first.h
+    local weight = line(D.cells.line)
+    bb:paintRect(bx, by, bw, bh, colour.paper)
+    for k, choice in ipairs(choices) do
+        local cell = self:cellRect(k)
+        if choice.value == self.chosen then
+            DesignTokens.paintActiveFill(bb, x + cell.x, y + cell.y, cell.w, cell.h)
+        end
+    end
+    bb:paintBorder(bx, by, bw, bh, weight, ink)
+    for k, choice in ipairs(choices) do
+        local cell = self:cellRect(k)
+        local cx, cy = x + cell.x, y + cell.y
+        if k > 1 then bb:paintRect(cx, cy, weight, cell.h, ink) end
+        local mid_x, mid_y = cx + math.floor((cell.w + weight) / 2), cy + math.floor(cell.h / 2)
+        local mark = choice.mark and MenuLayerRow.MARKS[choice.mark]
+        local word = self.cell_words[k]
+        if mark then
+            mark(bb, mid_x, mid_y, ink)
+        elseif word then
+            local size = word:getSize()
+            word:paintTo(bb, mid_x - math.floor(size.w / 2), mid_y - math.floor(size.h / 2))
+        end
     end
 end
 
@@ -486,6 +600,8 @@ function Row:free()
             self[field] = nil
         end
     end
+    for _, word in pairs(self.cell_words or {}) do word:free() end
+    self.cell_words = nil
     self.mark_x, self.mark_y = nil, nil
 end
 

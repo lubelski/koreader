@@ -22,8 +22,10 @@ A body for @{ui.widget.pagescreen}. Rows are `{ text, value, depth, current }`;
 
 Other screens put their own rows on it (the book list, @{ui.widget.librarybooklistscreen}):
 they give a row painter, a row height and how many rows a page holds, and the list
-keeps the paging, the bar and the control the same everywhere. Its host is whatever
-sets `list.page` to an object with `refresh(rect)`.
+keeps the paging, the bar and the control the same everywhere. A screen may also place
+a page's items itself (`slot_rect`), such as a grid of covers: the paging, the bar and
+the control are then the same as for rows. Its host is whatever sets `list.page` to an
+object with `refresh(rect)`.
 
 @module ui.widget.scrolllist
 ]]
@@ -66,7 +68,9 @@ A list of `rows`; `on_select(i, pos)` runs on a tap on row `i`.
   at the right edge belongs to the row under it (a control on the row) while the bar
   is at rest; `rail_x`, where the bar at rest stands (its left edge) when the list is
   not the screen's width (a box's body); `control = false`, no wider control: the
-  bar only shows where the list is, and a touch at the edge is a touch on the list.
+  bar only shows where the list is, and a touch at the edge is a touch on the list;
+  `slot_rect(slot)`, the screen rect of the item in place `slot` (1 for the first on
+  the page), for items not stacked as rows (a grid), in place of `row_h`.
 ]]
 function ScrollList.new(rows, on_select, o)
     return setmetatable({ rows = rows, on_select = on_select, first = 1, control_shown = false,
@@ -122,6 +126,7 @@ end
 function ScrollList:rowRect(i)
     local slot = i - self.first
     if slot < 0 or slot >= self.per_page or i > #self.rows then return nil end
+    if self.options.slot_rect then return self.options.slot_rect(slot + 1) end
     return Geom:new{ x = self.rect.x, y = self.list_top + slot * self.row_h, w = self.rect.w, h = self.row_h }
 end
 
