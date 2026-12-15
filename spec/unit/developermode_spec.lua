@@ -449,16 +449,18 @@ describe("Developer mode", function()
             DeveloperMode.update()
             assert.is_true(MenuDrawingTrial.isRecording())
             local Geom = require("ui/geometry")
-            local ground = require("ui/widget/widget"):new{ dimen = Geom:new{ x = 0, y = 0, w = 100, h = 100 } }
+            local side = Screen:scaleBySize(100)
+            local ground = require("ui/widget/widget"):new{ dimen = Geom:new{ x = 0, y = 0, w = side, h = side } }
             ground.paintTo = function() end
             UIManager:show(ground)
             UIManager._refresh_stack = {}
-            UIManager:setDirty(ground, "fast", Geom:new{ x = 0, y = 0, w = 50, h = 50 })
+            local half = math.floor(side / 2)
+            UIManager:setDirty(ground, "fast", Geom:new{ x = 0, y = 0, w = half, h = half })
             UIManager:forceRePaint()
             UIManager:close(ground)
             local entries = MenuDrawingTrial.entries()
             local last = entries[#entries]
-            assert.are.same({ "fast", 0, 0, 50, 50 }, { last.mode, last.x, last.y, last.w, last.h })
+            assert.are.same({ "fast", 0, 0, half, half }, { last.mode, last.x, last.y, last.w, last.h })
             assert.is_nil(last.driver)
             DeveloperMode.setEnabled(false)
             assert.is_nil(rawget(Screen, "refreshFastImp"))
