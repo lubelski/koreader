@@ -28,6 +28,11 @@ body is a @{ui.widget.scrolllist}. So none of its callers change.
   menu is the only one, that menu itself, hung from the dots.
 * Paging is the scroll list's: no page numbers, no chevrons, no wrap at the ends. A menu
   that loads more as it pages (the OPDS browser's `onNextPage`) still does.
+* A caller may give the menu a style of its own (`list_page_style`), as the Collections
+  page does (@{apps.filemanager.collectionspage}): `adopt(page)` (it may throw: the stock
+  menu is built), `rowHeight()`, `paintRow(page, bb, row, rect, i)` (with
+  `page:paintDots`), `actions()` (the page's dots, ahead of Find…), `reset()` (the list
+  changed or paged) and `free()`. Without one, every list is drawn as above.
 
 What keeps the stock widget, and why:
 
@@ -192,7 +197,8 @@ caller that re-inits it, a screen resize): the state `Menu:init` resets is reset
 function ListPage.adopt(menu)
     local Menu = stockMenu()
     local old = menu._list_page
-    local o = setmetatable({ menu = menu }, ListPage)
+    local o = setmetatable({ menu = menu, style = menu.list_page_style }, ListPage)
+    if o.style then o.style:adopt(o) end
     o.lines = old and old.lines or linesFor(menu)
     o.root_title = old and old.root_title or menu.title
     -- A menu inited again starts at its top, as the stock menu's title bar did.
@@ -227,10 +233,17 @@ end
 function ListPage:build()
     local menu = self.menu
     local list
+    local style = self.style
     list = ScrollList.new({}, function(i, pos) self:tapRow(i, pos) end, {
-        row_h = ListPage.rowHeight(self.lines),
-        paint_row = function(bb, row, rect, i) self:paintRow(bb, row, rect, i) end,
-        on_scroll = function() self:syncPage() end,
+        row_h = style and style:rowHeight() or ListPage.rowHeight(self.lines),
+        paint_row = function(bb, row, rect, i)
+            if style then return style:paintRow(self, bb, row, rect, i) end
+            self:paintRow(bb, row, rect, i)
+        end,
+        on_scroll = function()
+            if style then style:reset() end
+            self:syncPage()
+        end,
         row_keeps = function(pos) return self:dotsAt(pos) ~= nil end,
     })
     -- A menu that loads more as it pages: a page forward goes through it.
@@ -402,6 +415,7 @@ end
 function ListPage:update()
     local menu = self.menu
     local list = self.list
+    if self.style then self.style:reset() end
     list:setRows(self:rows())
     local page_count = list:pageCount()
     local page = math.max(1, math.min(page_count, menu.page or 1))
@@ -460,6 +474,22 @@ function ListPage:dotsIcon(open)
     return self[key]
 end
 
+--[[--
+Paint row `i`'s dots, in the row at `rect`, their middle at `mid_y` (default: the
+middle of the dots' tap target), drawn open while lit. Returns the icon's left edge.
+]]
+function ListPage:paintDots(bb, i, rect, mid_y)
+    local dots = self:dotsRect(rect)
+    local open = self.dots_lit == i
+    if open then DesignTokens.paintOpenControl(bb, dots) end
+    local icon = self:dotsIcon(open)
+    local size = icon:getSize()
+    local x = dots.x + math.floor((dots.w - size.w) / 2)
+    mid_y = mid_y or dots.y + math.floor(dots.h / 2)
+    icon:paintTo(bb, x, mid_y - math.floor(size.h / 2))
+    return x
+end
+
 function ListPage:paintRow(bb, row, rect, i)
     local r = ScrollList.D.row
     if row.current or self.found == i or self.lit == i then
@@ -468,15 +498,8 @@ function ListPage:paintRow(bb, row, rect, i)
     local baseline = rect.y + px(r.baseline)
     local right = px(r.right)
     if row.dots then
-        local dots = self:dotsRect(rect)
-        local open = self.dots_lit == i
-        if open then DesignTokens.paintOpenControl(bb, dots) end
-        local icon = self:dotsIcon(open)
-        local size = icon:getSize()
         -- The dots stand on the first line, as the value does.
-        icon:paintTo(bb, dots.x + math.floor((dots.w - size.w) / 2),
-            baseline - px(5) - math.floor(size.h / 2))
-        right = dots.x + math.floor((dots.w - size.w) / 2) - px(D.dots.gap)
+        right = self:paintDots(bb, i, rect, baseline - px(5)) - px(D.dots.gap)
     end
     if row.deeper then
         local chevron = LibraryPieces.text("›", face(font.regular, D.chevron.size), row.dim and colour.disabled or colour.ink)
@@ -566,6 +589,13 @@ function ListPage:actions()
     local Menu = stockMenu()
     local menu = self.menu
     local actions = {}
+    if self.style then
+        actions = self.style:actions()
+        if self.list:scrolls() then
+            table.insert(actions, { text = _("Find…"), callback = function() self:showFind() end })
+        end
+        return actions
+    end
     if self.left_icon and menu.onLeftButtonTap ~= Menu.onLeftButtonTap then
         local own_menu = self.left_icon ~= "plus"
         table.insert(actions, { text = own_menu and _("Actions…") or _("Add…"), own_menu = own_menu,
@@ -645,6 +675,12 @@ function ListPage:free()
         if self[key] then self[key]:free() end
         self[key] = nil
     end
+    if self.style then self.style:free() end
+end
+
+--- The menu has closed: let go of what a style holds (covers). Shown again, it reads them again.
+function ListPage:closed()
+    if self.style then self.style:free() end
 end
 
 -- Taking over ---------------------------------------------------------------------

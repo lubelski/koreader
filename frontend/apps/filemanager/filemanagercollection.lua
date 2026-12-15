@@ -875,6 +875,9 @@ function FileManagerCollection:onShowCollList(file_or_selected_collections, call
         is_popout = false,
         title_bar_fm_style = true,
         title_bar_left_icon = title_bar_left_icon,
+        -- The new interface's Collections page, in the file browser (apps/filemanager/collectionspage).
+        list_page_style = file_or_selected_collections == nil
+            and require("apps/filemanager/collectionspage").styleFor(self) or nil,
         onLeftButtonTap = function() self:showCollListDialog(caller_callback, no_dialog) end,
         onMenuChoice = self.onCollListChoice,
         onMenuHold = self.onCollListHold,

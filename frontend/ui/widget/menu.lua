@@ -1477,6 +1477,7 @@ function Menu:onHome()
 end
 
 function Menu:onCloseWidget()
+    if self._list_page then self._list_page:closed() end
     --- @fixme
     -- we cannot refresh regionally using the dimen field
     -- because some menus without menu title use VerticalGroup to include
