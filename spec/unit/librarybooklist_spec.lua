@@ -70,6 +70,38 @@ describe("Library book list", function()
         assert.are.equal(4, #LibraryBookListScreen.matching(books, "all"))
     end)
 
+    it("has five filters, On hold among them, named as the library names the statuses", function()
+        local ids, texts = {}, {}
+        for i, filter in ipairs(LibraryBookListScreen.FILTERS) do ids[i], texts[i] = filter.id, filter.text end
+        assert.are.same({ "reading", "new", "abandoned", "complete", "all" }, ids)
+        assert.are.same({ "Reading", "New", "On hold", "Finished", "All" }, texts)
+        -- On hold shows the books whose status is abandoned, and only those.
+        local books = {
+            { file = "a", status = "reading" }, { file = "b", status = "abandoned" },
+            { file = "c", status = "complete" }, { file = "d", status = "abandoned" },
+        }
+        local held = LibraryBookListScreen.matching(books, "abandoned")
+        assert.are.equal(2, #held)
+        assert.are.equal("b", held[1].file)
+        assert.are.equal("d", held[2].file)
+    end)
+
+    it("restores a saved filter of any of the five, and falls back to Reading on any other", function()
+        local books = {
+            { file = "a", status = "reading" }, { file = "b", status = "new" }, { file = "c", status = "abandoned" },
+            { file = "d", status = "complete" },
+        }
+        for _, filter in ipairs(LibraryBookListScreen.FILTERS) do
+            assert.are.equal(filter.id, FileManagerLibraryHome.listFilter(filter.id, books))
+        end
+        assert.are.equal("reading", FileManagerLibraryHome.listFilter(nil, books))
+        assert.are.equal("reading", FileManagerLibraryHome.listFilter("unknown", books))
+        assert.are.equal("reading", FileManagerLibraryHome.listFilter("deleted", books)) -- a status, not a filter
+        -- A filter that would show nothing opens on All, as before.
+        assert.are.equal("all", FileManagerLibraryHome.listFilter("abandoned", { { file = "a", status = "new" } }))
+        assert.are.equal("all", FileManagerLibraryHome.listFilter("unknown", { { file = "a", status = "new" } }))
+    end)
+
     it("says New or a percentage, never a mark that needs a legend", function()
         assert.are.equal("New", LibraryBookListScreen.progressText{ status = "new" })
         assert.are.equal("42%", LibraryBookListScreen.progressText{ status = "reading", percent = 0.42 })
@@ -215,6 +247,120 @@ describe("Library book list", function()
             assert.are.equal(8, screen.list.first)
             screen:setFilter("reading")
             assert.are.equal(1, screen.list.first)
+        end)
+
+        it("sets the filters' words by their own widths, 30 units apart, from x 20", function()
+            show(3)
+            local px = DesignTokens.px
+            local words = screen.filter_words
+            assert.are.equal(5, #words)
+            assert.are.equal(px(20), words[1].x)
+            for i = 2, #words do
+                assert.are.equal(words[i - 1].x + words[i - 1].w + px(30), words[i].x)
+            end
+        end)
+
+        it("draws the bar under the chosen filter: 3 units on the rule, the word plus 8 each end, never under 40", function()
+            show(3)
+            local px = DesignTokens.px
+            local words = screen.filter_words
+            -- All is a short word: its bar is the least width.
+            assert.is_true(words[5].w + 2 * px(8) < px(40))
+            local short = screen:barRect(5)
+            assert.are.equal(px(40), short.w)
+            -- Finished is a long one: its bar is the word plus 8 at each end.
+            assert.is_true(words[4].w + 2 * px(8) > px(40))
+            local long = screen:barRect(4)
+            assert.are.equal(words[4].w + 2 * px(8), long.w)
+            for i, bar in pairs({ [4] = long, [5] = short }) do
+                assert.are.equal(px(3), bar.h)
+                assert.are.equal(px(116), bar.y + bar.h) -- its foot on the rule
+                -- Centred on its word, to a pixel.
+                local mid_bar, mid_word = 2 * bar.x + bar.w, 2 * words[i].x + words[i].w
+                assert.is_true(math.abs(mid_bar - mid_word) <= 1)
+            end
+        end)
+
+        it("paints the bar in ink, and nothing else on the strip but the words and the rule", function()
+            show(3)
+            local bar = screen:barRect(5) -- All
+            local bb = paint()
+            for y = bar.y, bar.y + bar.h - 1 do
+                for x = bar.x, bar.x + bar.w - 1 do
+                    assert.are.equal(0, bb:getPixel(x, y):getColor8().a)
+                end
+            end
+            -- Outside the words' own boxes and the bar, the band is white: no fill, no border.
+            -- (Up to the thin line at the strip's right end; the View menu's dots are after it.)
+            local band_top, band_bottom = DesignTokens.px(70), bar.y - 1
+            local f = screen.filter_words
+            local line_x = DesignTokens.px(LibraryBookListScreen.D.strip.line_x)
+            for y = band_top, band_bottom do
+                for x = 0, line_x - 1 do
+                    local in_word = false
+                    for _, word in ipairs(f) do
+                        if x >= word.x - 2 and x < word.x + word.w + 2 then in_word = true end
+                    end
+                    if not in_word then assert.are.equal(0xFF, bb:getPixel(x, y):getColor8().a) end
+                end
+            end
+            bb:free()
+        end)
+
+        it("moves no word when the filter changes: only the two bars", function()
+            show(3)
+            local before = paint()
+            screen:onTap(nil, { pos = at(screen.filter_words[1].x + 2, DesignTokens.px(90)) }) -- Reading
+            assert.are.equal("reading", screen.filter)
+            local after = paint()
+            local old, new = screen:barRect(5), screen:barRect(1)
+            local moved = 0
+            for y = 0, screen.list.rect.y - 1 do
+                for x = 0, screen.dimen.w - 1 do
+                    if not old:contains(at(x, y)) and not new:contains(at(x, y))
+                            and before:getPixel(x, y):getColor8().a ~= after:getPixel(x, y):getColor8().a then
+                        moved = moved + 1
+                    end
+                end
+            end
+            assert.are.equal(0, moved)
+            before:free()
+            after:free()
+        end)
+
+        it("gives each filter a tap target over the band, meeting its neighbours, none narrower than its bar", function()
+            show(3)
+            local px = DesignTokens.px
+            local chosen
+            screen.actions.filterChanged = function(id) chosen = id end
+            local filters = LibraryBookListScreen.FILTERS
+            assert.are.equal(0, screen:filterRect(1).x) -- the first from the screen's edge
+            for i, filter in ipairs(filters) do
+                local rect, word = screen:filterRect(i), screen.filter_words[i]
+                assert.are.equal(px(70), rect.y)
+                assert.are.equal(px(116) - px(70), rect.h)
+                assert.is_true(rect.w >= screen:barRect(i).w)
+                assert.is_true(rect.x <= word.x and rect.x + rect.w >= word.x + word.w)
+                if i < #filters then
+                    assert.are.equal(rect.x + rect.w, screen:filterRect(i + 1).x) -- they meet, never overlap
+                else
+                    assert.are.equal(word.x + word.w + math.floor(px(30) / 2), rect.x + rect.w)
+                end
+            end
+            -- A tap on each word chooses it (All is chosen at the start, so each tap is a change).
+            for i, filter in ipairs(filters) do
+                local word = screen.filter_words[i]
+                chosen = nil
+                screen:onTap(nil, { pos = at(word.x + math.floor(word.w / 2), px(90)) })
+                assert.are.equal(filter.id, screen.filter)
+                assert.are.equal(filter.id, chosen)
+            end
+            -- A tap a hair inside a target's edge chooses that filter, not its neighbour.
+            local edge = screen:filterRect(3)
+            screen:onTap(nil, { pos = at(edge.x + 1, px(75)) })
+            assert.are.equal("abandoned", screen.filter)
+            screen:onTap(nil, { pos = at(edge.x + edge.w - 1, px(110)) })
+            assert.are.equal("abandoned", screen.filter)
         end)
 
         it("has the scroll bar only when the list is longer than a page", function()

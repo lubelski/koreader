@@ -362,13 +362,20 @@ local function orderFor(books, filter)
     return ordered
 end
 
+--- The filter the book list opens on: the saved one if it is one of the list's
+-- filters, else the default; All when that filter would show no books.
+function FileManagerLibraryHome.listFilter(saved, books)
+    local filter = LibraryBookListScreen.isFilter(saved) and saved or DEFAULT_FILTER
+    if #LibraryBookListScreen.matching(books, filter) == 0 then filter = "all" end
+    return filter
+end
+
 function FileManagerLibraryHome:showBookList()
     if self.list then return end
     UnifiedInterface.try("showing the book list", function()
         if FileManagerLibraryHome.fail_list_for_test then error("made to fail by a test") end
         local books = self:loadBooks()
-        local filter = G_reader_settings:readSetting(FILTER_SETTING) or DEFAULT_FILTER
-        if #LibraryBookListScreen.matching(books, filter) == 0 then filter = "all" end
+        local filter = FileManagerLibraryHome.listFilter(G_reader_settings:readSetting(FILTER_SETTING), books)
         self.list_books = books
         self.list = LibraryBookListScreen:new{
             title = _("All books"),

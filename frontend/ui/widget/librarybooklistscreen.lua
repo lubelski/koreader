@@ -1,8 +1,10 @@
 --[[--
 The list of books ("All books"): a row per book with its cover, title, author, and
 how far along it is (a meter and a percentage) or "New". Words across the top filter
-by status: Reading, New, Finished, All. The dots on each row open the book's
-actions; a tap on the row opens the book. Rows keep their places from page to page.
+by status: Reading, New, On hold, Finished, All. The chosen one has an ink bar under
+it; every word keeps its face and place whatever is chosen, so a change of filter
+moves only the bar. The dots on each row open the book's actions; a tap on the row
+opens the book. Rows keep their places from page to page.
 
 It has a second layout, a grid of covers, four across and two rows a page: each cover
 with its title under it, then a line with the meter (or "New") and the book's dots.
@@ -47,9 +49,11 @@ local D = {
     left = 20, right = 516,
     filters = {
         top = 70, bottom = 116,                  -- the tap band
-        first_x = 20, step = 96,                 -- where each word starts
+        first_x = 20, gap = 30,                  -- the first word's start; from one word's end to the next's start
         size = 14, baseline = baselineOf(83, 14),
-        pill = { dx = -10, y = 76, w = 86, h = 30, corner = 8 },
+        -- Under the chosen word, its foot on the rule: the word plus `reach` at each
+        -- end, and never under `min_w`.
+        bar = { h = 3, reach = 8, min_w = 40 },
     },
     rule_y = 116,
     rows = {
@@ -83,13 +87,12 @@ local D = {
     },
 }
 
--- The filters, in the order they read across the top.
-local FILTERS = {
-    { id = "reading", text = _("Reading") },
-    { id = "new", text = _("New") },
-    { id = "complete", text = _("Finished") },
-    { id = "all", text = _("All") },
-}
+-- The filters, in the order they read across the top, named as the rest of the
+-- library names a group of books by status.
+local FILTERS = {}
+for i, id in ipairs({ "reading", "new", "abandoned", "complete", "all" }) do
+    FILTERS[i] = { id = id, text = BookList.getBookStatusString(id) }
+end
 
 local LibraryBookListScreen = InputContainer:extend{
     name = "librarybooklist",
@@ -106,6 +109,14 @@ LibraryBookListScreen.FILTERS = FILTERS
 LibraryBookListScreen.LAYOUTS = { "list", "grid" }
 LibraryBookListScreen.D = D
 
+--- Whether `id` names one of the filters.
+function LibraryBookListScreen.isFilter(id)
+    for _, filter in ipairs(FILTERS) do
+        if filter.id == id then return true end
+    end
+    return false
+end
+
 function LibraryBookListScreen:init()
     self.dimen = Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() }
     if Device:isTouchDevice() then
@@ -114,6 +125,7 @@ function LibraryBookListScreen:init()
             self.ges_events[event] = { GestureRange:new{ ges = ges, range = self.dimen } }
         end
     end
+    self:layoutFilters()
     self.top_bar = LibraryTopBar.new{ title = self.title or _("All books"), width = self.dimen.w, show_back = true }
     -- The row's dots: grey at rest; in ink while open, as the bar's dots, to read on the dots.
     local function dots(file)
@@ -304,10 +316,38 @@ function LibraryBookListScreen:viewDotsRect()
     return Geom:new{ x = x, y = px(D.filters.top), w = self.dimen.w - x, h = px(D.filters.bottom) - px(D.filters.top) }
 end
 
-function LibraryBookListScreen:filterRect(i)
+-- Where each filter's word goes, set by its own width: `self.filter_words[i]` is
+-- `{ x, w }` in pixels.
+function LibraryBookListScreen:layoutFilters()
     local f = D.filters
-    local x = px(f.first_x + (i - 1) * f.step + f.pill.dx)
-    return Geom:new{ x = x, y = px(f.top), w = px(f.step), h = px(f.bottom) - px(f.top) }
+    local word_face = face(font.regular, f.size)
+    local x = px(f.first_x)
+    self.filter_words = {}
+    for i, filter in ipairs(FILTERS) do
+        local w = LibraryPieces.widthOf(filter.text, word_face)
+        self.filter_words[i] = { x = x, w = w }
+        x = x + w + px(f.gap)
+    end
+end
+
+--- The tap target of filter `i`: the strip's full band, reaching half the gap to
+-- each neighbour (the first from the screen's left edge, the last half a gap past
+-- its word). Neighbours meet and do not overlap.
+function LibraryBookListScreen:filterRect(i)
+    local f, words = D.filters, self.filter_words
+    local half = math.floor(px(f.gap) / 2)
+    local x = i == 1 and 0 or words[i - 1].x + words[i - 1].w + half
+    local right = words[i].x + words[i].w + half
+    return Geom:new{ x = x, y = px(f.top), w = right - x, h = px(f.bottom) - px(f.top) }
+end
+
+--- The bar under filter `i` when it is chosen: ink, its foot on the rule, centred
+-- on the word, the word's width plus `reach` at each end and never under `min_w`.
+function LibraryBookListScreen:barRect(i)
+    local bar, word = D.filters.bar, self.filter_words[i]
+    local w = math.max(word.w + 2 * px(bar.reach), px(bar.min_w))
+    local h = px(bar.h)
+    return Geom:new{ x = word.x + math.floor((word.w - w) / 2), y = px(D.rule_y) - h, w = w, h = h }
 end
 
 --- The slot (row place on this page) of a book, if shown.
@@ -333,19 +373,19 @@ function LibraryBookListScreen:paintTo(bb, x, y)
     self.list:paintOver(bb) -- the scroll control, while it is in use
 end
 
+-- The words, and the bar under the chosen one. No fill, corner or border: only the
+-- bar says which is chosen, so a change of filter moves nothing else.
 function LibraryBookListScreen:paintFilters(bb)
     local f = D.filters
+    local word_face = face(font.regular, f.size)
     for i, filter in ipairs(FILTERS) do
-        local word_x = px(f.first_x + (i - 1) * f.step)
         if filter.id == self.filter then
-            local pill = f.pill
-            local px_x, px_y = word_x + px(pill.dx), px(pill.y)
-            bb:paintRoundedRect(px_x, px_y, px(pill.w), px(pill.h), colour.active, px(pill.corner))
-            bb:paintBorder(px_x, px_y, px(pill.w), px(pill.h), line(1), colour.ink, px(pill.corner))
+            local bar = self:barRect(i)
+            bb:paintRect(bar.x, bar.y, bar.w, bar.h, colour.ink)
         end
         -- State never changes weight: every word is in the same face.
-        local word = LibraryPieces.text(filter.text, face(font.regular, f.size))
-        LibraryPieces.paintAtBaseline(bb, word, word_x, px(f.baseline))
+        local word = LibraryPieces.text(filter.text, word_face)
+        LibraryPieces.paintAtBaseline(bb, word, self.filter_words[i].x, px(f.baseline))
         word:free()
     end
 end

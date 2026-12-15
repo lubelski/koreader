@@ -229,6 +229,16 @@ local function tapLayoutCell(k)
     local rect, cell = layer:rowRect(1), layer.rows[1]:cellRect(k)
     tap(rect.x + cell.x + math.floor(cell.w / 2), rect.y + cell.y + math.floor(cell.h / 2))
 end
+local FILTER_ALL, FILTER_NEW, FILTER_ON_HOLD = 5, 2, 3
+-- Pixels changed in the filters' strip (from its band's top down to the list) between
+-- two frames, outside the bars of filters `i` and `j`: a change of filter moves no word.
+local function stripChangedOutsideBars(a, b, i, j)
+    local strip_top = px(70)
+    return diff(a, b, {
+        Geom:new{ x = 0, y = 0, w = W, h = strip_top }, listRegion(),
+        list():barRect(i), list():barRect(j),
+    })
+end
 
 sets.list = {
     function() tapIn(homeScreen():rowRect(1)) end, -- All books
@@ -240,10 +250,21 @@ sets.list = {
         say(string.format("...about %.1f ms a book here, so about %.2f s for 500 books on this machine",
             per_book * 1000, per_book * 500))
         shoot("01-book-list-reading")
-        tapIn(list():filterRect(4)) -- All
+        say("the list opens on (want reading):", list().filter)
+        tapIn(list():filterRect(FILTER_ALL))
     end,
     function()
         shoot("02-book-list-all")
+        say("changing the filter moves no word (pixels changed in the strip outside the two bars, want 0):",
+            stripChangedOutsideBars(grabs["01-book-list-reading"], grabs["02-book-list-all"], 1, FILTER_ALL))
+        local bar = list():barRect(FILTER_ALL)
+        say(string.format("the bar under All: x %d..%d, y %d..%d (pixels)", bar.x, bar.x + bar.w - 1, bar.y, bar.y + bar.h - 1))
+        local words = {}
+        for i, word in ipairs(list().filter_words) do
+            words[i] = string.format("%s at x %d", list().FILTERS[i].text, word.x)
+        end
+        say("the words:", table.concat(words, ", "))
+        saveCrop("02b-the-strip-2x", grabs["02-book-list-all"], Geom:new{ x = 0, y = px(62), w = px(400), h = px(60) }, 2)
         say("the list has", #list().shown, "books,", list().list.per_page, "rows a page,",
             list().list:pageCount(), "pages")
         swipeList("north")
@@ -332,9 +353,25 @@ sets.list = {
     function() shoot("10-remove-asks-first"); closeTop() end,
     function()
         say("the book is still there after Cancel (want true):", list() ~= nil and #list().shown > 0)
-        tapIn(list():filterRect(2)) -- New
+        tapIn(list():filterRect(FILTER_ON_HOLD))
     end,
-    function() shoot("11-book-list-new"); tapIn(listRowDots(1)) end,
+    function()
+        shoot("10b-book-list-on-hold")
+        local held = {}
+        for _, book in ipairs(list().shown) do
+            if book.status == "abandoned" then table.insert(held, book.title) end
+        end
+        say("On hold shows only books on hold (want true):", #held > 0 and #held == #list().shown)
+        say("changing the filter moves no word, All to On hold (pixels changed in the strip outside the two bars, want 0):",
+            stripChangedOutsideBars(grabs["09-actions-closed"], grabs["10b-book-list-on-hold"], FILTER_ALL, FILTER_ON_HOLD))
+        tapIn(list():filterRect(FILTER_NEW))
+    end,
+    function()
+        shoot("11-book-list-new")
+        say("changing the filter moves no word, On hold to New (pixels changed in the strip outside the two bars, want 0):",
+            stripChangedOutsideBars(grabs["10b-book-list-on-hold"], grabs["11-book-list-new"], FILTER_ON_HOLD, FILTER_NEW))
+        tapIn(listRowDots(1))
+    end,
     -- A book never opened: Status has New checked; Collections ends with New…, which
     -- asks for a name and makes a collection holding the book.
     function() tapIn(menuRow(home().layered_menu, "Status")) end,
@@ -379,7 +416,7 @@ sets.list = {
         menu:closeAll()
     end,
     -- The View menu behind the strip's dots, and the grid of covers.
-    function() tapIn(list():filterRect(4)) end, -- All
+    function() tapIn(list():filterRect(FILTER_ALL)) end,
     function()
         shoot("16-the-strip-at-rest")
         saveCrop("16b-the-strip-right-end-2x", grabs["16-the-strip-at-rest"],
@@ -549,7 +586,7 @@ sets.opening = {
     function()
         tapIn(homeScreen():rowRect(1)) -- All books
     end,
-    function() tapIn(list():filterRect(2)) end, -- New
+    function() tapIn(list():filterRect(2)) end, -- New (the second filter)
     function()
         local slot = 1
         grabBeforeOpening("04-opening-from-the-list")
