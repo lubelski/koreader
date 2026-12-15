@@ -170,15 +170,22 @@ A shadow is 10 screen pixels deep on the Clara BW.
 ## Being tried
 
 Two trials are in the developer menu, built to be taken out again. They come from one
-observation: a menu's rectangle always holds grey (soft edges on its letters, grey
-values, the page under its shadow), so the panel draws every menu the slow way, and
-the picture under a menu flashes before the menu appears.
+observation: when a menu opens over a page, the part of the page it will cover goes dark
+first, and then the menu appears. A menu's rectangle holds grey (soft edges on its
+letters, grey values, the page under its shadow), which the panel draws the slow way.
+But the 1-bit menu below, with no grey at all, goes dark first too, so grey is not the
+whole cause.
 
-- **Menu drawing.** Four ways to ask the screen for a menu: as now, the fast way with
-  the panel rounding the greys, the fast way with a later pass to bring the greys in,
-  and a white box first with the menu after.
+- **Menu drawing.** Six ways to ask the screen for a menu, each changing one thing: as
+  now; the fast way (DU); a 16 grey way made not to flash (GL16), on the Clara BW's
+  driver only; the fastest way (A2); the lit control and the menu sent as one; and the lit control
+  sent first, with the menu held back until the panel has finished it. The 1-bit menu
+  follows the same choice, so each way can be seen on a rectangle with no grey.
 - **1-bit menu.** The developer menu alone, drawn with no grey at all: pixel fonts, a
   one pixel switch box, a solid black shadow, on the driver's 16 pixel grid.
+
+A record of the last refreshes sent to the screen goes with them, so what the panel was
+told can be read back next to what was seen.
 
 Neither is a lean. If one holds up on the panel it becomes one, and lean 1 grows to
 cover what a menu is made of.

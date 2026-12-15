@@ -23,7 +23,8 @@ off unless set):
   every pixel the panel refreshes is the menu's, black or white.
 * While it is open, every refresh asks for `OPEN_MODE` ("fast") where what it refreshes
   lies inside a 1-bit layer; anything that shows the page again (closing a layer) asks
-  for "ui", as layered menus do.
+  for "ui", as layered menus do. The developer menu's "Menu drawing" row changes this
+  (`OneBitMenu.refresh`; MENU DRAWING TRIAL).
 
 Built to be deleted: this folder and `resources/pixelfonts/` hold it, and every hook in
 another file is marked `ONE-BIT TRIAL` (`grep -rn "ONE-BIT TRIAL"`).
@@ -181,12 +182,32 @@ end
 The layered menu's refresh, for a 1-bit menu: `region` grown to the grid, and "fast"
 where it lies inside a 1-bit layer (the menu's own pixels, black and white), "ui" where
 something closes (`kind` "close": the page shows again), where it shows anything but
-the menu, or while a tooltip is up. The developer menu's "Menu drawing" choice does not
-apply to a 1-bit menu: no white-first pass and no sharpening.
+the menu, or while a tooltip is up.
+
+MENU DRAWING TRIAL: the developer menu's "Menu drawing" row applies too (the menu's
+`drawing`, see @{ui.menudrawingtrial}), so each way can be tried on a rectangle with no
+grey. Under "a2", "a2" in place of "fast". Under "gl16", "ui" everywhere, with the
+screen's "ui" waveform held at GL16. Under "together", the first layer's refresh covers
+the control that opened it (the layered menu's `refreshOpened`) and the one refresh they
+merge into is sent in "fast", though the control asked for "ui". "wait" is in the
+layered menu's `onShow`. "as_now" and "one_bit" are as before.
 ]]
 function OneBitMenu.refresh(menu, region, kind)
     local snapped = OneBitMenu.snap(region)
-    UIManager:setDirty("all", OneBitMenu.modeFor(menu, snapped, kind), snapped)
+    -- MENU DRAWING TRIAL: the way this menu opened with (ui/menudrawingtrial).
+    local way = menu.drawing
+    if way == "gl16" then
+        if not menu.closed then require("ui/menudrawingtrial").holdGL16(menu) end
+        return UIManager:setDirty("all", "ui", snapped)
+    end
+    if kind == "open" and way == "together" and menu.anchor and not menu.layers[2] then
+        UIManager:setDirty("all", OneBitMenu.OPEN_MODE, snapped)
+        require("ui/menudrawingtrial").forceQueuedMode(snapped, OneBitMenu.OPEN_MODE)
+        return
+    end
+    local mode = OneBitMenu.modeFor(menu, snapped, kind)
+    if mode == OneBitMenu.OPEN_MODE and way == "a2" then mode = "a2" end
+    UIManager:setDirty("all", mode, snapped)
 end
 
 function OneBitMenu.modeFor(menu, rect, kind)

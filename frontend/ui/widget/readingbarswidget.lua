@@ -460,7 +460,8 @@ end
 function ReadingBars:press(name)
     self.pressed[name] = true
     self:refreshCell(name)
-    UIManager:forceRePaint()
+    -- MENU DRAWING TRIAL: under "Trigger with the menu", lit with what it opens, not ahead.
+    if require("ui/menudrawingtrial").sendsTriggerAhead() then UIManager:forceRePaint() end
 end
 
 -- The tap opened nothing after all.
