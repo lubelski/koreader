@@ -3,8 +3,9 @@
 #
 # Usage: tools/library-render.sh <scene set> <library template>
 #   scene set: a set of scenes in tools/library-render.lua (home, list, opening, modals, messages,
-#     reader-taps, contents or text-menu), or developer-mode, whose scenes are in
-#     tools/developermode-render.lua, or lists, whose scenes are in tools/listpages-render.lua.
+#     reader-taps, contents or text-menu), or developer-mode, lists or text-viewer, whose
+#     scenes are in tools/developermode-render.lua, tools/listpages-render.lua and
+#     tools/textviewer-render.lua.
 #   library template: a folder holding `Books/` (public-domain books) and `home/` (a
 #     KOReader home with history, collections and the cover cache). It is copied, and
 #     the paths inside the copy are rewritten, so the template is never written to.
@@ -13,7 +14,7 @@
 # Needs a built emulator (see tools/emulator-from-worktree.sh for worktrees) and sqlite3.
 set -euo pipefail
 
-set_name="${1:?scene set: home, list, opening, modals, messages, reader-taps, contents, text-menu, developer-mode or lists}"
+set_name="${1:?scene set: home, list, opening, modals, messages, reader-taps, contents, text-menu, developer-mode, lists or text-viewer}"
 template="${2:-${LIBRARY_TEMPLATE:-}}"
 [ -d "${template}/Books" ] && [ -d "${template}/home" ] || {
     echo "Pass a library template folder holding Books/ and home/." >&2
@@ -60,6 +61,9 @@ if [ "${set_name}" = "developer-mode" ]; then
 fi
 if [ "${set_name}" = "lists" ]; then
     patch="${root}/tools/listpages-render.lua"
+fi
+if [ "${set_name}" = "text-viewer" ]; then
+    patch="${root}/tools/textviewer-render.lua"
 fi
 cp "${patch}" "${work}/home/patches/2-library-render.lua"
 

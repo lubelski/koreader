@@ -282,6 +282,14 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   callers reach into the stock InfoMessage's parts: `trapper.lua` and the cover
   browser's `bookinfomanager.lua` now call the toast's `setText` when there is one, and
   the sleep screen's message is `readonly`, which keeps the stock widget.
+- Long text: `frontend/ui/widget/texttakeovers.lua` turns a stock `TextViewer` into a
+  page from inside its `init` (the same pattern; the module's header lists what stays
+  stock: HTML and Markdown, an `anchor`ed note, a `modal` viewer, an unnamed symbol
+  label). The body is `frontend/ui/widget/textpage.lua`: a `TextBoxWidget` one page
+  tall, so only the page on screen is rendered, on a `ScrollList` with one row a page.
+  The viewer's and the caller's buttons are a layered menu behind the page's dots,
+  `PageScreen`'s `on_dots`, lit at the tap by the text page itself. Sizes follow the
+  stock viewer's font size setting (20 is the house's 14.5).
 
 `tools/library-render.sh modals` renders each modal over a page and the home, and the
 stock screens with the new interface off. `tools/readingbars-render.sh` opens the light
@@ -310,6 +318,15 @@ and closing restore the frame exactly. The stock frames come first, so the same 
 master's code give comparable frames: copy them to `renders/lists-before-this-change/` and
 it checks each stock list pixel for pixel. The OPDS scenes need no network
 (`NetworkMgr.runWhenConnected` is a no-op there).
+
+`tools/library-render.sh text-viewer` (scenes in `tools/textviewer-render.lua`) draws
+three texts with the stock viewer and then as pages: Stave One of A Christmas Carol
+(taken from the template's book and written to a `.txt` in the copy), a stylesheet in
+fixed-width type, and a catalogue's download dialog with its buttons behind the dots.
+It pages, shows the control, opens the dots and finds a word, checks that each step
+changes nothing outside its own part, and saves `pair-*.png`, stock and page side by
+side. The stock viewer titles a file with its whole path, so the script gives it the
+file's name: a render must not show a local path.
 
 `tools/library-render.sh opening` forces the slow path (a threshold of 0) and grabs
 the wait screen from the `BookWait.on_painted` hook, since the emulator opens books in
