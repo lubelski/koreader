@@ -11,6 +11,8 @@ A layered menu (@{ui.widget.layeredmenu}) with:
   to show them (`DeveloperMode.menuDrawing`, @{ui.menudrawingtrial}): As now, DU, GL16,
   A2, Trigger with the menu, Wait for the trigger. The choice is saved at once and
   applies to the next menu opened. Where the screen cannot take GL16, its row says so.
+* Dither menus: on unless switched off; off, a layered menu's refreshes go out without
+  the hardware dithering flag (`DeveloperMode.menuDithering`). For the next menu opened.
 * Restart KOReader, at once.
 * Take a screenshot: once the menu is gone, the screen goes to KOReader's screenshot
   folder.
@@ -93,6 +95,12 @@ function DeveloperMenu.items(ui, holder)
             text = _("Menu drawing"),
             value_func = function() return DeveloperMenu.menuDrawingLabel(DeveloperMode.menuDrawing()) end,
             sub_item_table_func = menuDrawingItems,
+        },
+        {
+            -- Off: no refresh a layered menu asks for carries the dithering flag.
+            text = _("Dither menus"),
+            checked_func = function() return DeveloperMode.menuDithering() end,
+            callback = function() DeveloperMode.setMenuDithering(not DeveloperMode.menuDithering()) end,
             separator = true,
         },
         {

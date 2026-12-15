@@ -833,6 +833,150 @@ describe("Layered menu", function()
             assert.are.equal(257, fake.waveform_ui)
         end)
 
+        -- "Dither menus": the screens under a menu are often flagged `dithered` (covers),
+        -- and UIManager then puts a dither hint on every refresh it sends, the menu's
+        -- included, unless the screen's `hw_dithering` is false.
+        describe("dither menus", function()
+            local hw_before, real_imp, dithers
+
+            before_each(function()
+                hw_before = Screen.hw_dithering
+                Screen.hw_dithering = true -- as on a Kobo; the emulator cannot
+                ground.dithered = true     -- a screen with covers under the menu
+                real_imp = rawget(Screen, "refreshUIImp")
+                dithers = {}
+                Screen.refreshUIImp = function(this, x, y, w, h, d)
+                    table.insert(dithers, d and true or false)
+                    return getmetatable(this).__index.refreshUIImp(this, x, y, w, h, d)
+                end
+            end)
+            after_each(function()
+                if menu and not menu.closed then menu:closeAll() end
+                Screen.refreshUIImp = real_imp
+                Screen.hw_dithering = hw_before
+                ground.dithered = nil
+            end)
+
+            local function dithering(on)
+                if on == nil then
+                    G_reader_settings:delSetting("developer_menu_dithering")
+                else
+                    G_reader_settings:saveSetting("developer_menu_dithering", on)
+                end
+            end
+            after_each(function() G_reader_settings:delSetting("developer_menu_dithering") end)
+
+            it("on by default: asks what master asks, and the refreshes keep their dither hint", function()
+                use("as_now")
+                dithering(nil)
+                assert.is_true(require("ui/developermode").menuDithering())
+                local r = script()
+                assert.are.same(houseWay(r), asked)
+                assert.is_true(Screen.hw_dithering)
+                real_forceRePaint(UIManager)
+                assert.is_true(#dithers >= 1)
+                for _, d in ipairs(dithers) do assert.is_true(d) end
+            end)
+
+            it("off: no dither hint while the menu is open, closing included, and the screen put back", function()
+                use("as_now")
+                dithering(false)
+                newMenu()
+                assert.is_false(menu.dithering)
+                assert.is_false(Screen.hw_dithering)
+                real_forceRePaint(UIManager)
+                tapRow(menu.layers[1], 2)
+                real_forceRePaint(UIManager)
+                asked = {}
+                menu:closeAll()
+                -- The closing refreshes are sent at once, while still held.
+                assert.are.same({ "ui", "sent" }, modes(asked))
+                assert.is_true(#dithers >= 3)
+                for _, d in ipairs(dithers) do assert.is_false(d) end
+                assert.is_true(Screen.hw_dithering)
+                assert.is_false(MenuDrawingTrial.ditherHeld())
+                -- Other screens keep their dithering once the menu is gone.
+                dithers = {}
+                UIManager:setDirty(ground, "ui", Geom:new{ x = 0, y = 0, w = px(40), h = px(40) })
+                real_forceRePaint(UIManager)
+                assert.are.same({ true }, dithers)
+            end)
+
+            it("off: leaves software dithering alone", function()
+                local sw_before = Screen.sw_dithering
+                use("as_now")
+                dithering(false)
+                newMenu()
+                assert.are.equal(sw_before, Screen.sw_dithering)
+                menu:closeAll()
+                assert.are.equal(sw_before, Screen.sw_dithering)
+            end)
+
+            it("off: the screen is put back when the menu is closed by something else", function()
+                use("one_bit")
+                dithering(false)
+                newMenu()
+                assert.is_false(Screen.hw_dithering)
+                UIManager:close(menu)
+                assert.is_true(Screen.hw_dithering)
+            end)
+
+            it("off, under every way: each way asks as before, with no dither hint", function()
+                for _, way in ipairs({ "one_bit", "gl16", "a2", "together", "wait" }) do
+                    use(way)
+                    dithering(false)
+                    newMenu()
+                    assert.is_false(Screen.hw_dithering)
+                    menu:closeAll()
+                    assert.is_true(Screen.hw_dithering)
+                end
+                for _, d in ipairs(dithers) do assert.is_false(d) end
+            end)
+
+            it("off, together with the GL16 hold: both held while open, both put back", function()
+                use("gl16")
+                dithering(false)
+                local fake = mtkScreen()
+                fake.hw_dithering = true
+                MenuDrawingTrial.screen = fake
+                newMenu()
+                assert.are.equal(3, fake.waveform_ui)
+                assert.is_false(fake.hw_dithering)
+                menu:closeAll()
+                assert.are.equal(257, fake.waveform_ui)
+                assert.is_true(fake.hw_dithering)
+                assert.is_false(MenuDrawingTrial.gl16Held())
+                assert.is_false(MenuDrawingTrial.ditherHeld())
+            end)
+
+            it("is read once, as the menu opens, and ignored with developer mode off", function()
+                use("as_now")
+                dithering(false)
+                newMenu()
+                dithering(true)
+                tapRow(menu.layers[1], 2)
+                assert.is_false(Screen.hw_dithering)
+                menu:closeAll()
+                use("as_now", false)
+                dithering(false)
+                assert.is_true(require("ui/developermode").menuDithering())
+                asked = {}
+                local r = script()
+                assert.are.same(houseWay(r), asked)
+                assert.is_true(Screen.hw_dithering)
+            end)
+
+            it("does nothing where hardware dithering is off already", function()
+                Screen.hw_dithering = false
+                use("as_now")
+                dithering(false)
+                local r = script()
+                assert.are.same(houseWay(r), asked)
+                assert.is_false(Screen.hw_dithering)
+                assert.is_false(MenuDrawingTrial.ditherHeld())
+            end)
+        end)
+
         it("trigger with the menu: one queued refresh for the lit control and the menu, none ahead", function()
             use("together")
             assert.is_false(MenuDrawingTrial.sendsTriggerAhead())
@@ -917,6 +1061,25 @@ describe("Layered menu", function()
                     assert.are.equal(DeveloperMenu.menuDrawingLabel(way), drawing.value_func())
                 end
                 G_reader_settings.flush = flush
+                -- "Dither menus", a switch just after Menu drawing, on unless set, saved at once.
+                local items = DeveloperMenu.items(nil)
+                local dither_row
+                for k, item in ipairs(items) do
+                    if item.text == "Menu drawing" then dither_row = items[k + 1] end
+                end
+                assert.are.equal("Dither menus", dither_row.text)
+                assert.are.equal("switch", MenuLayerRow.kindOf(dither_row))
+                assert.is_true(dither_row.checked_func())
+                local before = flushed
+                G_reader_settings.flush = function(this) flushed = flushed + 1 return flush(this) end
+                dither_row.callback()
+                G_reader_settings.flush = flush
+                assert.is_true(flushed > before)
+                assert.is_false(G_reader_settings:readSetting("developer_menu_dithering"))
+                assert.is_false(dither_row.checked_func())
+                dither_row.callback()
+                assert.is_true(G_reader_settings:readSetting("developer_menu_dithering"))
+                G_reader_settings:delSetting("developer_menu_dithering")
                 -- Where the screen can take it, the row is plain "GL16".
                 MenuDrawingTrial.screen = mtkScreen()
                 assert.are.equal("GL16", DeveloperMenu.menuDrawingLabel("gl16"))

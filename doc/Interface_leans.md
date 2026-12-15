@@ -181,6 +181,8 @@ whole cause.
   driver only; the fastest way (A2); the lit control and the menu sent as one; and the lit control
   sent first, with the menu held back until the panel has finished it. The 1-bit menu
   follows the same choice, so each way can be seen on a rectangle with no grey.
+- **Dither menus.** A switch beside Menu drawing: off, a menu's refreshes go to the
+  panel without the hardware dithering it otherwise asks for whenever covers are under it.
 - **1-bit menu.** The developer menu alone, drawn with no grey at all: pixel fonts, a
   one pixel switch box, a solid black shadow, on the driver's 16 pixel grid.
 

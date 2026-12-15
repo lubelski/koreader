@@ -190,14 +190,16 @@ grey. Under "a2", "a2" in place of "fast". Under "gl16", "ui" everywhere, with t
 screen's "ui" waveform held at GL16. Under "together", the first layer's refresh covers
 the control that opened it (the layered menu's `refreshOpened`) and the one refresh they
 merge into is sent in "fast", though the control asked for "ui". "wait" is in the
-layered menu's `onShow`. "as_now" and "one_bit" are as before.
+layered menu's `onShow`. "as_now" and "one_bit" are as before. "Dither menus" off
+holds the screen's hardware dithering off, as for any layered menu.
 ]]
 function OneBitMenu.refresh(menu, region, kind)
     local snapped = OneBitMenu.snap(region)
     -- MENU DRAWING TRIAL: the way this menu opened with (ui/menudrawingtrial).
     local way = menu.drawing
+    -- "gl16", and "Dither menus" off: the screen is held while the menu is open.
+    if not menu.closed then require("ui/menudrawingtrial").holdFor(menu) end
     if way == "gl16" then
-        if not menu.closed then require("ui/menudrawingtrial").holdGL16(menu) end
         return UIManager:setDirty("all", "ui", snapped)
     end
     if kind == "open" and way == "together" and menu.anchor and not menu.layers[2] then

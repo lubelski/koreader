@@ -326,7 +326,7 @@ cmd_refreshes() {
         die "KOReader did not write the record within 15 seconds: a build without it? (try: $0 log)"
     printf '# time, ms since the one before, mode, rectangle given to the driver code, how long the call took\n'
     printf '# | the waveform asked for | what the panel driver was sent: waveform, update mode, flags, dither, rectangle (panel orientation), marker\n'
-    printf '# | the Menu drawing way saved, and the way of a menu open then\n'
+    printf '# | the Menu drawing way saved, and the way of a menu open then (nodither: its Dither menus was off)\n'
     remote "tail -n ${count} ${request_dir}/refreshes.txt"
 }
 

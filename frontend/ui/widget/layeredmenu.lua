@@ -166,6 +166,8 @@ function LayeredMenu:init()
     -- An experiment behind developer mode ("Menu drawing", @{ui.menudrawingtrial}): the
     -- way this menu asks the screen to show it, read once, as it opens.
     self.drawing = DeveloperMode.menuDrawing()
+    -- And whether its refreshes may carry the dithering flag ("Dither menus").
+    self.dithering = DeveloperMode.menuDithering()
     self.dimen = Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() }
     self.bounds = self.bounds or self.dimen:copy()
     self.layers = {}
@@ -214,7 +216,8 @@ menu is open: a row, a page, a tooltip showing). As the house draws it ("as_now"
 every kind is REFRESH_MODE. The other ways are an experiment chosen in the developer
 menu (`self.drawing`, see @{ui.menudrawingtrial}): "one_bit" and "a2" ask for "fast"
 and "a2" in place of it while the menu is open, except where something closes; "gl16"
-holds the screen's "ui" waveform at GL16 while the menu is open. "together" and "wait"
+holds the screen's "ui" waveform at GL16 while the menu is open, and "Dither menus" off
+(`self.dithering`) holds its hardware dithering off. "together" and "wait"
 are in `refreshOpened` and `onShow`.
 ]]
 function LayeredMenu:refresh(region, kind)
@@ -226,9 +229,9 @@ function LayeredMenu:refresh(region, kind)
         mode = "fast"
     elseif kind ~= "close" and way == "a2" then
         mode = "a2"
-    elseif way == "gl16" and not self.closed then
-        MenuDrawingTrial.holdGL16(self)
     end
+    -- "gl16", and "Dither menus" off: the screen is held while the menu is open.
+    if not self.closed then MenuDrawingTrial.holdFor(self) end
     UIManager:setDirty("all", mode, region)
 end
 
@@ -330,18 +333,19 @@ function LayeredMenu:closeAll()
     for _, region in ipairs(regions) do
         UIManager:setDirty(nil, LayeredMenu.REFRESH_MODE, region)
     end
+    -- "gl16", or "Dither menus" off: the closing refreshes go out now, while the screen
+    -- is still held, and then the screen is put back. Still `closing` while they go
+    -- out, so that the record's safety net does not let go after the first of them.
+    MenuDrawingTrial.sendAndRelease(self)
     self.closing = nil
-    -- "gl16": the closing refreshes go out now, while the screen still sends ui as GL16,
-    -- and then the screen is put back.
-    if self.drawing == "gl16" then MenuDrawingTrial.sendAndRelease(self) end
 end
 
 -- However it was closed (closeAll, or UIManager:close by someone else).
 function LayeredMenu:onCloseWidget()
     self.closed = true
-    -- "gl16": closed by something else, the screen's "ui" waveform goes back now
-    -- (`closeAll` sends its own closing refreshes first).
-    if self.drawing == "gl16" and not self.closing then MenuDrawingTrial.releaseGL16(self) end
+    -- Closed by something else, a screen held for this menu goes back now (`closeAll`
+    -- sends its own closing refreshes first).
+    if not self.closing then MenuDrawingTrial.release(self) end
     for _, layer in ipairs(self.layers) do layer:free() end
     if self.tooltip then self.tooltip:free() end
     self.tooltip = nil

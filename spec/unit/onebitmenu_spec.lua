@@ -364,6 +364,26 @@ describe("1-bit developer menu (trial)", function()
                 assert.are.equal(257, fake.waveform_ui)
             end)
 
+            it("Dither menus off: hardware dithering held off while open, closing included", function()
+                local hw_before = Screen.hw_dithering
+                Screen.hw_dithering = true
+                G_reader_settings:saveSetting("developer_menu_dithering", false)
+                local ok, err = pcall(function()
+                    open()
+                    assert.is_false(Screen.hw_dithering)
+                    local layer = menu.layers[1]
+                    tapRow(layer, rowNamed(layer, "Keep awake"))
+                    assert.is_false(Screen.hw_dithering)
+                    sent = {}
+                    menu:closeAll()
+                    assert.are.same({ "sent" }, sent)
+                    assert.is_true(Screen.hw_dithering)
+                end)
+                Screen.hw_dithering = hw_before
+                G_reader_settings:delSetting("developer_menu_dithering")
+                assert(ok, err)
+            end)
+
             it("trigger with the menu: one refresh for the lit control and the menu, in its own fast", function()
                 G_reader_settings:saveSetting("developer_menu_drawing", "together")
                 UIManager:setDirty("all", "ui", anchor()) -- the lit control, not sent ahead
