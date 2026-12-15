@@ -223,7 +223,7 @@ local function paintArrow(bb, cx, y, w, h, up)
     end
 end
 
---- The control, painted over the bar's shadow so it abuts the bar with no gap.
+--- The control, painted last so it abuts the bar above it with no gap.
 function ScrollList:paintOver(bb)
     if not self.control_shown or not self:scrolls() then return end
     local c = D.control
