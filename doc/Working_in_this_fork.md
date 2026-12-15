@@ -118,7 +118,12 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   itself after it changes something. The emulator has a hardware keyboard, so a render
   of a prompt shows no on-screen keyboard. The list's rows sit on a `ScrollList`
   (below) with the screen's own row painter, 7 rows a page from the design's first row,
-  so it pages and shows the scroll bar exactly as the contents page does. A swipe left or
+  so it pages and shows the scroll bar exactly as the contents page does. The filters
+  across the top (Reading, New, On hold, Finished, All; `FILTERS`, named by
+  `BookList.getBookStatusString`) are set by their measured widths at `init`
+  (`layoutFilters`, kept in `filter_words`); `filterRect(i)` is a word's tap target and
+  `barRect(i)` the ink bar under the chosen one. The filter the list opens on is
+  `FileManagerLibraryHome.listFilter(saved, books)`. A swipe left or
   right does nothing; a long press on a row opens the book's actions, and on the bar it
   starts a drag of the handle. A row's dots cell wins over the bar's touch strip where
   the two overlap (the wider control, once shown, is drawn over the dots and takes
@@ -254,9 +259,10 @@ hand), it also checks each frame against them, pixel for pixel.
 `tools/library-render.sh list` opens All books, swipes up a page and left (nothing),
 shows the scroll control from the right edge and pages down with its arrow, swipes past
 both ends (no wrap), marks a row's dots open with no menu over them, then opens a book's
-actions for real. Its checks: a page turn changes nothing above the list, the control
-changes nothing outside itself, and marking the dots changes nothing outside their open
-control. Swipes are sent as the gesture detector sends them: `pos` where the finger
+actions for real, then chooses On hold and New. Its checks: a page turn changes nothing above the list, the control
+changes nothing outside itself, marking the dots changes nothing outside their open
+control, and a change of filter changes nothing in the strip outside the two bars. It
+also writes `02b-the-strip-2x.png` and prints where each word and the bar landed. Swipes are sent as the gesture detector sends them: `pos` where the finger
 came down, `end_pos` where it lifted.
 
 `tools/library-render.sh reader-taps` opens the "reading now" book, finds its page of
