@@ -549,4 +549,298 @@ describe("Layered menu", function()
             assert.are.equal(1, #menu.layers)
         end)
     end)
+
+    -- An experiment behind developer mode: how a layered menu asks the screen to show
+    -- it. The emulator draws every refresh mode the same, so these check what is asked
+    -- of the screen (each `setDirty` with a refresh mode), not how it looks.
+    describe("menu drawing", function()
+        local time
+        local menu, asked, real_setDirty, real_forceRePaint
+
+        setup(function()
+            time = require("ui/time")
+        end)
+
+        local function at(x, y) return Geom:new{ x = x, y = y, w = 0, h = 0 } end
+        local function tapAt(x, y)
+            menu:handleEvent(Event:new("Gesture", { ges = "tap", pos = at(x, y) }))
+        end
+        local function tapRow(layer, i)
+            local rect = layer:rowRect(i)
+            tapAt(rect.x + px(30), rect.y + math.floor(rect.h / 2))
+        end
+        local function rect(r) return { r.x, r.y, r.w, r.h } end
+        -- What the screen was asked for since `from`: mode, region, and whether the
+        -- windows were repainted first; "sent" where the queue was drained at once.
+        local function since(from)
+            local out = {}
+            for k = (from or 0) + 1, #asked do table.insert(out, asked[k]) end
+            return out
+        end
+        local function modes(list)
+            local out = {}
+            for _, a in ipairs(list) do table.insert(out, a.sent and "sent" or a.mode) end
+            return out
+        end
+        -- Pixels with ink inside a layer's box, within its border.
+        local function inkInside(layer)
+            local bw = DesignTokens.line(1)
+            local count = 0
+            for y = layer.y + bw, layer.y + layer.h - bw - 1 do
+                for x = layer.x + bw, layer.x + layer.w - bw - 1 do
+                    if Screen.bb:getPixel(x, y):getColor8().a < 0xFF then count = count + 1 end
+                end
+            end
+            return count
+        end
+        local function sharpenTasks()
+            local found = {}
+            for _, task in ipairs(UIManager._task_queue) do
+                if menu.sharpen_task and task.action == menu.sharpen_task then table.insert(found, task) end
+            end
+            return found
+        end
+
+        local function newMenu()
+            local night = false
+            menu = LayeredMenu:new{
+                title = "Test",
+                item_table = {
+                    { text = "Deeper", sub_item_table = {
+                        { text = "Inner", callback = function() end },
+                    } },
+                    { text = "Night", checked_func = function() return night end,
+                      callback = function() night = not night end },
+                },
+                anchor = Geom:new{ x = Screen:getWidth() - px(56), y = 0, w = px(56), h = px(112) },
+                bounds = Geom:new{ x = px(12), y = px(124), w = Screen:getWidth() - 2 * px(12), h = Screen:getHeight() - px(124) - px(12) },
+            }
+            UIManager:show(menu)
+            return menu
+        end
+
+        -- Open the menu, change a row, go deeper, close the deeper layer, close the menu.
+        -- Returns the regions each step refreshes.
+        local function script()
+            newMenu()
+            local first = menu.layers[1]
+            tapRow(first, 2)
+            tapRow(first, 1)
+            local second = menu.layers[2]
+            local regions = {
+                first = rect(first:outerRegion()), night = rect(first:rowRect(2)),
+                second = rect(second:outerRegion()), opener = rect(first:rowRegion(1)),
+            }
+            tapAt(first.x + first.w - px(4), first.y + px(10)) -- the first layer's title bar
+            tapAt(px(4), Screen:getHeight() - px(4))           -- outside: closes the menu
+            assert.is_true(menu.closed)
+            return regions
+        end
+
+        -- What the menu asks for as the house draws it, before this experiment: every
+        -- refresh in "ui", and closing the menu without a repaint.
+        local function houseWay(r)
+            return {
+                { mode = "ui", region = r.first, repaint = true },   -- opens
+                { mode = "ui", region = r.night, repaint = true },   -- a row changes
+                { mode = "ui", region = r.second, repaint = true },  -- a deeper layer opens
+                { mode = "ui", region = r.opener, repaint = true },  -- its row lights
+                { mode = "ui", region = r.second, repaint = true },  -- the deeper layer closes
+                { mode = "ui", region = r.opener, repaint = true },  -- its row goes out
+                { mode = "ui", region = r.first, repaint = false },  -- the menu closes
+            }
+        end
+
+        local function use(way, developer_mode)
+            if developer_mode == false then
+                G_reader_settings:delSetting("developer_mode")
+            else
+                G_reader_settings:makeTrue("developer_mode")
+            end
+            G_reader_settings:saveSetting("developer_menu_drawing", way)
+        end
+
+        before_each(function()
+            asked = {}
+            real_setDirty, real_forceRePaint = UIManager.setDirty, UIManager.forceRePaint
+            UIManager.setDirty = function(this, widget, mode, region, dither)
+                if mode then
+                    table.insert(asked, { mode = mode, region = region and rect(region), repaint = widget ~= nil })
+                end
+                return real_setDirty(this, widget, mode, region, dither)
+            end
+            UIManager.forceRePaint = function(this)
+                real_forceRePaint(this)
+                local sent = { sent = true }
+                if menu and menu.blank_layer then sent.ink = inkInside(menu.blank_layer) end
+                table.insert(asked, sent)
+            end
+        end)
+        after_each(function()
+            if menu and not menu.closed then menu:closeAll() end
+            menu = nil
+            UIManager.setDirty, UIManager.forceRePaint = real_setDirty, real_forceRePaint
+            G_reader_settings:delSetting("developer_mode")
+            G_reader_settings:delSetting("developer_menu_drawing")
+        end)
+
+        it("as now asks for what the house way does, step for step", function()
+            use("as_now")
+            local r = script()
+            assert.are.same(houseWay(r), asked)
+            -- Nothing saved draws as now too.
+            asked = {}
+            use(nil)
+            assert.are.same(houseWay(script()), asked)
+        end)
+
+        it("is ignored with developer mode off, whatever is saved", function()
+            for _, way in ipairs({ "one_bit", "one_bit_then_sharpen", "white_first", "unheard-of" }) do
+                asked = {}
+                use(way, false)
+                local r = script()
+                assert.are.same(houseWay(r), asked)
+            end
+        end)
+
+        it("1-bit asks for fast while the menu is open, and ui where something closes", function()
+            use("one_bit")
+            local r = script()
+            local expected = houseWay(r)
+            for k = 1, 4 do expected[k].mode = "fast" end
+            assert.are.same(expected, asked)
+            assert.is_nil(menu.sharpen_task)
+        end)
+
+        it("1-bit, then sharpen asks once more in ui, later, for the regions 1-bit touched", function()
+            use("one_bit_then_sharpen")
+            newMenu()
+            local first = menu.layers[1]
+            tapRow(first, 2)
+            assert.are.same({ "fast", "fast" }, modes(asked))
+            -- One pending pass for both, put off until the delay after the last.
+            local tasks = sharpenTasks()
+            assert.are.equal(1, #tasks)
+            local wait = tasks[1].time - time.now()
+            assert.is_true(wait <= time.s(LayeredMenu.SHARPEN_DELAY) and wait > time.s(LayeredMenu.SHARPEN_DELAY - 0.1))
+            local before = #asked
+            fastforward_ui_events()
+            assert.are.same({
+                { mode = "ui", region = rect(first:outerRegion()), repaint = false },
+                { mode = "ui", region = rect(first:rowRect(2)), repaint = false },
+            }, since(before))
+            -- And only once.
+            before = #asked
+            fastforward_ui_events()
+            assert.are.same({}, since(before))
+        end)
+
+        it("1-bit, then sharpen skips a region refreshed in ui in the meantime", function()
+            use("one_bit_then_sharpen")
+            newMenu()
+            local first = menu.layers[1]
+            tapRow(first, 1)
+            tapAt(first.x + first.w - px(4), first.y + px(10)) -- closes the deeper layer, in ui
+            assert.are.same({ "fast", "fast", "fast", "ui", "ui" }, modes(asked))
+            local before = #asked
+            fastforward_ui_events()
+            assert.are.same({ { mode = "ui", region = rect(first:outerRegion()), repaint = false } }, since(before))
+        end)
+
+        it("1-bit, then sharpen does not sharpen once the menu has closed", function()
+            use("one_bit_then_sharpen")
+            newMenu()
+            tapRow(menu.layers[1], 2)
+            local task = menu.sharpen_task
+            assert.is_not_nil(task)
+            tapAt(px(4), Screen:getHeight() - px(4))
+            for _, t in ipairs(UIManager._task_queue) do assert.are_not.equal(task, t.action) end
+            local before = #asked
+            fastforward_ui_events()
+            assert.are.same({}, since(before))
+        end)
+
+        it("white first sends a plain white box in fast, then the menu in ui, for each layer that opens", function()
+            use("white_first")
+            local r = script()
+            local list = since(0)
+            assert.are.same({ "fast", "sent", "ui", "ui", "fast", "sent", "ui", "ui", "ui", "ui", "ui" }, modes(list))
+            -- The first layer: a white box, then the menu, over the same region.
+            assert.are.same(r.first, list[1].region)
+            assert.are.same(r.first, list[3].region)
+            assert.are.equal(0, list[2].ink)
+            -- The deeper layer, the same way; the row that opened it lights in ui.
+            assert.are.same(r.second, list[5].region)
+            assert.are.same(r.second, list[7].region)
+            assert.are.equal(0, list[6].ink)
+            assert.are.same(r.opener, list[8].region)
+            -- A row change and closing, as now.
+            assert.are.same(r.night, list[4].region)
+            assert.are.same({ "ui", r.second }, { list[9].mode, list[9].region })
+            assert.are.same({ "ui", r.first, false }, { list[11].mode, list[11].region, list[11].repaint })
+        end)
+
+        it("white first's blank box is the layer's box alone, and the menu drawn after it has text", function()
+            use("white_first")
+            newMenu()
+            local first = menu.layers[1]
+            assert.are.equal(0, asked[2].ink)
+            UIManager:setDirty("all", "ui")
+            real_forceRePaint(UIManager)
+            assert.is_true(inkInside(first) > 0)
+        end)
+
+        describe("from the developer menu", function()
+            local DeveloperMenu, DeveloperMode
+
+            setup(function()
+                DeveloperMenu = require("ui/developermenu")
+                DeveloperMode = require("ui/developermode")
+            end)
+
+            local function row(items, text)
+                for _, item in ipairs(items) do
+                    if item.text == text then return item end
+                end
+            end
+
+            it("chooses one of four, one layer deeper, and saves each", function()
+                G_reader_settings:makeTrue("developer_mode")
+                local drawing = row(DeveloperMenu.items(nil), "Menu drawing")
+                assert.are.equal("deeper", MenuLayerRow.kindOf(drawing))
+                assert.are.equal("As now", drawing.value_func())
+                local choices = drawing.sub_item_table_func()
+                local shape = {}
+                for _, item in ipairs(choices) do table.insert(shape, item.text .. ":" .. MenuLayerRow.kindOf(item)) end
+                assert.are.same({ "As now:choose_one", "1-bit:choose_one", "1-bit, then sharpen:choose_one",
+                                  "White first:choose_one" }, shape)
+                for k, way in ipairs(DeveloperMode.MENU_DRAWINGS) do
+                    choices[k].callback()
+                    assert.are.equal(way, G_reader_settings:readSetting("developer_menu_drawing"))
+                    assert.are.equal(way, DeveloperMode.menuDrawing())
+                    for j, other in ipairs(choices) do assert.are.equal(j == k, other.checked_func()) end
+                    assert.are.equal(DeveloperMenu.menuDrawingLabel(way), drawing.value_func())
+                end
+            end)
+
+            it("applies from the next refresh, this very menu's included", function()
+                G_reader_settings:makeTrue("developer_mode")
+                menu = DeveloperMenu.show(nil, Geom:new{ x = px(20), y = 0, w = px(46), h = px(40) })
+                local first = menu.layers[1]
+                local index
+                for k, item in ipairs(first.item_table) do
+                    if item.text == "Menu drawing" then index = k end
+                end
+                tapRow(first, index)
+                assert.are.same({ "ui", "ui", "ui" }, modes(asked))
+                local before = #asked
+                tapRow(menu.layers[2], 2) -- 1-bit
+                assert.are.equal("one_bit", G_reader_settings:readSetting("developer_menu_drawing"))
+                assert.is_falsy(menu.closed)
+                local list = since(before)
+                assert.is_true(#list >= 2)
+                for _, a in ipairs(list) do assert.are.equal("fast", a.mode) end
+            end)
+        end)
+    end)
 end)
