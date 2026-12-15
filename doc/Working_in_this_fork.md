@@ -188,6 +188,21 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   `ScrollList.new(rows, on_select, { row_h, top_pad, per_page, paint_row, on_scroll })`,
   set `list.page` to an object with `refresh(rect)`, call `layout(rect)`, and pass it
   the gestures (the book list does this).
+- Long values and long arrange lists: `frontend/ui/widget/pagetakeovers.lua` turns a
+  stock `KeyValuePage` that the modal of values does not take (long, or with rows that
+  can be tapped) into a `PageScreen` of values, and a `SortWidget` too long for the
+  arrange box into a page of rows with up and down. The values' body lays the entries
+  out one under another (two lines for a key and value too wide for one), breaks them
+  into pages that never split an entry, and makes each page a row of a `ScrollList`
+  (`per_page = 1`), as a book's Information does. A row's callback gets
+  `(kv_page, item)` with `key`, `value` and `kv_pairs_idx`, as the stock page gave it;
+  `removeKeyValueItem` works. A page made with `callback_return` goes back to the page
+  closed just before it (its name is the way back's), and a page closed with
+  `UIManager:close` and shown again is laid out again. A sort list that toggles its
+  items (`checked_func`), has hold actions or is a pick (`sort_disabled`) stays stock,
+  short or long (`PageTakeovers.arrangeSuits`). A `KeyValuePage` with `keep_stock`
+  stays stock: `BookInfo:showStock` sets it. Specs:
+  `spec/unit/longvaluesandarrange_spec.lua`.
 - The Text menu: `frontend/ui/textmenu.lua`, a layered menu opened by "Aa" for a
   reflowable book (`TextMenu.isFor`; PDFs and other fixed layouts keep the stock bottom
   panel). Each control sets a stock option the way `configdialog.lua` does:
@@ -344,6 +359,14 @@ the bars, scrolls it to the top, shows the scroll control, pages down, and taps 
 entry, with pixel checks for the control and the page turn. If
 `renders/contents-before-this-change/` holds an earlier run's PNGs (copy them there by
 hand), it also checks each frame against them, pixel for pixel.
+
+`tools/library-render.sh long-values-and-arrange` shows, over the home, a long page of
+values whose rows open something and have hold actions (a swipe turns its page,
+changing nothing in the bar; its dots run the hold action; a tap runs the callback),
+the gestures overview with long values (headings bold, values on a second line, one
+cut), and a long arrange list (a move repaints only its two rows; a move off the page
+turns to it); closing restores the home exactly. Then the stock screens with the new
+interface off.
 
 `tools/library-render.sh list` ends with a book's Information: on the first book on
 All books' first page whose box fits one screen (found by building each box unseen),

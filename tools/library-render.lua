@@ -1356,6 +1356,174 @@ sets.modals = {
     end,
 }
 
+-- Long values and long arrange lists: a key-value page with tappable rows (and rows
+-- with hold actions), one with long values, and a long sort list, as pages over the
+-- home; then the stock screens with the new interface off. Placeholder values.
+local KeyValuePage = require("ui/widget/keyvaluepage")
+local BOOKS = { "Alice's Adventures in Wonderland", "Dracula", "Frankenstein; or, The Modern Prometheus",
+    "Leaves of Grass", "Moby Dick; or, The Whale", "Romeo and Juliet", "The Adventures of Sherlock Holmes",
+    "The Adventures of Tom Sawyer", "Treasure Island", "Pride and Prejudice", "Emma", "Persuasion",
+    "Great Expectations", "Oliver Twist", "Bleak House", "Jane Eyre", "Wuthering Heights", "Agnes Grey",
+    "The Tenant of Wildfell Hall", "A Tale of Two Cities", "Little Dorrit", "Sense and Sensibility" }
+local opened_book, reset_book
+local function booksByWeek()
+    local kv = {}
+    for i, title in ipairs(BOOKS) do
+        table.insert(kv, { title, string.format("%d h %02d min (%d pages)", i % 5, (i * 7) % 60, 20 + i * 3),
+            callback = function() opened_book = title end,
+            hold_callback = function(page, item) reset_book = item.key; page:removeKeyValueItem(item) end })
+        if i == 8 then kv[#kv].separator = true end
+    end
+    return KeyValuePage:new{ title = "Books by week", value_overflow_align = "right", kv_pairs = kv }
+end
+local function gestureOverview()
+    local kv = {}
+    local sections = {
+        { "Tap corner", { { "Top left", "Toggle page flipping" }, { "Top right", "Toggle bookmark" },
+            { "Bottom left", "Toggle frontlight, then show the reading bars, then a full screen refresh" } } },
+        { "One-finger swipe", { { "Short diagonal swipe", "Full screen refresh" },
+            { "Left edge down", "Decrease frontlight brightness: gesture distance" },
+            { "Left edge up", "Increase frontlight brightness: gesture distance" },
+            { "Right edge down", "Decrease frontlight warmth: gesture distance" },
+            { "Right edge up", "Increase frontlight warmth: gesture distance" } } },
+        { "Two-finger swipe", { { "⇒", "Table of contents" }, { "⇐", "Bookmarks" },
+            { "⇓", "Decrease frontlight brightness: gesture distance" },
+            { "⇑", "Increase frontlight brightness: gesture distance, then show the frontlight dialog" } } },
+        { "Multiswipe", { { "⬅ ⬆", "Go to the previous chapter" }, { "⬅ ⬇", "Go to the next chapter" },
+            { "⬆ ⬇", "Turn on or off the status bar, the reading bars, the page's progress and the clock" },
+            { "⬇ ⬆ ⬇", string.rep("Toggle bookmark, then go to the next chapter, then ", 4) .. "a full screen refresh" } } },
+    }
+    for _, section in ipairs(sections) do
+        table.insert(kv, { section[1], " " })
+        for _, pair in ipairs(section[2]) do table.insert(kv, { pair[1], pair[2], key_bold = false }) end
+        kv[#kv].separator = true
+    end
+    return KeyValuePage:new{ title = "Gestures in reader", value_overflow_align = "right", kv_pairs = kv }
+end
+local function longArrange()
+    local item_table = {}
+    for _, name in ipairs({ "Favorites", "Gothic", "Holiday reading", "To read", "Adventure", "Poetry",
+        "Plays", "Austen", "Dickens", "Brontë sisters", "Whaling", "Detectives", "Childhood", "Letters",
+        "Journeys", "Short stories", "Read aloud", "Finished in winter" }) do
+        table.insert(item_table, { text = name })
+    end
+    return SortWidget:new{ title = "Arrange collections", item_table = item_table, callback = function() end }
+end
+local current_page
+local function arrangeTap(which, row)
+    local list = current_page.body.list
+    local r = list:rowRect(row)
+    local a = require("ui/widget/pagetakeovers").D.arrange
+    tap(px(a[which]) + math.floor(px(a.arrow_w) / 2), r.y + math.floor(r.h / 2))
+end
+
+sets["long-values-and-arrange"] = {
+    function()
+        shoot("00-home", false)
+        current_page = booksByWeek()
+        UIManager:show(current_page)
+    end,
+    function()
+        shoot("01-values-with-tappable-rows")
+        say("a long page of values with tappable rows is a page (want true):",
+            getmetatable(current_page) == require("ui/widget/pagescreen"))
+        say("...going back to (want Home):", current_page.back_text)
+        shoot("01b-before-a-turn", false)
+        local r = current_page.body.list.rect
+        UIManager:sendEvent(Event:new("Gesture", { ges = "swipe", direction = "north",
+            pos = Geom:new{ x = px(200), y = r.y + px(400), w = 0, h = 0 },
+            end_pos = Geom:new{ x = px(200), y = r.y + px(200), w = 0, h = 0 }, time = time.now() }))
+    end,
+    function()
+        shoot("02-values-second-page")
+        say("a swipe up turned to the second page (want 2):", current_page.body.list.first)
+        say("...and changed nothing in the bar (pixels changed above the list, want 0):",
+            diff(grabs["01b-before-a-turn"], grabs["02-values-second-page"],
+                { Geom:new{ x = 0, y = current_page.bar_bottom, w = W, h = H - current_page.bar_bottom } }))
+        -- The dots on the second page's first entry: its hold action (here it removes the row).
+        local body = current_page.body
+        tapIn(body:dotsRect(body.pages[2][1], body.list:rowRect(2)))
+    end,
+    function()
+        shoot("03-a-row-removed-by-its-dots")
+        say("the dots ran the row's hold action (want a title):", reset_book)
+        local body = current_page.body
+        body.list:goToRow(1)
+        body.list:refreshAll()
+    end,
+    function()
+        local body = current_page.body
+        local r = body:entryRect(body.pages[1][3], body.list:rowRect(1))
+        tap(r.x + px(60), r.y + math.floor(r.h / 2))
+    end,
+    function()
+        say("a tap on a row ran its callback (want Frankenstein; or, The Modern Prometheus):", opened_book)
+        UIManager:close(current_page)
+    end,
+    function()
+        shoot("04-closed", false)
+        say("closing restores the home exactly (pixels changed, want 0):", diff(grabs["00-home"], grabs["04-closed"]))
+        current_page = gestureOverview()
+        UIManager:show(current_page)
+    end,
+    function()
+        shoot("05-long-values")
+        local two = 0
+        for _, entries in ipairs(current_page.body.pages) do
+            for _, e in ipairs(entries) do if e.two_lines then two = two + 1 end end
+        end
+        say("values too wide beside their keys take a second line (entries of two lines, want 3 or more):", two)
+        current_page.body.list:turn(1)
+    end,
+    function()
+        shoot("05b-long-values-second-page")
+        UIManager:close(current_page)
+        current_page = longArrange()
+        UIManager:show(current_page)
+    end,
+    function()
+        shoot("06-long-arrange-list")
+        say("a long sort list is a page (want true):", getmetatable(current_page) == require("ui/widget/pagescreen"))
+        shoot("06b-before-a-move", false)
+        arrangeTap("up_x", 3) -- Holiday reading up
+    end,
+    function()
+        shoot("07-arrange-after-a-move")
+        local list = current_page.body.list
+        say("the move applied at once (want Holiday reading):", current_page.item_table[2].text)
+        say("...and changed only the two rows (pixels changed elsewhere, want 0):",
+            diff(grabs["06b-before-a-move"], grabs["07-arrange-after-a-move"], { list:rowRect(2):combine(list:rowRect(3)) }))
+        arrangeTap("down_x", list.per_page) -- the page's last row, down
+    end,
+    function()
+        shoot("08-a-move-off-the-page")
+        say("a move off the page turns to the page it went to (want 2):", current_page.body.list:pageIndex())
+        tapIn(current_page.back_cell)
+    end,
+    function()
+        shoot("09-back", false)
+        say("the way back leaves the page and restores the home exactly (pixels changed, want 0):",
+            diff(grabs["00-home"], grabs["09-back"]))
+    end,
+    -- The stock screens, with the new interface off.
+    function()
+        G_reader_settings:saveSetting("unified_interface", false)
+        current_page = booksByWeek()
+        say("with the new interface off, the stock key-value page is built (want true):",
+            getmetatable(current_page) == KeyValuePage)
+        UIManager:show(current_page)
+    end,
+    function() shoot("21-stock-values-with-tappable-rows"); UIManager:close(current_page) end,
+    function() current_page = gestureOverview(); UIManager:show(current_page) end,
+    function() shoot("22-stock-long-values"); UIManager:close(current_page) end,
+    function()
+        current_page = longArrange()
+        say("...and the stock sort screen (want true):", getmetatable(current_page) == SortWidget)
+        UIManager:show(current_page)
+    end,
+    function() shoot("23-stock-long-arrange-list"); UIManager:close(current_page) end,
+}
+
 -- Messages and questions: the toast and the box in place of the stock message widgets,
 -- over the home and a page, with the bars down and up, and the stock widgets with the
 -- new interface off.
