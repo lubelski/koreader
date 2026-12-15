@@ -124,7 +124,9 @@ describe("Long values and long arrange lists", function()
             assert.is_true(entries[4].separator) -- the "----" string is a separator under the entry before it
             tapEntry(kvp, 3)
             local top = UIManager._window_stack[#UIManager._window_stack].widget
-            assert.are.equal(require("ui/widget/textviewer"), getmetatable(top))
+            -- The stock text viewer, or the page it becomes with the new interface on.
+            assert.are_not.equal(kvp, top)
+            assert.are.equal("Right edge down", top.title)
             UIManager:close(top)
         end)
 
