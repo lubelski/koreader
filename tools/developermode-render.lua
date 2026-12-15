@@ -4,7 +4,7 @@
 -- do not load it on a device.
 --
 -- Draws each screen with developer mode off, then on, then with the mark tapped: lit at
--- the tap, then its menu open (on the home, also with Menu drawing open on its four
+-- the tap, then its menu open (on the home, also with Menu drawing open on its six
 -- rows), then closed. Saves PNGs in 16 greys like the Clara BW's screen, and checks
 -- that only the mark's own pixels change, that the tap lights only the mark's cell, and
 -- that closing the menu restores the frame.
@@ -211,7 +211,7 @@ local steps = {
         for _, item in ipairs(menu.layers[2] and menu.layers[2].item_table or {}) do
             table.insert(rows, item.text .. (item.checked_func() and " (chosen)" or ""))
         end
-        say("home: Menu drawing's rows (want four, As now chosen):", table.concat(rows, ", "))
+        say("home: Menu drawing's rows (want six, As now chosen; GL16 says it sends ui here):", table.concat(rows, ", "))
         shoot("04b-home-menu-drawing")
         menu:closeAll()
     end,

@@ -21,6 +21,9 @@
 #                       Kobo such as the Clara BW, with Keep awake on), unless
 #                       --allow-real-sleep: then only the power button wakes it
 #   log [lines]         the end of KOReader's crash.log (default 100 lines)
+#   refreshes [n]       the last n refreshes KOReader sent to the screen (default
+#                       40, at most 200 are kept), oldest first, one line each: the
+#                       Menu drawing trial's record, kept while developer mode is on
 #   status              reachable or not, the installed git-rev, developer mode,
 #                       awake or asleep, and whether a sleep keeps it reachable
 #
@@ -313,6 +316,20 @@ cmd_sleep() {
     die "the device did not answer as asleep within 90 seconds: it may be asleep with Wi-Fi still down, or awake (try: $0 status)"
 }
 
+cmd_refreshes() {
+    local count="${1:-40}"
+    [[ "${count}" =~ ^[0-9]+$ ]] || die "refreshes takes a number of lines"
+    need_device
+    need_requests >/dev/null
+    # shellcheck disable=SC2016
+    remote "rm -f ${request_dir}/refreshes.txt && touch ${request_dir}/refreshes && i=0 && while [ ! -f ${request_dir}/refreshes.txt ]; do i=\$((i + 1)); if [ \$i -gt 15 ]; then rm -f ${request_dir}/refreshes; exit 3; fi; sleep 1; done" ||
+        die "KOReader did not write the record within 15 seconds: a build without it? (try: $0 log)"
+    printf '# time, ms since the one before, mode, rectangle given to the driver code, how long the call took\n'
+    printf '# | the waveform asked for | what the panel driver was sent: waveform, update mode, flags, dither, rectangle (panel orientation), marker\n'
+    printf '# | the Menu drawing way saved, and the way of a menu open then\n'
+    remote "tail -n ${count} ${request_dir}/refreshes.txt"
+}
+
 cmd_log() {
     local lines="${1:-100}"
     [[ "${lines}" =~ ^[0-9]+$ ]] || die "log takes a number of lines"
@@ -376,6 +393,9 @@ case "${command_name}" in
         ;;
     log)
         cmd_log "$@"
+        ;;
+    refreshes)
+        cmd_refreshes "$@"
         ;;
     status)
         cmd_status
