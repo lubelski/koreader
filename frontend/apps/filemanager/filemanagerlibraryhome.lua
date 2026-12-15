@@ -13,6 +13,7 @@ before.
 
 local LayeredMenu = require("ui/widget/layeredmenu")
 local LibraryBookActions = require("apps/filemanager/librarybookactions")
+local LibraryBookSources = require("apps/filemanager/librarybooksources")
 local LibraryBookListScreen = require("ui/widget/librarybooklistscreen")
 local LibraryBooks = require("apps/filemanager/librarybooks")
 local LibraryHomeScreen = require("ui/widget/libraryhomescreen")
@@ -51,7 +52,6 @@ local VIEW_MENU = { design_w = 250, anchor_gap = 10 }
 
 -- The book list's filter when there is none saved yet, as drawn.
 local DEFAULT_FILTER = "reading"
-local FILTER_SETTING = "library_book_list_filter"
 -- The book list's layout: "list" (also when unset) or "grid".
 local LAYOUT_SETTING = "library_book_list_layout"
 
@@ -220,7 +220,7 @@ function FileManagerLibraryHome:openRow(id)
     if id == "all_books" then
         self:openOver(function() self:showBookList() end)
     elseif id == "folders" then
-        -- Folders is the file browser, at the Home folder; its house icon comes back.
+        -- Files is the file browser, at the Home folder; its house icon comes back.
         self.ui.file_chooser:changeToPath(LibraryBooks.homeDir())
         self:close()
     elseif id == "collections" then
@@ -328,19 +328,9 @@ function FileManagerLibraryHome:loadBooks()
     local start = time.now()
     local files, folders, stopped = LibraryBooks.scan(LibraryBooks.homeDir())
     local scanned = time.now()
-    local recency = {}
-    for i, entry in ipairs(ReadHistory.hist) do
-        if entry.file and not recency[entry.file] then recency[entry.file] = i end
-    end
-    local books = {}
-    for _, file in ipairs(files) do
-        local book = {}
-        for k, v in pairs(LibraryBooks.describe(file, self.ui)) do book[k] = v end
-        book.recency = recency[file]
-        book.collections = ReadCollection:getCollectionsWithFile(file)
-        book.sort_title = book.title:lower()
-        table.insert(books, book)
-    end
+    local entries = {}
+    for i, file in ipairs(files) do entries[i] = { file = file } end
+    local books = self:describeBooks(entries)
     table.sort(books, function(a, b) return a.sort_title < b.sort_title end)
     local done = time.now()
     self.last_load = {
@@ -353,24 +343,52 @@ function FileManagerLibraryHome:loadBooks()
     return books
 end
 
--- The list's order for a filter: books being read most recent first, else by title.
-local function orderFor(books, filter)
-    if filter ~= "reading" then return books end
-    local ordered = {}
-    for _, b in ipairs(books) do table.insert(ordered, b) end
-    table.sort(ordered, function(a, b)
-        if a.recency and b.recency then return a.recency < b.recency end
-        if a.recency or b.recency then return a.recency ~= nil end
-        return a.sort_title < b.sort_title
-    end)
-    return ordered
+--[[--
+`entries` (`{ { file, missing }, ... }`, from a source) described for the list, in the
+same order: each a copy of what @{apps.filemanager.librarybooks} says of it, with
+`recency` (its place in the history), `collections` and `sort_title`. A book whose
+file is gone is `missing`, with the stock history's status for it, "deleted", so only
+All shows it.
+]]
+function FileManagerLibraryHome:describeBooks(entries)
+    local recency = {}
+    for i, entry in ipairs(ReadHistory.hist) do
+        if entry.file and not recency[entry.file] then recency[entry.file] = i end
+    end
+    local books = {}
+    for _, entry in ipairs(entries) do
+        local book = {}
+        for k, v in pairs(LibraryBooks.describe(entry.file, self.ui)) do book[k] = v end
+        if entry.missing then
+            book.missing = true
+            book.status = "deleted"
+            book.percent, book.page = nil, nil
+        end
+        book.recency = recency[entry.file]
+        book.collections = ReadCollection:getCollectionsWithFile(entry.file)
+        book.sort_title = book.title:lower()
+        table.insert(books, book)
+    end
+    return books
+end
+
+--- A source's books, described (All books: `loadBooks`).
+function FileManagerLibraryHome:sourceBooks(source)
+    if not source.files then return self:loadBooks() end
+    return self:describeBooks(source.files(self.ui))
+end
+
+-- The list's order for a filter, as the source says (as loaded, if it says nothing).
+local function orderFor(source, books, filter)
+    return source.order and source.order(books, filter) or books
 end
 
 --- The filter the book list opens on: the saved one if it is one of the list's
--- filters (a status, or one of `collections`), else the default; All when a status
--- would show no books. A collection with no books stays, and says so.
-function FileManagerLibraryHome.listFilter(saved, books, collections)
-    local filter = LibraryBookListScreen.isFilter(saved, collections) and saved or DEFAULT_FILTER
+-- filters (a status, or one of `collections`), else `default` (Reading when not
+-- given); All when a status would show no books. A collection with no books stays,
+-- and says so.
+function FileManagerLibraryHome.listFilter(saved, books, collections, default)
+    local filter = LibraryBookListScreen.isFilter(saved, collections) and saved or default or DEFAULT_FILTER
     if not LibraryBookListScreen.collectionOf(filter) and #LibraryBookListScreen.matching(books, filter) == 0 then
         filter = "all"
     end
@@ -386,44 +404,81 @@ function FileManagerLibraryHome.listCollections()
     return collections
 end
 
+-- The collections a source's strip offers: none where the source says so.
+local function collectionsFor(source)
+    if source.collections == false then return {} end
+    return FileManagerLibraryHome.listCollections()
+end
+
+--- All books, over the home. If it fails, the file browser at the Home folder.
 function FileManagerLibraryHome:showBookList()
     if self.list then return end
     UnifiedInterface.try("showing the book list", function()
         if FileManagerLibraryHome.fail_list_for_test then error("made to fail by a test") end
-        local books = self:loadBooks()
-        local collections = FileManagerLibraryHome.listCollections()
-        local filter = FileManagerLibraryHome.listFilter(G_reader_settings:readSetting(FILTER_SETTING), books,
-            collections)
-        self.list_books = books
-        self.list = LibraryBookListScreen:new{
-            title = _("All books"),
-            books = orderFor(books, filter),
-            filter = filter,
-            collections = collections,
-            layout = G_reader_settings:readSetting(LAYOUT_SETTING) == "grid" and "grid" or "list",
-            actions = self:listActions(),
-        }
-        self.list.on_close = function() self.list = nil end
-        self.list.on_before_paint = function()
-            if self.list_stale then
-                self.list_stale = nil
-                self.list_books = self:loadBooks()
-                -- Collections may have come or gone (New… in a book's actions).
-                local now = FileManagerLibraryHome.listCollections()
-                self.list:setCollections(now)
-                if not LibraryBookListScreen.isFilter(self.list.filter, now) then
-                    self.list:setFilter(FileManagerLibraryHome.listFilter(nil, self.list_books, now))
-                end
-                self.list:setBooks(orderFor(self.list_books, self.list.filter))
-            end
-        end
-        UIManager:show(self.list)
+        self:showSource(LibraryBookSources.all())
     end, function()
         -- The old way: the file browser at the Home folder.
+        if self.list then UIManager:close(self.list) end
         self.list = nil
         self.ui.file_chooser:changeToPath(LibraryBooks.homeDir())
         self:close()
     end)
+end
+
+--[[--
+Show the book list with the books of `source` (@{apps.filemanager.librarybooksources}).
+A list already up gives way to it. Throws if the list cannot be built: callers go
+through `UnifiedInterface.try` and fall back to their old screen.
+]]
+function FileManagerLibraryHome:showSource(source)
+    if self.list then UIManager:close(self.list) end
+    local books = self:sourceBooks(source)
+    local collections = collectionsFor(source)
+    local filter = FileManagerLibraryHome.listFilter(source.readFilter(), books, collections, source.default_filter)
+    self.list_source = source
+    self.list_books = books
+    local list = LibraryBookListScreen:new{
+        title = source.title,
+        books = orderFor(source, books, filter),
+        filter = filter,
+        collections = collections,
+        layout = G_reader_settings:readSetting(LAYOUT_SETTING) == "grid" and "grid" or "list",
+        actions = self:listActions(),
+    }
+    self.list = list
+    list.on_close = function()
+        if self.list == list then
+            self.list, self.list_source = nil, nil
+        end
+    end
+    list.on_before_paint = function()
+        if self.list_stale and self.list == list then
+            self.list_stale = nil
+            self:reloadList()
+        end
+    end
+    UIManager:show(list)
+    return list
+end
+
+--- Read the list's books again (after a change to a book, a collection or the history).
+function FileManagerLibraryHome:reloadList()
+    local list, source = self.list, self.list_source
+    self.list_books = self:sourceBooks(source)
+    -- Collections may have come or gone (New… in a book's actions).
+    local now = collectionsFor(source)
+    list:setCollections(now)
+    if not LibraryBookListScreen.isFilter(list.filter, now) then
+        list:setFilter(FileManagerLibraryHome.listFilter(nil, self.list_books, now, source.default_filter))
+    end
+    list:setBooks(orderFor(source, self.list_books, list.filter))
+end
+
+-- The list's books changed under it: read them again at its next paint.
+function FileManagerLibraryHome:listChanged()
+    self.list_stale = true
+    self.stale = true
+    if self.list and UIManager:isWidgetShown(self.list) then UIManager:setDirty(self.list, "ui") end
 end
 
 function FileManagerLibraryHome:listActions()
@@ -431,7 +486,9 @@ function FileManagerLibraryHome:listActions()
         cover = function(file) return LibraryBooks.cover(file) end,
         back = function()
             self.stale = true
+            local source = self.list_source
             if self.list then UIManager:close(self.list) end
+            if source and source.back then source.back(self.ui) end
         end,
         search = function() self:showSearch() end,
         light = function(anchor) self:showLightPopover(anchor, self.list) end,
@@ -439,10 +496,15 @@ function FileManagerLibraryHome:listActions()
         view = function(anchor) self:showViewMenu(anchor) end,
         developer = function(anchor) self:showDeveloperMenu(anchor, self.list) end,
         filterChanged = function(filter)
-            G_reader_settings:saveSetting(FILTER_SETTING, filter)
-            self.list:setBooks(orderFor(self.list_books, filter))
+            self.list_source.saveFilter(filter)
+            self.list:setBooks(orderFor(self.list_source, self.list_books, filter))
         end,
         open = function(book, slot)
+            -- A book whose file is gone cannot open: a tap shows what can be done with it.
+            if book.missing then
+                if self.list then self:showBookActions(book, self.list:dotsRect(slot), slot) end
+                return
+            end
             if self.list then self.list:showOpening(book, slot) end
             self:startOpening(book)
         end,
@@ -450,9 +512,10 @@ function FileManagerLibraryHome:listActions()
     }
 end
 
---- The View menu's rows: Layout, a box of two cells, the list and the grid.
+--- The View menu's rows: Layout, a box of two cells, the list and the grid; then any
+-- rows the source adds (History's "Clear history…").
 function FileManagerLibraryHome:viewItems(list)
-    return {
+    local items = {
         {
             text = _("Layout"),
             row_kind = "cells",
@@ -466,6 +529,13 @@ function FileManagerLibraryHome:viewItems(list)
             },
         },
     }
+    local source = self.list_source
+    if source and source.viewItems then
+        for _, item in ipairs(source.viewItems(list, function() self:listChanged() end)) do
+            table.insert(items, item)
+        end
+    end
+    return items
 end
 
 --- The View menu, hung from the dots at the right end of the book list's filter strip.
@@ -498,18 +568,22 @@ function FileManagerLibraryHome:showBookActions(book, anchor, slot)
     local margin = px(MENU.edge)
     local top = LibraryTopBar.height() + margin
     local changed = false
+    local hooks = {
+        open = function()
+            self.layered_menu:closeAll()
+            list.actions.open(book, slot)
+        end,
+        changed = function()
+            changed = true
+            LibraryBooks.forget(book.file)
+        end,
+    }
+    local items = LibraryBookActions.items(self.ui, book, hooks)
+    local source = self.list_source
+    if source and source.bookItems then items = source.bookItems(self.ui, book, items, hooks) end
     self.layered_menu = LayeredMenu:new{
         title = book.title,
-        item_table = LibraryBookActions.items(self.ui, book, {
-            open = function()
-                self.layered_menu:closeAll()
-                list.actions.open(book, slot)
-            end,
-            changed = function()
-                changed = true
-                LibraryBooks.forget(book.file)
-            end,
-        }),
+        item_table = items,
         design_w = BOOK_MENU.design_w,
         anchor = anchor,
         anchor_gap = BOOK_MENU.anchor_gap,
@@ -519,10 +593,8 @@ function FileManagerLibraryHome:showBookActions(book, anchor, slot)
             if not UIManager:isWidgetShown(list) then return end
             list:setActive(nil, slot)
             if changed then
-                -- Status, collections or the book itself changed: read the list again.
-                self.list_stale = true
-                self.stale = true
-                UIManager:setDirty(list, "ui")
+                -- Status, collections, the history or the book itself changed: read the list again.
+                self:listChanged()
             end
         end,
     }

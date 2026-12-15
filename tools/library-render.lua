@@ -174,10 +174,10 @@ sets.home = {
         shoot("05-history-closed", false)
         say("closing History returns to the home (want true):", homeScreen() ~= nil and topWidget() == homeScreen())
         say("...and the home is as it was (pixels changed, want 0):", diff(grabs["01-home"], grabs["05-history-closed"]))
-        tapIn(homeScreen():rowRect(3)) -- Folders
+        tapIn(homeScreen():rowRect(3)) -- Files
     end,
     function()
-        say("Folders shows the file browser (want true):", homeScreen() == nil and topWidget() == FM())
+        say("Files shows the file browser (want true):", homeScreen() == nil and topWidget() == FM())
         FM():onHome() -- the house icon
     end,
     function()

@@ -58,6 +58,8 @@ function FileManagerHistory:refreshFileManager()
 end
 
 function FileManagerHistory:onShowHist(search_info)
+    -- The new interface's book list, in the file browser (apps/filemanager/booklisttakeovers).
+    if require("apps/filemanager/booklisttakeovers").history(self, search_info) then return true end
     -- This may be hijacked by CoverBrowser plugin and needs to be known as booklist_menu.
     self.booklist_menu = BookList:new{
         name = "history",

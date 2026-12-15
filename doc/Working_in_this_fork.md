@@ -151,6 +151,26 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   made by `LibraryBookListScreen.span`, which rounds each edge where the design puts
   it, so places that meet in the design meet on the screen at any scale. In `Geom`,
   `intersectWith` means sharing area; `openIntersectWith` also counts a shared edge.
+- History and a collection's books: the book list is one screen with a source
+  (`frontend/apps/filemanager/librarybooksources.lua`): All books, the reading history,
+  or one collection. A source gives the files in its order, its title, its default
+  filter and where it saves the chosen one (`library_history_filter`, and
+  `library_collection_filters` by collection name), whether the collections are
+  filters too (not inside a collection, so no chevron), and may add to a book's
+  actions (`bookItems`: History's "Remove from history"), to the strip's dots
+  (`viewItems`: "Clear history…") and to the way back (`back`: a collection's goes to
+  the list of collections). `FileManagerLibraryHome:showSource(source)` shows it; a
+  change to a book sets `list_stale` (`listChanged`) and the list reads its source
+  again at its next paint (`reloadList`). `FileManagerHistory:onShowHist` and
+  `FileManagerCollection:onShowColl` ask `frontend/apps/filemanager/booklisttakeovers.lua`
+  first; its header lists what stays stock (the reader, a history search, a collection
+  of search results). A book in History whose file is gone is `missing` (status
+  "deleted", so only All shows it): it says "Not on device" where the meter would be,
+  and a tap on it opens its actions, "Remove from history" alone. The stock list of
+  collections goes straight to the default collection when one is set, unless
+  `coming_back_from_books` is set, which the way back sets. Home's row for the file
+  browser says "Files" (its id is still `folders`). Specs:
+  `spec/unit/librarybooksources_spec.lua`.
 - An open control (a control whose popover, menu or screen is up):
   `DesignTokens.paintOpenControl(bb, cell)`, the dotted fill and a 1 px ink border,
   square, 46 by 40, centred on the control's cell. The library's top bar, the reading
@@ -411,6 +431,16 @@ two pages; checks: the menu changes nothing outside it and its shadow and leaves
 strip's dots alone, the chevron's pixels stay the same, closing restores the list, and
 the grid keeps the strip with the name and its bar. Swipes are sent as the gesture detector sends them: `pos` where the finger
 came down, `end_pos` where it lifted.
+
+`tools/library-render.sh book-sources` (scenes in `tools/booklistsources-render.lua`)
+first draws the stock History, a book held down in it and the Gothic collection with
+the new interface off, and Home as it was before the rename (the same screen with the
+row's old word); then History in the list and the grid, its strip's dots, a book's
+actions, a book whose file is gone (the script copies a book under another
+public-domain title, adds it to the history and deletes it), Remove from history,
+Clear history… and its question, the way back; and Gothic from the list of
+collections, Reading in it, a book taken out of it, and the way back. `30-` to `33-`
+are each stock screen beside the house one. It changes the template's copy only.
 
 `tools/library-render.sh reader-taps` opens the "reading now" book, finds its page of
 contents links, draws the rails over it as a diagram (`02-the-rails-...`, made for the

@@ -1,6 +1,9 @@
 --[[--
-The list of books ("All books"): a row per book with its cover, title, author, and
-how far along it is (a meter and a percentage) or "New". Words across the top filter
+The list of books: a row per book with its cover, title, author, and how far along it
+is (a meter and a percentage) or "New". One screen for All books, History and a
+collection's books: which books, in what order and under what title is the source's
+(@{apps.filemanager.librarybooksources}); a book in History whose file is gone says
+"Not on device" where the meter would be. Words across the top filter
 by status: Reading, New, On hold, Finished, All. The chosen one has an ink bar under
 it; every word keeps its face and place whatever is chosen, so a change of filter
 moves only the bar. After them, a small chevron opens the collections
@@ -537,9 +540,11 @@ function LibraryBookListScreen:paintStripEnd(bb)
     icon:paintTo(bb, cell.x + math.floor((cell.w - size.w) / 2), cell.y + math.floor((cell.h - size.h) / 2))
 end
 
--- What the progress line says: a percentage, or a word for a book with no place yet.
+-- What the progress line says: a percentage, or a word for a book with no place yet,
+-- or for one whose file is gone (`missing`, in History).
 function LibraryBookListScreen.progressText(book)
     if book.opening then return _("Opening") end
+    if book.missing then return _("Not on device") end
     if book.status == "new" then return _("New") end
     if book.status == "complete" then return BookList.getBookStatusString("complete", false, true) end
     if book.status == "abandoned" then return BookList.getBookStatusString("abandoned", false, true) end
@@ -566,8 +571,8 @@ function LibraryBookListScreen:paintRow(bb, slot, book)
     end
     local progress = LibraryBookListScreen.progressText(book)
     local progress_x = px(r.progress.x)
-    if book.status == "new" and not book.opening then
-        progress_x = tx -- "New" stands where the meter would
+    if (book.status == "new" or book.missing) and not book.opening then
+        progress_x = tx -- "New" (or "Not on device") stands where the meter would
     else
         LibraryPieces.paintMeter(bb, tx, row.y + px(r.meter.dy), px(r.meter.w),
             book.status == "complete" and 1 or (book.percent or 0))
@@ -606,8 +611,9 @@ function LibraryBookListScreen:paintCell(bb, slot, book)
     title:paintTo(bb, px(x), px(baselineOf(foot + g.title.dy, g.title.size)) - title:getBaseline())
     title:free()
     local foot_y = px(foot + g.foot_dy)
-    if book.opening or book.status == "new" then
-        local word = LibraryPieces.text(book.opening and _("Opening") or _("New"), face(font.regular, g.new_size), colour.value)
+    if book.opening or book.status == "new" or book.missing then
+        local word = LibraryPieces.text(LibraryBookListScreen.progressText(book), face(font.regular, g.new_size),
+            colour.value, px(g.cover.w) - px(D.rows.dots.icon_w) - px(4))
         LibraryPieces.paintAtBaseline(bb, word, px(x), foot_y + px(g.new_dy))
         word:free()
     else

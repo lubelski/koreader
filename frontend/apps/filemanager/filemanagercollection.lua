@@ -75,6 +75,8 @@ end
 
 function FileManagerCollection:onShowColl(collection_name)
     collection_name = collection_name or ReadCollection.default_collection_name
+    -- The new interface's book list, in the file browser (apps/filemanager/booklisttakeovers).
+    if require("apps/filemanager/booklisttakeovers").collection(self, collection_name) then return true end
     local coll_settings = ReadCollection.coll_settings[collection_name]
     ReadCollection:updateCollectionFromFolder(collection_name, nil, true)
     -- This may be hijacked by CoverBrowser plugin and needs to be known as booklist_menu.
@@ -858,7 +860,7 @@ function FileManagerCollection:onShowCollList(file_or_selected_collections, call
             self.selected_collections = util.tableDeepCopy(file_or_selected_collections)
         end
     else
-        if ReadCollection.coll_default and not self.booklist_menu then
+        if ReadCollection.coll_default and not self.booklist_menu and not self.coming_back_from_books then
             self:onShowColl(ReadCollection.coll_default)
             return
         end
