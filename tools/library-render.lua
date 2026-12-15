@@ -207,6 +207,23 @@ sets.home = {
 }
 
 local function list() return home() and home().list end
+
+-- A book on the list, by the start of its title.
+local function bookTitled(start)
+    for _, book in ipairs(list().shown) do
+        if book.title:find(start, 1, true) == 1 then return book end
+    end
+    error("no book " .. start)
+end
+local info_book
+-- Whether the Information box drew `book`'s whole title: the title's text is the book's
+-- own, and nothing in it was cut.
+local function sayTitleWhole(box, book)
+    local widget = box.content.widgets[1]
+    local text = widget.text:gsub("\u{2068}", ""):gsub("\u{2069}", "")
+    say("...the title drawn is the whole title (want true):", text == book.title and widget.line_with_ellipsis == nil,
+        "(" .. #widget.vertical_string_list .. " lines)")
+end
 local function listRowDots(slot) return list():dotsRect(slot) end
 -- A swipe on the book list, from the middle of its fourth row, as the gesture detector
 -- sends it: `pos` where the finger came down, `end_pos` where it lifted.
@@ -409,11 +426,124 @@ sets.list = {
             (menu.layers[1].item_table[3].value_func() or ""):find("Plays in verse", 1, true) ~= nil)
         menu:closeAll()
     end,
+    -- A book's Information, as a box: on a book that fits one screen, then on the book
+    -- with the longest title.
+    function() tapIn(list():filterRect(FILTER_ALL)) end, -- All, from the first page
+    function()
+        shoot("16-all-before-information", false)
+        -- The first book on the page, with an author, whose information fits one screen.
+        local BookInformationBox = require("apps/filemanager/bookinformationbox")
+        info_book = nil
+        for _, book in ipairs(list():pageBooks()) do
+            local facts = not info_book and book.authors and BookInformationBox.gather(FM().bookinfo, book.file)
+            if facts then
+                local box = BookInformationBox.box(facts)
+                say("...", book.title, "takes", #box.content.pages, "pages")
+                if #box.content.pages == 1 then info_book = book end
+                box:onCloseWidget()
+            end
+        end
+        info_book = info_book or bookTitled("Frankenstein")
+        say("a book whose information fits one screen:", info_book.title)
+        tapIn(listRowDots(list():slotOf(info_book.file)))
+    end,
+    function()
+        shoot("16a-actions-before-information")
+        tapIn(menuRow(home().layered_menu, "Information"))
+    end,
+    function()
+        shoot("16-information")
+        local box = topWidget()
+        say("Information opens the box (want bookinformation):", box.name)
+        say("...with no footer and no Done (cells, want 0):", #box.buttons)
+        say("...28 in from each side, its top at 40 and its foot at 652 (want true):",
+            box.x == px(28) and box.w == W - 2 * px(28) and box.y == px(40) and box.y + box.h == px(652))
+        say("...on one page, with no scroll bar (pages, want 1):", #box.content.pages)
+        sayTitleWhole(box, info_book)
+        tapIn(box.close_rect)
+    end,
+    function()
+        shoot("17-information-closed", false)
+        say("Information closed the book's actions as it opened (want true):", home().layered_menu == nil)
+        say("closing the box restores the list (pixels changed, want 0):",
+            diff(grabs["16-all-before-information"], grabs["17-information-closed"]))
+        info_book = nil
+        for _, book in ipairs(list().shown) do
+            if not info_book or #book.title > #info_book.title then info_book = book end
+        end
+        local slot = list():slotOf(info_book.file)
+        if not slot then -- on another page: go there
+            for i, book in ipairs(list().shown) do
+                if book == info_book then list().list:goToRow(i) end
+            end
+            list().list:refreshAll()
+            slot = list():slotOf(info_book.file)
+        end
+        tapIn(listRowDots(slot))
+    end,
+    function() tapIn(menuRow(home().layered_menu, "Information")) end,
+    function()
+        shoot("18-information-longest-title")
+        local box = topWidget()
+        say("the book with the longest title has", #info_book.title, "characters in it")
+        sayTitleWhole(box, info_book)
+        say("...pages of information:", #box.content.pages)
+        if #box.content.pages > 1 then
+            local area = box:contentArea()
+            local x, y = area.x + math.floor(area.w / 2), area.y + math.floor(area.h / 2)
+            UIManager:sendEvent(Event:new("Gesture", {
+                ges = "swipe", direction = "north", distance = px(120), time = time.now(),
+                pos = Geom:new{ x = x, y = y, w = 0, h = 0 }, end_pos = Geom:new{ x = x, y = y - px(120), w = 0, h = 0 },
+            }))
+        end
+    end,
+    function()
+        local box = topWidget()
+        if box.name == "bookinformation" and #box.content.pages > 1 then
+            shoot("19-information-second-page")
+            say("a swipe up shows the box's second page (want 2):", box.content.scroll.first)
+        end
+        box:onClose()
+        -- None of the books here has a description, so draw one: the longest title's
+        -- facts, with a description, a rating and two collections added.
+        local BookInformationBox = require("apps/filemanager/bookinformationbox")
+        local facts = BookInformationBox.gather(FM().bookinfo, info_book.file)
+        facts.description = "A miser is visited on Christmas Eve by the ghost of his old partner and by three "
+            .. "spirits, who show him his past, his present and the Christmas yet to come."
+        local reading = facts.groups[2]
+        table.insert(reading.facts, reading.facts[2].name == "Place" and 3 or 2, { name = "Rating", value = "★★★★☆" })
+        reading.facts[#reading.facts].value = "Favorites, Short reads"
+        UIManager:show(BookInformationBox.box(facts, require("apps/filemanager/librarybooks").cover(info_book.file)))
+    end,
+    function()
+        shoot("19b-information-with-a-description")
+        topWidget():onClose()
+    end,
     function()
         list().actions.back()
     end,
     function()
         say("the list's chevron goes back to the home (want true):", list() == nil and topWidget() == homeScreen())
+        tapIn(homeScreen():nowRegion()) -- continue the book being read
+    end,
+    -- Information from the reader's menu: the bars, their dots, More, Book information.
+    function() tap(math.floor(W / 2), math.floor(H / 16)) end,
+    function()
+        shoot("20-reader-bars", false)
+        tapIn(RD().readingbars.bars.cells.menu)
+    end,
+    function() tapIn(menuRow(RD().readingbars.layered_menu, "More")) end,
+    function() tapIn(menuRow(RD().readingbars.layered_menu, "Book information")) end,
+    function()
+        shoot("20-information-from-the-reader")
+        local box = topWidget()
+        say("the reader's menu opens the box too (want bookinformation):", box.name)
+        tapIn(box.close_rect)
+    end,
+    function()
+        shoot("21-reader-information-closed", false)
+        say("closing it restores the bars and the page (pixels changed, want 0):",
+            diff(grabs["20-reader-bars"], grabs["21-reader-information-closed"]))
     end,
 }
 
@@ -922,8 +1052,17 @@ sets.modals = {
         say("Cancel left the setting alone (want nil):", G_reader_settings:readSetting("render_number"))
         showModal(valuesPage())
     end,
-    function() shoot("15-read-values"); current_modal:onClose() end,
-    function() showModal(arrangeList()) end,
+    function()
+        shoot("15-read-values")
+        say("the values box only shows, so it has no footer (cells, want 0):", #current_modal.buttons)
+        tapIn(current_modal.close_rect)
+    end,
+    function()
+        shoot("15b-values-closed", false)
+        say("...and its close mark closes it, restoring the page exactly (pixels changed, want 0):",
+            diff(grabs["10-page"], grabs["15b-values-closed"]))
+        showModal(arrangeList())
+    end,
     function()
         shoot("16-arrange-items", false)
         local area = current_modal:contentArea()

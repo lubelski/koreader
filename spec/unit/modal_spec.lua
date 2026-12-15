@@ -40,11 +40,35 @@ describe("Modals", function()
     end
 
     describe("the closing rule", function()
-        it("gives a modal that only shows things a single Done", function()
+        it("gives a modal that only shows things no footer: the close mark closes it", function()
+            local closed = false
+            local box = ModalList.values{ title = "Values", rows = { { "Key", "Value" } },
+                on_closed = function() closed = true end }
+            assert.are.equal(0, #box.buttons)
+            assert.are.equal(box.y + box.header_h + 2 * require("ui/designtokens").line(1) + box.content_h, box.y + box.h)
+            UIManager:show(box)
+            press(box, "close")
+            assert.is_false(UIManager:isWidgetShown(box))
+            assert.is_true(closed)
+        end)
+        it("closes a modal that only shows things on a tap on the shade", function()
             local box = ModalList.values{ title = "Values", rows = { { "Key", "Value" } } }
-            assert.are.equal(1, #box.buttons)
-            assert.are.equal("Done", box.buttons[1].text)
-            box:onCloseWidget()
+            UIManager:show(box)
+            tapAt(box, 1, 1)
+            assert.is_false(UIManager:isWidgetShown(box))
+        end)
+        it("keeps the footer of every other box", function()
+            assert.are.equal(1, #ModalBox:new{ title = "x" }.buttons)
+            assert.are.equal(1, #ModalList.arrange{ title = "x", items = { { text = "a" } } }.buttons)
+        end)
+        it("takes a place and a size from its caller, and keeps them whatever its content", function()
+            local px = require("ui/designtokens").px
+            local content = { height = function() return 10 end, paintTo = function() end }
+            local box = ModalBox:new{ title = "x", footer = false, design_top = 40, design_bottom = 652, content = content }
+            assert.are.equal(px(40), box.y)
+            assert.are.equal(px(652), box.y + box.h)
+            assert.are.equal(0, #box.buttons)
+            assert.is_true(box.content_h > 10)
         end)
         it("gives a modal that commits one plainly named action, and no Cancel", function()
             local box = ModalBox:new{ title = "A number", closing = "commit" }
@@ -201,7 +225,7 @@ describe("Modals", function()
             UnifiedInterface.setEnabled(true)
             local page = KeyValuePage:new{ title = "Statistics", kv_pairs = { { "Battery", "77%" }, { "Wi-Fi", "Off" } } }
             assert.are.equal(ModalBox, getmetatable(page))
-            assert.are.equal(1, #page.buttons)
+            assert.are.equal(0, #page.buttons) -- it only shows: no footer, the close mark closes it
         end)
 
         it("applies each move of a short sort list at once", function()
