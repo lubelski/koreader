@@ -1,6 +1,24 @@
 # Working in this repo
 
-Notes for this fork, kept out of the upstream README so merges from upstream stay clean.
+Notes for whoever changes the code in this fork. The [README](../README.md) is the fork's
+own page: what it is, what it looks like, and a link to KOReader's original README. It
+replaced upstream's README, so a merge from upstream that touches `README.md` will
+conflict there. Keep the fork's page.
+
+The README's screenshots are in `doc/readme/`. Each is a copy of a render from the
+scripts below, made with public-domain books, so to refresh one, run its set and copy
+the file over:
+
+| Screenshot | Render |
+|---|---|
+| `home.png` | `library-home/01-home.png` |
+| `all-books.png` | `library-list/02-book-list-all.png` |
+| `book-actions.png` | `library-list/07-book-actions.png` |
+| `reading-bars.png` | `reading-bars/02-l1-after-tap.png` |
+| `text-menu.png` | `library-text-menu/01-the-text-menu.png` |
+| `screen-appearance.png` | `reading-bars/04-l1-sun-opens-the-light-popover.png` |
+| `contents.png` | `library-contents/02-contents-at-rest.png` |
+| `question.png` | `library-messages/17-choose-from-three.png` |
 
 How the fork's interface is meant to look and behave, and why, is in
 [Interface_leans.md](Interface_leans.md). Read it before changing anything a reader sees.
