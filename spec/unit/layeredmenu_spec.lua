@@ -714,6 +714,7 @@ describe("Layered menu", function()
 
         it("1-bit, then sharpen asks once more in ui, later, for the regions 1-bit touched", function()
             use("one_bit_then_sharpen")
+            local queued = #UIManager._task_queue
             newMenu()
             local first = menu.layers[1]
             tapRow(first, 2)
@@ -721,6 +722,7 @@ describe("Layered menu", function()
             -- One pending pass for both, put off until the delay after the last.
             local tasks = sharpenTasks()
             assert.are.equal(1, #tasks)
+            assert.are.equal(queued + 1, #UIManager._task_queue)
             local wait = tasks[1].time - time.now()
             assert.is_true(wait <= time.s(LayeredMenu.SHARPEN_DELAY) and wait > time.s(LayeredMenu.SHARPEN_DELAY - 0.1))
             local before = #asked
