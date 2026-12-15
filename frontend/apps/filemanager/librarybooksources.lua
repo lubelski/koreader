@@ -157,10 +157,11 @@ end
 --[[--
 The files of collection `name`, in the collection's order: the sort chosen for it in
 the stock screen (`collate`, maybe reversed), else its arranged order. Folders the
-collection follows are looked at first, as the stock screen does when it shows one.
+collection follows are looked at first, as the stock screen does when it shows one,
+unless `no_scan` (the Collections page's piles, drawn row by row).
 ]]
-function LibraryBookSources.collectionFiles(name, ui)
-    ReadCollection:updateCollectionFromFolder(name, nil, true)
+function LibraryBookSources.collectionFiles(name, ui, no_scan)
+    if not no_scan then ReadCollection:updateCollectionFromFolder(name, nil, true) end
     local settings = ReadCollection.coll_settings[name] or {}
     local items = {}
     for _, item in pairs(ReadCollection.coll[name] or {}) do

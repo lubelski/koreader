@@ -171,6 +171,20 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   `coming_back_from_books` is set, which the way back sets. Home's row for the file
   browser says "Files" (its id is still `folders`). Specs:
   `spec/unit/librarybooksources_spec.lua`.
+- The Collections page: `frontend/apps/filemanager/collectionspage.lua`, a style for the
+  generic list page (`list_page_style`, which `FileManagerCollection:onShowCollList` gives
+  its stock `Menu` in the file browser with the new interface on, and not in select mode).
+  The stock `Menu` stays what the stock actions change (`coll_list.item_table`,
+  `updateCollListItemTable`), so New collection, rename, remove and arranging work
+  unchanged; the style only draws the rows (82 tall: the name, "N books", a pile of up to
+  three covers from `LibraryBookSources.collectionFiles(name, ui, true)`, which skips the
+  folder scan) and says what the page's dots hold. A style has `adopt(page)` (it may
+  throw: the stock menu is built), `rowHeight()`, `paintRow(page, bb, row, rect, i)`
+  (`page:paintDots` draws the row's dots), `actions()` (Find… is added after them when the
+  list scrolls), `reset()` (on every update and page turn, so covers are read for the page
+  on screen) and `free()` (also when the menu closes: `ListPage:closed`, from
+  `Menu:onCloseWidget`). A row the list is brought back to is shown but not filled: the
+  style paints no `found` fill. Specs: `spec/unit/collectionspage_spec.lua`.
 - An open control (a control whose popover, menu or screen is up):
   `DesignTokens.paintOpenControl(bb, cell)`, the dotted fill and a 1 px ink border,
   square, 46 by 40, centred on the control's cell. The library's top bar, the reading
@@ -441,6 +455,15 @@ public-domain title, adds it to the history and deletes it), Remove from history
 Clear history… and its question, the way back; and Gothic from the list of
 collections, Reading in it, a book taken out of it, and the way back. `30-` to `33-`
 are each stock screen beside the house one. It changes the template's copy only.
+
+`tools/library-render.sh collections-page` (scenes in `tools/collectionspage-render.lua`)
+draws today's generic page for the list of collections (the style switched off for one
+scene), then the Collections page from Home's row, a row's dots open, the page's dots
+open (both checked to restore the page exactly when closed), Gothic's books and back (the
+page as it first was, pixel for pixel: no row marked), a one-book, a two-book and an
+empty collection, and eleven collections with the scroll control and the second page.
+Collections are added in memory only. `30-` is the generic page beside the new one. The
+`lists` set's collections frames now show this page.
 
 `tools/library-render.sh reader-taps` opens the "reading now" book, finds its page of
 contents links, draws the rails over it as a diagram (`02-the-rails-...`, made for the
