@@ -4,6 +4,12 @@ how far along it is (a meter and a percentage) or "New". Words across the top fi
 by status: Reading, New, Finished, All. The dots on each row open the book's
 actions; a tap on the row opens the book. Rows keep their places from page to page.
 
+The rows scroll a page at a time with the house scroll bar: the list is a
+@{ui.widget.scrolllist} with this screen's row painter, so the paging, the thin bar at
+rest and the wider control in use are the contents page's own. While a book's actions
+are open, only its dots are marked, as an open control in a bar is
+(`DesignTokens.paintOpenControl`).
+
 The screen draws what it is given and says what was tapped; the file browser module
 (@{apps.filemanager.filemanagerlibraryhome}) fills it in and acts.
 
@@ -21,8 +27,8 @@ local IconWidget = require("ui/widget/iconwidget")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local LibraryPieces = require("ui/widget/librarypieces")
 local LibraryTopBar = require("ui/widget/librarytopbar")
+local ScrollList = require("ui/widget/scrolllist")
 local UIManager = require("ui/uimanager")
-local T = require("ffi/util").template
 local _ = require("gettext")
 local Screen = Device.screen
 
@@ -48,10 +54,10 @@ local D = {
         author = { size = 12, dy = baselineOf(35, 12) },
         meter = { dy = 62, w = 180 },
         progress = { x = 274, size = 12, dy = baselineOf(54, 12) },
-        dots = { cell_x = 468, cell_dy = 16, cell_w = 44, cell_h = 40, icon_w = 18, icon_h = 4, corner = 8 },
+        -- The tap target; open, the open control is centred on it (DesignTokens.paintOpenControl).
+        dots = { cell_x = 468, cell_dy = 16, cell_w = 44, cell_h = 40, icon_w = 18, icon_h = 4 },
         rule_x = 82,
     },
-    footer = { size = 12, baseline = baselineOf(702, 12), top = 696 }, -- drawn at 693, over the last rule
 }
 
 -- The filters, in the order they read across the top.
@@ -77,14 +83,33 @@ LibraryBookListScreen.FILTERS = FILTERS
 function LibraryBookListScreen:init()
     self.dimen = Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() }
     if Device:isTouchDevice() then
-        self.ges_events.Tap = { GestureRange:new{ ges = "tap", range = self.dimen } }
-        self.ges_events.Hold = { GestureRange:new{ ges = "hold", range = self.dimen } }
-        self.ges_events.Swipe = { GestureRange:new{ ges = "swipe", range = self.dimen } }
+        for event, ges in pairs({ Tap = "tap", Hold = "hold", HoldRelease = "hold_release", Swipe = "swipe",
+                                  Pan = "pan", PanRelease = "pan_release" }) do
+            self.ges_events[event] = { GestureRange:new{ ges = ges, range = self.dimen } }
+        end
     end
     self.top_bar = LibraryTopBar.new{ title = self.title or _("All books"), width = self.dimen.w, show_back = true }
-    self.dots_icon = IconWidget:new{ file = "resources/icons/library/dots-grey.svg",
-        width = px(D.rows.dots.icon_w), height = px(D.rows.dots.icon_h), alpha = true }
-    self.page = 1
+    -- The row's dots: grey at rest; in ink while open, as the bar's dots, to read on the dots.
+    local function dots(file)
+        return IconWidget:new{ file = file, width = px(D.rows.dots.icon_w), height = px(D.rows.dots.icon_h), alpha = true }
+    end
+    self.dots_icon = dots("resources/icons/library/dots-grey.svg")
+    self.dots_open_icon = dots("resources/icons/library/dots.svg")
+    -- The rows, from under the filters' rule to the foot of the screen; the first row
+    -- where the design puts it, and the same number on every page.
+    local rect = Geom:new{ x = 0, y = px(D.rule_y) + line(1), w = self.dimen.w }
+    rect.h = self.dimen.h - rect.y
+    self.list = ScrollList.new({}, function(i, pos) self:tapRow(i, pos) end, {
+        row_h = px(D.rows.h),
+        top_pad = px(D.rows.top) - rect.y,
+        per_page = D.rows.per_page,
+        paint_row = function(bb, book, _row_rect, i) self:paintRow(bb, i - self.list.first + 1, book) end,
+        on_scroll = function() self:loadCovers() end,
+        -- A row's dots win over the bar's strip where the two overlap.
+        row_keeps = function(pos) return self:dotsSlotAt(pos) ~= nil end,
+    })
+    self.list.page = self -- the list asks this screen to refresh(rect)
+    self.list:layout(rect)
     self:setBooks(self.books or {})
 end
 
@@ -97,24 +122,27 @@ function LibraryBookListScreen.matching(books, filter)
     return shown
 end
 
+--- Show `books`, keeping the page if it is still there (a change to a book keeps it).
 function LibraryBookListScreen:setBooks(books)
     self.books = books
     self.shown = LibraryBookListScreen.matching(books, self.filter)
-    self.page_count = math.max(1, math.ceil(#self.shown / D.rows.per_page))
-    self.page = math.max(1, math.min(self.page or 1, self.page_count))
+    self.list:setRows(self.shown)
     self:loadCovers()
 end
 
+--- Filter by status; the list goes back to its first page, with its bar at rest.
 function LibraryBookListScreen:setFilter(filter)
     self.filter = filter
-    self.page = 1
+    self.list.first = 1
+    self.list.control_shown = false
     self:setBooks(self.books)
 end
 
+--- The books on the page on screen, in slot order.
 function LibraryBookListScreen:pageBooks()
-    local first = (self.page - 1) * D.rows.per_page
+    local first = self.list.first
     local books = {}
-    for i = first + 1, math.min(#self.shown, first + D.rows.per_page) do table.insert(books, self.shown[i]) end
+    for i = first, math.min(#self.shown, first + D.rows.per_page - 1) do table.insert(books, self.shown[i]) end
     return books
 end
 
@@ -138,13 +166,25 @@ function LibraryBookListScreen:freeCovers()
 end
 
 function LibraryBookListScreen:rowRect(slot)
-    return Geom:new{ x = 0, y = px(D.rows.top) + (slot - 1) * px(D.rows.h), w = self.dimen.w, h = px(D.rows.h) }
+    return Geom:new{ x = 0, y = self.list.list_top + (slot - 1) * self.list.row_h, w = self.dimen.w, h = self.list.row_h }
 end
 
 function LibraryBookListScreen:dotsRect(slot)
     local d = D.rows.dots
     local row = self:rowRect(slot)
     return Geom:new{ x = px(d.cell_x), y = row.y + px(d.cell_dy), w = px(d.cell_w), h = px(d.cell_h) }
+end
+
+--- The slot whose dots cell holds `pos`, if any.
+function LibraryBookListScreen:dotsSlotAt(pos)
+    for slot = 1, #self:pageBooks() do
+        if self:dotsRect(slot):contains(pos) then return slot end
+    end
+end
+
+--- Where the dots of the row in `slot` are drawn open: what marking them repaints.
+function LibraryBookListScreen:openDotsRect(slot)
+    return DesignTokens.openControlRect(self:dotsRect(slot))
 end
 
 function LibraryBookListScreen:filterRect(i)
@@ -165,19 +205,14 @@ function LibraryBookListScreen:paintTo(bb, x, y)
     bb:paintRect(0, 0, self.dimen.w, self.dimen.h, colour.paper)
     self:paintFilters(bb)
     bb:paintRect(0, px(D.rule_y), self.dimen.w, line(1), colour.rule)
-    for i, book in ipairs(self:pageBooks()) do self:paintRow(bb, i, book) end
+    self.list:paintTo(bb) -- the rows (paintRow), and the bar at rest when there is more than a page
     if #self.shown == 0 then
         local empty = LibraryPieces.text(_("No books here."), face(font.regular, 14), colour.value)
         LibraryPieces.paintAtBaseline(bb, empty, px(D.left), px(D.rows.top) + px(baselineOf(20, 14)))
         empty:free()
     end
-    if self.page_count > 1 then
-        local footer = LibraryPieces.text(T(_("%1 of %2"), self.page, self.page_count),
-            face(font.regular, D.footer.size), colour.value)
-        LibraryPieces.paintAtBaseline(bb, footer, math.floor((self.dimen.w - footer:getWidth()) / 2), px(D.footer.baseline))
-        footer:free()
-    end
     self.top_bar:paintTo(bb)
+    self.list:paintOver(bb) -- the scroll control, while it is in use
 end
 
 function LibraryBookListScreen:paintFilters(bb)
@@ -210,7 +245,7 @@ end
 function LibraryBookListScreen:paintRow(bb, slot, book)
     local r = D.rows
     local row = self:rowRect(slot)
-    if book.opening or self.active_file == book.file then
+    if book.opening then
         bb:paintRect(0, row.y, self.dimen.w, row.h, colour.active)
     end
     self.covers[slot].box:paintTo(bb, px(r.cover.x), row.y + px(r.cover.dy))
@@ -238,13 +273,14 @@ function LibraryBookListScreen:paintRow(bb, slot, book)
         widget:free()
     end
     local dots = self:dotsRect(slot)
+    local icon = self.dots_icon
     if self.active_file == book.file then
-        local corner = px(r.dots.corner)
-        bb:paintRoundedRect(dots.x, dots.y, dots.w, dots.h, colour.active, corner)
-        bb:paintBorder(dots.x, dots.y, dots.w, dots.h, line(1), colour.ink, corner)
+        -- Its actions are open: the dots alone are marked, as an open control in a bar.
+        DesignTokens.paintOpenControl(bb, dots)
+        icon = self.dots_open_icon
     end
-    local size = self.dots_icon:getSize()
-    self.dots_icon:paintTo(bb, dots.x + math.floor((dots.w - size.w) / 2), dots.y + math.floor((dots.h - size.h) / 2))
+    local size = icon:getSize()
+    icon:paintTo(bb, dots.x + math.floor((dots.w - size.w) / 2), dots.y + math.floor((dots.h - size.h) / 2))
     bb:paintRect(px(r.rule_x), row.y + row.h, px(D.right) - px(r.rule_x), line(1), colour.rule)
 end
 
@@ -259,14 +295,20 @@ function LibraryBookListScreen:refreshRow(slot)
     UIManager:setDirty(self, "ui", self:rowRegion(slot))
 end
 
-function LibraryBookListScreen:turnPage(step)
-    local page = self.page + step
-    if page < 1 then page = self.page_count elseif page > self.page_count then page = 1 end
-    if page == self.page then return end
-    self.page = page
-    self:loadCovers()
-    UIManager:setDirty(self, "ui", Geom:new{ x = 0, y = px(D.rows.top), w = self.dimen.w,
-        h = self.dimen.h - px(D.rows.top) })
+--- Repaint part of the screen, refreshing only `rect`: the scroll list asks for this.
+function LibraryBookListScreen:refresh(rect)
+    UIManager:setDirty(self, "ui", rect)
+end
+
+-- A tap on row `i` of the list (the list has hidden its control): the dots open the
+-- book's actions, the rest of the row opens the book.
+function LibraryBookListScreen:tapRow(i, pos)
+    local book, slot = self.shown[i], i - self.list.first + 1
+    if self:dotsRect(slot):contains(pos) then
+        self.actions.actions(book, self:dotsRect(slot), slot)
+    else
+        self.actions.open(book, slot)
+    end
 end
 
 function LibraryBookListScreen:onTap(_, ges)
@@ -293,27 +335,19 @@ function LibraryBookListScreen:onTap(_, ges)
             return true
         end
     end
-    for slot, book in ipairs(self:pageBooks()) do
-        if self:dotsRect(slot):contains(pos) then
-            self.actions.actions(book, self:dotsRect(slot), slot)
-            return true
-        end
-        if self:rowRect(slot):contains(pos) then
-            self.actions.open(book, slot)
-            return true
-        end
-    end
-    if pos.y >= px(D.footer.top) and self.page_count > 1 then
-        -- The footer: the left third goes back a page, the rest forward.
-        self:turnPage(pos.x < self.dimen.w / 3 and -1 or 1)
-    end
+    -- The list: its scroll bar and control, then the rows (tapRow).
+    if self.list.rect:contains(pos) then self.list:onTap(pos) end
     return true
 end
 
--- A long-press on a row is a shortcut to the same actions as its dots.
+-- A long-press on a row is a shortcut to the same actions as its dots. On the scroll
+-- bar or its control it starts a drag of the handle, as on the contents page.
 function LibraryBookListScreen:onHold(_, ges)
+    if not self.list.rect:contains(ges.pos) then return true end
+    if self.list:zoneAt(ges.pos) ~= "list" then return self.list:onHold(ges) end
     for slot, book in ipairs(self:pageBooks()) do
         if self:rowRect(slot):contains(ges.pos) then
+            self.list:showControl(false)
             self.actions.actions(book, self:dotsRect(slot), slot)
             return true
         end
@@ -321,12 +355,25 @@ function LibraryBookListScreen:onHold(_, ges)
     return true
 end
 
+-- Swipes and drags that start on the list go to it: up or down turns the page, a drag
+-- on the bar moves the handle. Left and right do nothing.
 function LibraryBookListScreen:onSwipe(_, ges)
-    if ges.direction == "west" then
-        self:turnPage(1)
-    elseif ges.direction == "east" then
-        self:turnPage(-1)
-    end
+    if self.list.rect:contains(ges.pos) then self.list:onSwipe(ges) end
+    return true
+end
+
+function LibraryBookListScreen:onPan(_, ges)
+    if self.list.rect:contains(ges.start_pos or ges.pos) then self.list:onPan(ges) end
+    return true
+end
+
+function LibraryBookListScreen:onPanRelease(_, ges)
+    self.list:onPanRelease(ges)
+    return true
+end
+
+function LibraryBookListScreen:onHoldRelease(_, ges)
+    self.list:onHoldRelease(ges)
     return true
 end
 
@@ -336,10 +383,11 @@ function LibraryBookListScreen:setBarActive(name, on)
     UIManager:setDirty(self, "ui", self.top_bar.cells[name])
 end
 
---- Draw a book's row as having its actions open (grey row, grey dots).
+--- Mark a book's dots as open while its actions are up (nil: none), repainting only
+-- the dots' open control, as the top bar does for its cells (`setBarActive`).
 function LibraryBookListScreen:setActive(file, slot)
     self.active_file = file
-    if slot then self:refreshRow(slot) end
+    if slot then UIManager:setDirty(self, "ui", self:openDotsRect(slot)) end
 end
 
 --- Draw a book's row as opening: grey, and "Opening" where its progress was.
@@ -361,6 +409,8 @@ function LibraryBookListScreen:onCloseWidget()
     self:freeCovers()
     self.top_bar:free()
     self.dots_icon:free()
+    self.dots_open_icon:free()
+    self.list:free()
     if self.on_close then self.on_close() end
 end
 

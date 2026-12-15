@@ -108,6 +108,31 @@ local function shoot(name, save)
     if save ~= false then bb:writePNG(out .. "/" .. name .. ".png") end
 end
 
+-- A render saved earlier, as a grab, or nil if there is none at `path`.
+local function loadRender(path)
+    local f = io.open(path, "r")
+    if not f then return nil end
+    f:close()
+    local img = require("ui/renderimage"):renderImageFile(path, false)
+    if not img then return nil end
+    local bb = Blitbuffer.new(W, H, Blitbuffer.TYPE_BB8)
+    bb:blitFrom(img)
+    img:free()
+    return bb
+end
+
+-- A piece of a grab, scaled up `scale` times pixel for pixel.
+local function saveCrop(name, bb, rect, scale)
+    local c = require("ffi/blitbuffer").new(rect.w * scale, rect.h * scale, bb:getType())
+    for y = 0, rect.h * scale - 1 do
+        for x = 0, rect.w * scale - 1 do
+            c:setPixel(x, y, bb:getPixel(rect.x + math.floor(x / scale), rect.y + math.floor(y / scale)))
+        end
+    end
+    c:writePNG(out .. "/" .. name .. ".png")
+    c:free()
+end
+
 local function topWidget()
     local stack = UIManager._window_stack
     return stack[#stack].widget
@@ -183,6 +208,21 @@ sets.home = {
 
 local function list() return home() and home().list end
 local function listRowDots(slot) return list():dotsRect(slot) end
+-- A swipe on the book list, from the middle of its fourth row, as the gesture detector
+-- sends it: `pos` where the finger came down, `end_pos` where it lifted.
+local function swipeList(direction)
+    local row = list():rowRect(4)
+    local x, y = math.floor(W / 2), row.y + math.floor(row.h / 2)
+    local d = px(120)
+    local dx = direction == "west" and -d or direction == "east" and d or 0
+    local dy = direction == "north" and -d or direction == "south" and d or 0
+    UIManager:sendEvent(Event:new("Gesture", {
+        ges = "swipe", direction = direction, distance = d, time = time.now(),
+        pos = Geom:new{ x = x, y = y, w = 0, h = 0 }, end_pos = Geom:new{ x = x + dx, y = y + dy, w = 0, h = 0 },
+    }))
+end
+-- Everything under the filters' rule: the list and its scroll bar.
+local function listRegion() return list().list.rect end
 
 sets.list = {
     function() tapIn(homeScreen():rowRect(1)) end, -- All books
@@ -196,35 +236,104 @@ sets.list = {
         shoot("01-book-list-reading")
         tapIn(list():filterRect(4)) -- All
     end,
-    function() shoot("02-book-list-all"); list():turnPage(1) end,
     function()
-        shoot("03-book-list-all-page-two", false)
-        say("turning the page changes only the rows and the footer (pixels changed above the rows, want 0):",
-            diff(grabs["02-book-list-all"], grabs["03-book-list-all-page-two"],
-                { Geom:new{ x = 0, y = list():rowRect(1).y, w = W, h = H - list():rowRect(1).y } }))
-        list():turnPage(-1)
+        shoot("02-book-list-all")
+        say("the list has", #list().shown, "books,", list().list.per_page, "rows a page,",
+            list().list:pageCount(), "pages")
+        swipeList("north")
     end,
-    function() tapIn(listRowDots(2)) end,
-    function() shoot("04-book-actions") ; tapIn(menuRow(home().layered_menu, "Status")) end,
-    function() shoot("05-book-status-layer"); home().layered_menu:closeAll() end,
     function()
-        shoot("06-actions-closed", false)
+        shoot("03-book-list-all-page-two")
+        say("a swipe up shows the next page (want 8):", list().list.first)
+        say("turning the page changes nothing above the list (pixels changed, want 0):",
+            diff(grabs["02-book-list-all"], grabs["03-book-list-all-page-two"], { listRegion() }))
+        swipeList("west")
+    end,
+    function()
+        shoot("03b-after-a-swipe-left", false)
+        say("a swipe left does nothing (pixels changed, want 0):",
+            diff(grabs["03-book-list-all-page-two"], grabs["03b-after-a-swipe-left"]))
+        local row = list():rowRect(4)
+        tap(W - 3, row.y + math.floor(row.h / 2)) -- the bar at the right edge
+    end,
+    function()
+        shoot("04-the-scroll-control-over-the-list")
+        say("showing the control changes nothing outside it and its shadow (pixels changed, want 0):",
+            diff(grabs["03-book-list-all-page-two"], grabs["04-the-scroll-control-over-the-list"],
+                { list().list:controlRegion() }))
+        say("the control abuts the filters' rule (want true):", list().list:controlBox().y == list().list.rect.y)
+        local box = list().list:controlBox()
+        tap(box.x + math.floor(box.w / 2), box.y + box.h - px(10)) -- the down arrow
+    end,
+    function()
+        shoot("05-the-down-arrow-goes-to-the-last-page")
+        say("the down arrow shows the last page (want 15):", list().list.first)
+        -- Under the last page's rows: the list, with no book there.
+        tap(px(100), list():rowRect(7).y + math.floor(list():rowRect(7).h / 2))
+    end,
+    function()
+        shoot("06-the-last-page-part-empty")
+        say("a tap on the list hides the control (want false):", list().list.control_shown)
+        swipeList("north")
+    end,
+    function()
+        shoot("06b-a-swipe-up-on-the-last-page", false)
+        say("no wrap at the end: a swipe up on the last page changes nothing (pixels changed, want 0):",
+            diff(grabs["06-the-last-page-part-empty"], grabs["06b-a-swipe-up-on-the-last-page"]))
+        swipeList("south")
+    end,
+    function() swipeList("south") end, -- to the first page
+    function() swipeList("south") end, -- and once more, at the start
+    function()
+        shoot("06c-back-on-the-first-page", false)
+        say("no wrap at the start, and back on the first page the list is as it was (pixels changed, want 0):",
+            diff(grabs["02-book-list-all"], grabs["06c-back-on-the-first-page"]))
+        -- Mark row 2's dots open with no menu over them, to see all that changes.
+        list():setActive(list():pageBooks()[2].file, 2)
+    end,
+    function()
+        shoot("06d-dots-marked-open", false)
+        say("marking a book's dots open changes nothing outside the dots' open control (pixels changed, want 0):",
+            diff(grabs["02-book-list-all"], grabs["06d-dots-marked-open"], { list():openDotsRect(2) }))
+        say("...and changes something inside it (want true):",
+            diff(grabs["02-book-list-all"], grabs["06d-dots-marked-open"]) ~= 0)
+        list():setActive(nil, 2)
+    end,
+    function()
+        shoot("06e-dots-cleared", false)
+        say("clearing the mark restores the list (pixels changed, want 0):",
+            diff(grabs["02-book-list-all"], grabs["06e-dots-cleared"]))
+        tapIn(listRowDots(2))
+    end,
+    function()
+        shoot("07-book-actions")
+        say("opening a book's actions changes nothing on the screen outside the dots' cell and the menu (pixels changed, want 0):",
+            diff(grabs["02-book-list-all"], grabs["07-book-actions"],
+                { list():openDotsRect(2), home().layered_menu.layers[1]:outerRegion() }))
+        local row = list():rowRect(2)
+        saveCrop("07b-the-open-dots-2x", grabs["07-book-actions"],
+            Geom:new{ x = px(380), y = row.y, w = W - px(380), h = row.h }, 2)
+        tapIn(menuRow(home().layered_menu, "Status"))
+    end,
+    function() shoot("08-book-status-layer"); home().layered_menu:closeAll() end,
+    function()
+        shoot("09-actions-closed", false)
         say("closing the actions restores the list (pixels changed, want 0):",
-            diff(grabs["02-book-list-all"], grabs["06-actions-closed"]))
+            diff(grabs["02-book-list-all"], grabs["09-actions-closed"]))
         tapIn(listRowDots(3))
     end,
     function() tapIn(menuRow(home().layered_menu, "Remove from device")) end,
-    function() shoot("07-remove-asks-first"); closeTop() end,
+    function() shoot("10-remove-asks-first"); closeTop() end,
     function()
         say("the book is still there after Cancel (want true):", list() ~= nil and #list().shown > 0)
         tapIn(list():filterRect(2)) -- New
     end,
-    function() shoot("08-book-list-new"); tapIn(listRowDots(1)) end,
+    function() shoot("11-book-list-new"); tapIn(listRowDots(1)) end,
     -- A book never opened: Status has New checked; Collections ends with New…, which
     -- asks for a name and makes a collection holding the book.
     function() tapIn(menuRow(home().layered_menu, "Status")) end,
     function()
-        shoot("09-status-of-a-book-never-opened")
+        shoot("12-status-of-a-book-never-opened")
         local layer = home().layered_menu.layers[2]
         local checked = {}
         for _, item in ipairs(layer.item_table) do
@@ -235,9 +344,9 @@ sets.list = {
         home().layered_menu:closeLayersAbove(home().layered_menu.layers[1])
     end,
     function() tapIn(menuRow(home().layered_menu, "Collections")) end,
-    function() shoot("10-collections-with-new"); tapIn(menuRow(home().layered_menu, "New")) end,
+    function() shoot("13-collections-with-new"); tapIn(menuRow(home().layered_menu, "New")) end,
     function()
-        shoot("11-new-collection-prompt")
+        shoot("14-new-collection-prompt")
         local prompt
         for _, window in ipairs(UIManager._window_stack) do
             if window.widget.title == "Enter collection name" then prompt = window.widget end
@@ -251,7 +360,7 @@ sets.list = {
         end
     end,
     function()
-        shoot("12-new-collection-made")
+        shoot("15-new-collection-made")
         local menu = home().layered_menu
         local layer = menu.layers[#menu.layers]
         local on
@@ -426,18 +535,6 @@ local function railsDiagram(name, bb)
     d:free()
 end
 
--- A piece of a grab, scaled up `scale` times pixel for pixel.
-local function saveCrop(name, bb, rect, scale)
-    local c = require("ffi/blitbuffer").new(rect.w * scale, rect.h * scale, bb:getType())
-    for y = 0, rect.h * scale - 1 do
-        for x = 0, rect.w * scale - 1 do
-            c:setPixel(x, y, bb:getPixel(rect.x + math.floor(x / scale), rect.y + math.floor(y / scale)))
-        end
-    end
-    c:writePNG(out .. "/" .. name .. ".png")
-    c:free()
-end
-
 sets["reader-taps"] = {
     function() tapIn(homeScreen():nowRegion()) end,
     function() end,
@@ -542,6 +639,18 @@ sets.contents = {
     function()
         shoot("06-back-in-the-book-at-that-entry")
         say("a tapped entry closed the page (want true):", contentsPage() == nil)
+        -- Against renders made before a change, kept beside this folder by hand
+        -- (renders/contents-before-this-change), if present.
+        local before_dir = out .. "/../contents-before-this-change/"
+        for _, name in ipairs({ "01-contents-opens-on-the-chapter-being-read", "02-contents-at-rest",
+                                "03-the-scroll-control-in-use", "04-a-page-down", "06-back-in-the-book-at-that-entry" }) do
+            local before = loadRender(before_dir .. name .. ".png")
+            if before then
+                say("unchanged against the render before this change:", name, "(pixels changed, want 0):",
+                    diff(before, grabs[name]))
+                before:free()
+            end
+        end
     end,
 }
 

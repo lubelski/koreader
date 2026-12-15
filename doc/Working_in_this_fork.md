@@ -98,7 +98,19 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   stock keyboard is a window of its own, so the layered menu's `watchDialog` may watch
   it rather than the prompt: a row that opens a text prompt calls `layer:updateItems()`
   itself after it changes something. The emulator has a hardware keyboard, so a render
-  of a prompt shows no on-screen keyboard.
+  of a prompt shows no on-screen keyboard. The list's rows sit on a `ScrollList`
+  (below) with the screen's own row painter, 7 rows a page from the design's first row,
+  so it pages and shows the scroll bar exactly as the contents page does. A swipe left or
+  right does nothing; a long press on a row opens the book's actions, and on the bar it
+  starts a drag of the handle. A row's dots cell wins over the bar's touch strip where
+  the two overlap (the wider control, once shown, is drawn over the dots and takes
+  their taps). A slot is a row's place on the page on screen (`i - list.first + 1`).
+- An open control (a control whose popover, menu or screen is up):
+  `DesignTokens.paintOpenControl(bb, cell)`, the dotted fill and a 1 px ink border,
+  square, 46 by 40, centred on the control's cell. The library's top bar, the reading
+  bars and a book list row's dots all draw it there; `DesignTokens.openControlRect(cell)`
+  is the region to refresh when it comes or goes (the book list's `setActive` refreshes
+  only that, as `setBarActive` does for a bar cell).
 - The wait while a book opens or closes: `frontend/ui/bookwait.lua`. The engine holds
   the event loop while it loads, so the wait screen is painted straight to the screen
   from the progress reports in `readerrolling.lua`; no timer can fire then.
@@ -126,7 +138,10 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   or clock), and `frontend/ui/widget/scrolllist.lua`, a body for it: rows that scroll
   a page at a time, with the thin scroll bar at rest and the wider control in use.
   `frontend/ui/contentspage.lua` puts the book's contents on them; the bars' contents
-  mark opens it.
+  mark opens it. Another screen can use the scroll list for its own rows: pass
+  `ScrollList.new(rows, on_select, { row_h, top_pad, per_page, paint_row, on_scroll })`,
+  set `list.page` to an object with `refresh(rect)`, call `layout(rect)`, and pass it
+  the gestures (the book list does this).
 - The Text menu: `frontend/ui/textmenu.lua`, a layered menu opened by "Aa" for a
   reflowable book (`TextMenu.isFor`; PDFs and other fixed layouts keep the stock bottom
   panel). Each control sets a stock option the way `configdialog.lua` does:
@@ -214,7 +229,17 @@ other sliders' doors, and opens each of the two doors at the foot.
 
 `tools/library-render.sh contents` opens the "reading now" book's contents page from
 the bars, scrolls it to the top, shows the scroll control, pages down, and taps an
-entry, with pixel checks for the control and the page turn.
+entry, with pixel checks for the control and the page turn. If
+`renders/contents-before-this-change/` holds an earlier run's PNGs (copy them there by
+hand), it also checks each frame against them, pixel for pixel.
+
+`tools/library-render.sh list` opens All books, swipes up a page and left (nothing),
+shows the scroll control from the right edge and pages down with its arrow, swipes past
+both ends (no wrap), marks a row's dots open with no menu over them, then opens a book's
+actions for real. Its checks: a page turn changes nothing above the list, the control
+changes nothing outside itself, and marking the dots changes nothing outside their open
+control. Swipes are sent as the gesture detector sends them: `pos` where the finger
+came down, `end_pos` where it lifted.
 
 `tools/library-render.sh reader-taps` opens the "reading now" book, finds its page of
 contents links, draws the rails over it as a diagram (`02-the-rails-...`, made for the

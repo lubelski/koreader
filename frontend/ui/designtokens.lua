@@ -10,6 +10,7 @@ scaled the way the rest of KOReader scales (Screen:scaleBySize) elsewhere.
 
 local Blitbuffer = require("ffi/blitbuffer")
 local Font = require("ui/font")
+local Geom = require("ui/geometry")
 local Screen = require("device").screen
 
 local DesignTokens = {}
@@ -190,6 +191,30 @@ function DesignTokens.paintActiveFill(bb, x, y, w, h)
             bb:paintRect(col, row, 1, 1, DesignTokens.colour.ink)
         end
     end
+end
+
+-- An open control, in design units: see paintOpenControl.
+DesignTokens.open_control = { w = 46, h = 40 }
+
+--- Where an open control is drawn for a control in `cell` (a Geom): 46 by 40, centred on it.
+function DesignTokens.openControlRect(cell)
+    local w, h = DesignTokens.px(DesignTokens.open_control.w), DesignTokens.px(DesignTokens.open_control.h)
+    return Geom:new{ x = cell.x + math.floor((cell.w - w) / 2), y = cell.y + math.floor((cell.h - h) / 2), w = w, h = h }
+end
+
+--[[--
+A control whose popover, menu or screen is open: the dotted fill with a 1 px ink border,
+square, 46 by 40, centred on the control's `cell`. Drawn under the control's mark, which
+is in ink so it reads on the dots. The library's top bar, the reading bars and the dots
+on a row of the book list all draw it here.
+
+@return the rect it covers, in screen px: what to refresh when it comes or goes
+]]
+function DesignTokens.paintOpenControl(bb, cell)
+    local r = DesignTokens.openControlRect(cell)
+    DesignTokens.paintActiveFill(bb, r.x, r.y, r.w, r.h)
+    bb:paintBorder(r.x, r.y, r.w, r.h, DesignTokens.line(1), DesignTokens.colour.ink)
+    return r
 end
 
 --[[--

@@ -18,7 +18,12 @@ Nothing here is grey: light rules and rails are dotted, so the panel can draw th
 and the control with its fast refresh (doc/Interface_leans.md).
 
 A body for @{ui.widget.pagescreen}. Rows are `{ text, value, depth, current }`;
-`on_select(i)` runs when row `i` is tapped.
+`on_select(i, pos)` runs when row `i` is tapped at `pos`.
+
+Other screens put their own rows on it (the book list, @{ui.widget.librarybooklistscreen}):
+they give a row painter, a row height and how many rows a page holds, and the list
+keeps the paging, the bar and the control the same everywhere. Its host is whatever
+sets `list.page` to an object with `refresh(rect)`.
 
 @module ui.widget.scrolllist
 ]]
@@ -51,17 +56,34 @@ local ScrollList = {}
 ScrollList.__index = ScrollList
 ScrollList.D = D
 
---- A list of `rows`; `on_select(i)` runs on a tap on row `i`.
-function ScrollList.new(rows, on_select)
-    return setmetatable({ rows = rows, on_select = on_select, first = 1, control_shown = false }, ScrollList)
+--[[--
+A list of `rows`; `on_select(i, pos)` runs on a tap on row `i`.
+
+@param o table, optional, for rows other than text rows (screen px):
+  `row_h`; `top_pad` (from the top of the rect to the first row); `per_page` (rows a
+  page, else as many as fit); `paint_row(bb, row, rect, i)`; `on_scroll()`, after the
+  list moves to another page; `row_keeps(pos)`, true where a touch in the bar's strip
+  at the right edge belongs to the row under it (a control on the row) while the bar
+  is at rest.
+]]
+function ScrollList.new(rows, on_select, o)
+    return setmetatable({ rows = rows, on_select = on_select, first = 1, control_shown = false,
+        options = o or {} }, ScrollList)
 end
 
 function ScrollList:layout(rect)
+    local o = self.options
     self.rect = rect
-    self.row_h = px(D.row.h)
-    self.list_top = rect.y + px(D.top_pad)
-    self.per_page = math.max(1, math.floor((rect.y + rect.h - self.list_top) / self.row_h))
+    self.row_h = o.row_h or px(D.row.h)
+    self.list_top = rect.y + (o.top_pad or px(D.top_pad))
+    self.per_page = o.per_page or math.max(1, math.floor((rect.y + rect.h - self.list_top) / self.row_h))
     self:goToRow(self.first)
+end
+
+--- Put other rows on the list, keeping the page if it is still there.
+function ScrollList:setRows(rows)
+    self.rows = rows
+    if self.per_page then self:goToRow(self.first) end
 end
 
 --- How many pages the list has, and which one is on screen.
@@ -76,11 +98,17 @@ function ScrollList:goToRow(i)
 end
 
 --- Move `step` pages (1 down, -1 up). Returns true if the list moved.
+-- No wrap: at either end it stays.
 function ScrollList:turn(step)
     local page = math.max(1, math.min(self:pageCount(), self:pageIndex() + step))
-    local first = (page - 1) * self.per_page + 1
+    return self:showFrom((page - 1) * self.per_page + 1)
+end
+
+-- Show the page that starts at row `first`, and repaint the list.
+function ScrollList:showFrom(first)
     if first == self.first then return false end
     self.first = first
+    if self.options.on_scroll then self.options.on_scroll() end
     self:refreshAll()
     return true
 end
@@ -138,26 +166,32 @@ function ScrollList:controlRegion()
     return Geom:new{ x = box.x - s, y = box.y, w = box.w + s, h = box.h }
 end
 
-function ScrollList:paintTo(bb)
+-- A text row: the label, indented by depth, its value at the right, a dotted rule under it.
+local function paintTextRow(bb, row, rect)
     local r = D.row
+    if row.current then
+        DesignTokens.paintActiveFill(bb, rect.x, rect.y, px(r.fill_right) - rect.x, rect.h)
+    end
+    local value_left = px(r.right)
+    if row.value then
+        local value = LibraryPieces.text(tostring(row.value), face(font.italic, r.value_size), colour.ink)
+        value_left = px(r.right) - value:getWidth()
+        LibraryPieces.paintAtBaseline(bb, value, value_left, rect.y + px(r.value_baseline))
+        value:free()
+    end
+    local x = px(r.x) + px(r.indent) * math.max(0, (row.depth or 1) - 1)
+    local label = LibraryPieces.text(row.text or "", face(font.regular, r.size), colour.ink,
+        math.max(px(r.size), value_left - px(r.value_gap) - x))
+    LibraryPieces.paintAtBaseline(bb, label, x, rect.y + px(r.baseline))
+    label:free()
+    DesignTokens.paintLightRule(bb, px(r.x), rect.y + rect.h - line(1), px(r.right) - px(r.x), line(1))
+end
+
+--- The rows on screen, then the bar at rest when the list is longer than a page.
+function ScrollList:paintTo(bb)
+    local paint_row = self.options.paint_row or paintTextRow
     for i = self.first, math.min(#self.rows, self.first + self.per_page - 1) do
-        local row, rect = self.rows[i], self:rowRect(i)
-        if row.current then
-            DesignTokens.paintActiveFill(bb, rect.x, rect.y, px(r.fill_right) - rect.x, rect.h)
-        end
-        local value_left = px(r.right)
-        if row.value then
-            local value = LibraryPieces.text(tostring(row.value), face(font.italic, r.value_size), colour.ink)
-            value_left = px(r.right) - value:getWidth()
-            LibraryPieces.paintAtBaseline(bb, value, value_left, rect.y + px(r.value_baseline))
-            value:free()
-        end
-        local x = px(r.x) + px(r.indent) * math.max(0, (row.depth or 1) - 1)
-        local label = LibraryPieces.text(row.text or "", face(font.regular, r.size), colour.ink,
-            math.max(px(r.size), value_left - px(r.value_gap) - x))
-        LibraryPieces.paintAtBaseline(bb, label, x, rect.y + px(r.baseline))
-        label:free()
-        DesignTokens.paintLightRule(bb, px(r.x), rect.y + rect.h - line(1), px(r.right) - px(r.x), line(1))
+        paint_row(bb, self.rows[i], self:rowRect(i), i)
     end
     if self:scrolls() then
         local rail = self:restRail()
@@ -219,7 +253,10 @@ end
 function ScrollList:zoneAt(pos)
     if not self:scrolls() then return "list" end
     if self.control_shown and self:controlBox():contains(pos) then return "control" end
-    if not self.control_shown and pos.x >= self.rect.x + self.rect.w - px(D.rest.touch_w) then return "edge" end
+    if not self.control_shown and pos.x >= self.rect.x + self.rect.w - px(D.rest.touch_w)
+            and not (self.options.row_keeps and self.options.row_keeps(pos)) then
+        return "edge"
+    end
     return "list"
 end
 
@@ -253,7 +290,7 @@ function ScrollList:onTap(pos)
     self:showControl(false)
     for i = self.first, math.min(#self.rows, self.first + self.per_page - 1) do
         if self:rowRect(i):contains(pos) then
-            if self.on_select then self.on_select(i) end
+            if self.on_select then self.on_select(i, pos) end
             return true
         end
     end
@@ -267,11 +304,7 @@ function ScrollList:dragHandleTo(y)
     local fraction = math.max(0, math.min(1, (y - math.floor(handle.h / 2) - rail.y) / span))
     local last_page = self:pageCount()
     local page = math.floor(fraction * (last_page - 1) + 0.5) + 1
-    local first = (page - 1) * self.per_page + 1
-    if first ~= self.first then
-        self.first = first
-        self:refreshAll()
-    end
+    self:showFrom((page - 1) * self.per_page + 1)
 end
 
 -- A drag that starts on the bar or the control moves the handle; on the list, a swipe turns a page.
