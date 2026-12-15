@@ -117,12 +117,6 @@ function LibraryTopBar:statusRegion()
     return Geom:new{ x = x, y = 0, w = self.width - x, h = px(D.h) }
 end
 
--- An open control, as in the reading bars: a square of dots with a 1 px ink border.
-local function paintCell(bb, cell)
-    DesignTokens.paintActiveFill(bb, cell.x, cell.y, cell.w, cell.h)
-    bb:paintBorder(cell.x, cell.y, cell.w, cell.h, line(1), colour.ink)
-end
-
 local function paintCentred(bb, icon, cell)
     local size = icon:getSize()
     icon:paintTo(bb, cell.x + math.floor((cell.w - size.w) / 2), cell.y + math.floor((cell.h - size.h) / 2))
@@ -136,7 +130,7 @@ function LibraryTopBar:paintTo(bb)
     LibraryPieces.paintAtBaseline(bb, self.title_widget, self.title_x, px(D.title.baseline))
     if self.back_icon then paintCentred(bb, self.back_icon, self.cells.back) end
     for name, cell in pairs(self.cells) do
-        if self.active[name] then paintCell(bb, cell) end
+        if self.active[name] then DesignTokens.paintOpenControl(bb, cell) end
     end
     if mark then
         LibraryPieces.paintAtBaseline(bb, self.dev_widget, self.dev_x, px(D.title.baseline))

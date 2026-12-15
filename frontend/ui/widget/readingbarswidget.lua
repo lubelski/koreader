@@ -59,7 +59,7 @@ local D = { -- the design, as drawn at 536 x 724
     battery = { right = 457, y = 16, w = 30, h = 15, border = 2, corner = 3,
                 nub_w = 3, nub_h = 7, fill_inset = 4, fill_h = 7, gap_to_clock = 8 },
     rule = { y = 58, right = 520, h = 0.5 },
-    controls = { cell_w = 56, top = 59, active_w = 46, active_h = 40, active_r = 8 },
+    controls = { cell_w = 56, top = 59 }, -- an open control in a cell: DesignTokens.paintOpenControl
     aa = { size = 21, baseline = baselineOf(71, 21) },
     -- Developer mode's mark: row 2, at the text column, on Aa's baseline. A control: its
     -- cell is centred on it, the width of the other controls' cells.
@@ -296,18 +296,11 @@ function ReadingBars:isActive(name)
     return w ~= nil and UIManager:isWidgetShown(w)
 end
 
--- An open control has a square of dots with a 1 px ink border, under its mark. Black
--- and white only, so the panel can draw it with its fast refresh, the moment it is
--- tapped.
+-- An open control (DesignTokens.paintOpenControl) under its mark. Black and white only,
+-- so the panel can draw it with its fast refresh, the moment it is tapped.
 function ReadingBars:paintActive(bb, name)
     if not self:isActive(name) then return end
-    local c = D.controls
-    local cell = self.cells[name]
-    local w, h = px(c.active_w), px(c.active_h)
-    local x = cell.x + math.floor((cell.w - w) / 2)
-    local y = cell.y + math.floor((cell.h - h) / 2)
-    DesignTokens.paintActiveFill(bb, x, y, w, h)
-    bb:paintBorder(x, y, w, h, line(1), INK)
+    DesignTokens.paintOpenControl(bb, self.cells[name])
 end
 
 function ReadingBars:paintTop(bb)
