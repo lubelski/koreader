@@ -2,7 +2,7 @@
 The library home: the one place the new interface starts, and where leaving a book
 goes. A top bar ("Home", search, sun, dots, battery, clock); the book being read, which
 one tap continues; the next four recent books; then four rows that go deeper: All
-books, Collections, Folders, History.
+books, Collections, Files (the file browser), History.
 
 The screen draws what it is given and says what was tapped; the file browser module
 (@{apps.filemanager.filemanagerlibraryhome}) fills it in and acts.
@@ -73,7 +73,7 @@ local LibraryHomeScreen = InputContainer:extend{
 LibraryHomeScreen.ROWS = {
     { id = "all_books", text = _("All books") },
     { id = "collections", text = _("Collections") },
-    { id = "folders", text = _("Folders") },
+    { id = "folders", text = _("Files") },
     { id = "history", text = _("History") },
 }
 
