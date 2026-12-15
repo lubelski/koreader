@@ -306,8 +306,8 @@ function LibraryBookListScreen:chevronMark()
     if not self.chevron then return nil end
     local c = D.filters.chevron
     local half = math.floor(self.chevron.w / 2)
-    local h = half + chevronRun()
-    return Geom:new{ x = self.chevron.x, y = px(D.filters.baseline - c.mid - c.h / 2), w = 2 * half + 1, h = h }
+    local w, h = 2 * half + 1, half + chevronRun()
+    return Geom:new{ x = self.chevron.x, y = px(D.filters.baseline - c.mid - c.h / 2), w = w, h = h }
 end
 
 --- The chevron's tap target: the strip's band, from half a gap after the word before

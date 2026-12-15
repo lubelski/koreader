@@ -400,10 +400,10 @@ function FileManagerLibraryHome:showBookList()
                 self.list_stale = nil
                 self.list_books = self:loadBooks()
                 -- Collections may have come or gone (New… in a book's actions).
-                local collections = FileManagerLibraryHome.listCollections()
-                self.list:setCollections(collections)
-                if not LibraryBookListScreen.isFilter(self.list.filter, collections) then
-                    self.list:setFilter(FileManagerLibraryHome.listFilter(nil, self.list_books, collections))
+                local now = FileManagerLibraryHome.listCollections()
+                self.list:setCollections(now)
+                if not LibraryBookListScreen.isFilter(self.list.filter, now) then
+                    self.list:setFilter(FileManagerLibraryHome.listFilter(nil, self.list_books, now))
                 end
                 self.list:setBooks(orderFor(self.list_books, self.list.filter))
             end
