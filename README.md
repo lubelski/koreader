@@ -13,7 +13,7 @@ Everything under the interface is KOReader's own: the formats it opens, the rend
 
 ## What is different
 
-- **A home screen and a library.** KOReader starts on Home: the book being read, the recent ones, and rows for All books, Collections, Folders and History. All books is a list with covers, progress and filters by status. Each book has its actions behind three dots, so nothing needs a long press.
+- **A home screen and a library.** KOReader starts on Home: the book being read, the recent ones, and rows for All books, Collections, Folders and History. All books is a list or a grid of covers, filtered by status or by collection. Each book has its actions behind three dots, so nothing needs a long press, and its Information is one box with the whole title and the facts in plain words.
 - **Two quiet bars in place of the top menu and the bottom panel.** A tap on the page brings up a bar above and a bar below. Above: the book, text settings, the screen's light, and everything else. Below: the contents, the chapter, and where the page is in the book.
 - **Menus that open on the control that opened them.** A menu is a small layer beside its control. Going deeper adds a layer on the row that was tapped, and one tap on the page closes them all.
 - **One way to say a thing and one way to ask.** A message that passes is a toast. A question, an error or a choice is a box with its answers across the foot. Setting a number, reading a short list of values and arranging a list are boxes too.
@@ -26,24 +26,28 @@ Taken with the emulator at the Clara BW's size (1072 by 1448, 16 greys), with pu
 
 <table>
   <tr>
-    <td><img src="doc/readme/home.png" width="200" alt="Home: the book being read, recent books, and rows for All books, Collections, Folders and History"></td>
-    <td><img src="doc/readme/all-books.png" width="200" alt="All books: a list of books with covers, progress and filters by status"></td>
-    <td><img src="doc/readme/book-actions.png" width="200" alt="A book's actions, open from the dots on its row"></td>
-    <td><img src="doc/readme/reading-bars.png" width="200" alt="The reading bars over a page of a book"></td>
+    <td><img src="doc/readme/home.png" width="160" alt="Home: the book being read, recent books, and rows for All books, Collections, Folders and History"></td>
+    <td><img src="doc/readme/all-books.png" width="160" alt="All books as a list, with filters by status across the top and a bar under the chosen one"></td>
+    <td><img src="doc/readme/grid.png" width="160" alt="All books as a grid of covers, four across"></td>
+    <td><img src="doc/readme/book-actions.png" width="160" alt="A book's actions, open from the dots on its row"></td>
+    <td><img src="doc/readme/information.png" width="160" alt="A book's Information as a box: the cover, the whole title, and facts in groups"></td>
   </tr>
   <tr>
     <td>Home</td>
     <td>All books</td>
+    <td>The grid</td>
     <td>A book's actions</td>
+    <td>Information</td>
+  </tr>
+  <tr>
+    <td><img src="doc/readme/reading-bars.png" width="160" alt="The reading bars over a page of a book"></td>
+    <td><img src="doc/readme/text-menu.png" width="160" alt="The Text menu: font, size, margins and line spacing"></td>
+    <td><img src="doc/readme/screen-appearance.png" width="160" alt="Screen appearance: screen light, brightness, warmth and night mode"></td>
+    <td><img src="doc/readme/contents.png" width="160" alt="The contents page of a book, with its scroll bar"></td>
+    <td><img src="doc/readme/question.png" width="160" alt="A question as a box over the page, with three choices and one OK"></td>
+  </tr>
+  <tr>
     <td>The reading bars</td>
-  </tr>
-  <tr>
-    <td><img src="doc/readme/text-menu.png" width="200" alt="The Text menu: font, size, margins and line spacing"></td>
-    <td><img src="doc/readme/screen-appearance.png" width="200" alt="Screen appearance: screen light, brightness, warmth and night mode"></td>
-    <td><img src="doc/readme/contents.png" width="200" alt="The contents page of a book, with its scroll bar"></td>
-    <td><img src="doc/readme/question.png" width="200" alt="A question as a box over the page, with three choices and one OK"></td>
-  </tr>
-  <tr>
     <td>Text</td>
     <td>Screen appearance</td>
     <td>Contents</td>

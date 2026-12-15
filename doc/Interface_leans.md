@@ -55,7 +55,8 @@ An e-ink panel has a fast way to draw and a slow way.
 
 6. **Open is a border and a dotted fill. Chosen is the dotted fill alone.** A control in
    a bar whose menu is open gets both. A row in a menu that is selected, or whose
-   sub-menu is open, gets the fill.
+   sub-menu is open, gets the fill. A tab is the one exception: the chosen tab has a
+   bar under its word and no fill (see 26).
 7. **Respond at the tap.** A control lights the moment it is tapped, before what it
    opens is built and drawn.
 8. **The shade says the page is set back.** While the bars are up the whole page is
@@ -99,8 +100,10 @@ An e-ink panel has a fast way to draw and a slow way.
 
 19. **A box's close mark is always there and always cancels.** There is no Cancel
     button. Its bar is short, with the title at the left and the close mark at the
-    right. Its footer is one row of big cells: one for a setting (Done, Set or Apply),
-    one or two for a question.
+    right. A box that sets something or asks something has a footer of one row of big
+    cells: one for a setting (Done, Set or Apply), one or two for a question. A box
+    that only shows something has no footer and no Done. The close mark is its way
+    out. A book's Information and a short list of values are boxes of that kind.
 20. **A page says where it goes back to.** Its bar has a back chevron with the name of
     the place beside it, and the title centred. No battery and no clock.
 
@@ -132,6 +135,24 @@ An e-ink panel has a fast way to draw and a slow way.
 25. **A box brings the shade when the bars are down,** since it blocks reading. A tap
     on the shade cancels it, as the close mark does. A toast never brings the shade.
 
+### The library's lists
+
+26. **A tab strip is words in one weight, with a bar under the chosen one.** The bar
+    is ink, as wide as its word plus a little at each end, and never a stub under a
+    short word. It sits on the strip's rule. No word changes weight or place when
+    the choice changes, so only the bar moves. Nothing on the strip is filled,
+    rounded or bordered.
+27. **What does not fit on a tab strip waits behind a bare chevron, in a menu of the
+    tabs' own.** Plain words in the strip's type, with no title, no rules and no
+    marks. It is lifted a little over the foot of the strip, with a caret at the
+    chevron, and it runs left. The chevron looks the same open as closed. The picked
+    word then stands on the strip where the chevron stood, with the bar. In All
+    books these are the collections: a collection is a filter. A strip's own settings
+    sit behind dots at its far end, past a thin line.
+28. **A book in a grid has a hairline on three sides and a thick left side, its
+    spine.** No shadow. Its actions are behind dots under its cover, as a list row's
+    are behind dots at its end, so one rule holds in both layouts.
+
 ## The dot patterns in use
 
 All are even lattices of single black pixels, anchored to the screen so that two that
@@ -145,6 +166,22 @@ meet line up.
 | A shadow's row against its edge | 1 in 8 | the same |
 
 A shadow is 10 screen pixels deep on the Clara BW.
+
+## Being tried
+
+Two trials are in the developer menu, built to be taken out again. They come from one
+observation: a menu's rectangle always holds grey (soft edges on its letters, grey
+values, the page under its shadow), so the panel draws every menu the slow way, and
+the picture under a menu flashes before the menu appears.
+
+- **Menu drawing.** Four ways to ask the screen for a menu: as now, the fast way with
+  the panel rounding the greys, the fast way with a later pass to bring the greys in,
+  and a white box first with the menu after.
+- **1-bit menu.** The developer menu alone, drawn with no grey at all: pixel fonts, a
+  one pixel switch box, a solid black shadow, on the driver's 16 pixel grid.
+
+Neither is a lean. If one holds up on the panel it becomes one, and lean 1 grows to
+cover what a menu is made of.
 
 ## What only the device settles
 

@@ -12,8 +12,10 @@ the file over:
 | Screenshot | Render |
 |---|---|
 | `home.png` | `library-home/01-home.png` |
-| `all-books.png` | `library-list/02-book-list-all.png` |
+| `all-books.png` | `library-list/29-the-strip-with-its-chevron.png` |
+| `grid.png` | `library-list/25-the-grid.png` |
 | `book-actions.png` | `library-list/07-book-actions.png` |
+| `information.png` | `library-list/16-information.png` |
 | `reading-bars.png` | `reading-bars/02-l1-after-tap.png` |
 | `text-menu.png` | `library-text-menu/01-the-text-menu.png` |
 | `screen-appearance.png` | `reading-bars/04-l1-sun-opens-the-light-popover.png` |
