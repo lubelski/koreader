@@ -72,6 +72,17 @@ describe("Contents page", function()
             assert.are.equal(1 + per_page, list.first)
         end)
 
+        it("stays put at either end, and on a swipe left or right", function()
+            assert.is_false(list:turn(-1))
+            assert.are.equal(1, list.first)
+            list:onSwipe({ pos = at(px(400), px(300)), end_pos = at(px(100), px(300)), direction = "west" })
+            list:onSwipe({ pos = at(px(100), px(300)), end_pos = at(px(400), px(300)), direction = "east" })
+            assert.are.equal(1, list.first)
+            while list:turn(1) do end
+            assert.are.equal(list:pageCount(), list:pageIndex())
+            assert.is_false(list:turn(1))
+        end)
+
         it("opens on the page holding a given row", function()
             list:goToRow(list.per_page * 2 + 3)
             assert.are.equal(list.per_page * 2 + 1, list.first)
