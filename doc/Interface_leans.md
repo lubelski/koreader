@@ -44,8 +44,8 @@ An e-ink panel has a fast way to draw and a slow way.
    ground alone. They never lighten.
 3. **The row of a shadow that touches an edge is the lightest,** so a line stays a line
    and the shadow reads as a region beside it. A shadow is for something that lies
-   over something else. The home screen's top bar lies over nothing, so it has its
-   line and no shadow.
+   over something else. The home screen's top bar and a page's bar lie over nothing,
+   so each has its line and no shadow.
 4. **Menus, boxes and tooltips have square corners.** Their shadow is a drop shadow,
    down and to the right.
 5. **One full refresh when the reader goes back to reading after a menu was open.** A

@@ -3,14 +3,13 @@ A page: a full-screen view that comes from somewhere and says where it goes back
 
 Its top bar has a chevron at the left with the name of the place it goes back to
 beside it (the two are one control), and the page's title centred on the bar. No
-battery and no clock. Under the bar, a 1 px ink line and the bars' shadow (the same
-dotted shadow as the reading bars and the library's top bar); the body fills the
-rest of the screen.
+battery and no clock. Under the bar, a 1 px ink line and no shadow: a page's bar lies
+over nothing, like the library's top bar. The body fills the rest of the screen.
 
 The body is an object laid out into the page's body rect, with:
 
-* `layout(rect)`, `paintTo(bb)` (under the bar), `paintOver(bb)` (over the bar's
-  shadow: a control that must abut the bar), `free()`;
+* `layout(rect)`, `paintTo(bb)` (under the bar), `paintOver(bb)` (painted last: a
+  control that must abut the bar), `free()`;
 * optionally `onTap(pos)`, `onSwipe(ges)`, `onPan(ges)`, `onPanRelease(ges)`, `onHold(ges)`,
   `onHoldRelease(ges)`, each returning true if it took the gesture.
 
@@ -47,7 +46,6 @@ local font = DesignTokens.font
 -- The bar, as drawn at 536 x 724 (design units).
 local D = {
     bar_h = 64,
-    shadow = { h = 5 },                      -- under the line: DesignTokens.paintBarShadow
     chevron = { x = 17, w = 9, h = 16 },
     back = { x = 44, size = 14, after = 12 }, -- the name of the place it goes back to
     title = { size = 18, gap = 16 },          -- centred; kept this far from the back name
@@ -132,7 +130,7 @@ function PageScreen:paintTo(bb)
     local w = self.dimen.w
     bb:paintRect(0, 0, w, self.dimen.h, colour.paper)
     if self.body then self.body:paintTo(bb) end
-    -- The bar, its line and its shadow, over the body.
+    -- The bar and its line, over the body.
     bb:paintRect(0, 0, w, px(D.bar_h), colour.paper)
     self.chevron:paintTo(bb, px(D.chevron.x), self.mid - math.floor(px(D.chevron.h) / 2))
     paintMiddled(bb, self.back_widget, self.back_x, self.mid)
@@ -144,7 +142,6 @@ function PageScreen:paintTo(bb)
             self.dots_cell.y + math.floor((self.dots_cell.h - size.h) / 2))
     end
     bb:paintRect(0, px(D.bar_h), w, line(1), colour.ink)
-    DesignTokens.paintBarShadow(bb, 0, self.bar_bottom, w, px(D.shadow.h))
     if self.body and self.body.paintOver then self.body:paintOver(bb) end
 end
 
@@ -155,7 +152,7 @@ function PageScreen:setDotsOpen(open)
     self:refresh(DesignTokens.openControlRect(self.dots_cell))
 end
 
---- Repaint part of the page (the bar's shadow is repainted with it), refreshing only `rect`.
+--- Repaint part of the page, refreshing only `rect`.
 function PageScreen:refresh(rect)
     UIManager:setDirty(self, PAGE_REFRESH, rect)
 end
