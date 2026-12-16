@@ -3,8 +3,10 @@
 -- pages, a select at rest and opened, a deeper page (the sleep screen) and one two levels
 -- down, a box opened from a row, a section with the foot row chosen for lists, a made-up
 -- page with a long label and a long value, and the stock nested menu beside the page for
--- the same setting. Run by `tools/library-render.sh settings-page <library template>` as a
--- user patch; do not load it on a device.
+-- the same setting; then the Tools page, Reading statistics' page and one two levels
+-- down, More tools' page, and the stock nested Tools layer beside the page. Run by
+-- `tools/library-render.sh settings-page <library template>` as a user patch; do not load
+-- it on a device.
 --
 -- The emulator is made to report what a Kobo Clara BW reports where the menus ask (no
 -- keys, no keyboard, a grey screen, a front light with warmth, Wi-Fi, USB storage), so
@@ -361,6 +363,80 @@ for _, step in ipairs({
     function()
         sideBySide("30-stock-nested-and-the-page", grabs["21-stock-nested-back-to-exit"], grabs["15-select-opened"])
         sideBySide("31-the-sections-both-screens", grabs["02-settings-page"], grabs["03-settings-page-second-screen"])
+    end,
+}) do table.insert(steps, step) end
+
+-- The Tools page (the file browser menu's Tools tab as one page, ui/settingspage.lua
+-- `showPlace`): the page, Reading statistics' page and one two levels down, More tools'
+-- page, and the stock nested Tools layer beside the page.
+local function toolsPage()
+    local tools = home().tools_page
+    local page = tools and tools.rows_page
+    while page and page.child and not page.child.closed do page = page.child end
+    return page
+end
+local function toolsRow(page, label)
+    for i, row in ipairs(page.rows) do
+        if row.label == label then return i end
+    end
+    error("no Tools row " .. label)
+end
+for _, step in ipairs({
+    function() tapIn(homeScreen().top_bar.cells.dots) end,
+    function() tapIn(menuRow("Tools")) end,
+    function()
+        shoot("40-tools-page")
+        local page = toolsPage()
+        local labels = {}
+        for i, row in ipairs(page.rows) do labels[i] = row.label .. " (" .. row.kind .. (row.separator and ", thick line" or "") .. ")" end
+        say("the Tools page: title", page.page.title, "bare chevron", page.page.back_home, "rows:", table.concat(labels, ", "))
+        tapRow(page, toolsRow(page, "Reading statistics"))
+    end,
+    function()
+        shoot("41-tools-reading-statistics")
+        local page = toolsPage()
+        say("Reading statistics' page:", page.page.title, "back to", page.page.back_text)
+        local deeper
+        for i, row in ipairs(page.rows) do
+            if not deeper and row.kind == "deeper" and row.enabled then deeper = i end
+        end
+        tapRow(page, deeper)
+    end,
+    function()
+        shoot("42-tools-two-levels-down")
+        local page = toolsPage()
+        say("two levels down:", page.page.title, "back to", page.page.back_text)
+        page.page:goBack()
+    end,
+    function() toolsPage().page:goBack() end,
+    function()
+        local page = toolsPage()
+        tapRow(page, toolsRow(page, "More tools"))
+    end,
+    function()
+        shoot("43-tools-more-tools")
+        local page = toolsPage()
+        local labels = {}
+        for i, row in ipairs(page.rows) do labels[i] = row.label end
+        say("More tools' page:", page.page.title, "back to", page.page.back_text, "rows:", table.concat(labels, ", "))
+        page.page:goBack()
+    end,
+    function()
+        toolsPage().page:goBack()
+    end,
+    -- The stock nested Tools layer: Home's dots as they were before the page.
+    function()
+        require("ui/settingspage").fail_place_for_test = true
+        tapIn(homeScreen().top_bar.cells.dots)
+    end,
+    function() tapIn(menuRow("Tools")) end,
+    function()
+        shoot("44-stock-nested-tools")
+        home().layered_menu:closeAll()
+        require("ui/settingspage").fail_place_for_test = nil
+    end,
+    function()
+        sideBySide("45-stock-nested-tools-and-the-page", grabs["44-stock-nested-tools"], grabs["40-tools-page"])
     end,
 }) do table.insert(steps, step) end
 

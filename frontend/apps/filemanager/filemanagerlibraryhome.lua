@@ -292,6 +292,8 @@ local FILE_BROWSER_TABS = {
 
 -- The file browser menu's tabs whose rows the Settings page holds (@{ui.settingspage}).
 local SETTINGS_TABS = { filemanager_settings = true, setting = true }
+-- The file browser menu's tab that the Tools page holds (`showToolsPage`).
+local TOOLS_TAB = "tools"
 -- The row of Search's tab that the Settings page holds (its Lookup section).
 local SEARCH_SETTINGS = "search_settings"
 
@@ -301,9 +303,10 @@ function FileManagerLibraryHome:houseRows()
 end
 
 --[[--
-The menu tree behind the dots: Tools, Search, Last book, More, a thick line, Settings
-(which opens the Settings page, @{ui.settingspage}), then the ways out. The file browser
-menu's Display and Settings tabs, and Search's own Settings, are on the Settings page.
+The menu tree behind the dots: Tools (which opens the Tools page), Search, Last book,
+More, a thick line, Settings (which opens the Settings page, @{ui.settingspage}), then
+the ways out. The file browser menu's Display and Settings tabs, and Search's own
+Settings, are on the Settings page; its Tools tab is the Tools page (`toolsMenuItems`).
 
 Once the Settings page has failed to show (`settings_failed`), or while
 `SettingsPage.fail_for_test` is set, the tree is as it was before the page: the file
@@ -315,7 +318,7 @@ function FileManagerLibraryHome:menuItems()
     local titles = {}
     for k, v in pairs(LayeredMenu.TAB_TITLES) do titles[k] = v end
     for k, v in pairs(FILE_BROWSER_TABS) do titles[k] = v end
-    local items = LayeredMenu.itemsFromTabs(menu.tab_item_table, titles)
+    local items = self:toolsMenuItems(LayeredMenu.itemsFromTabs(menu.tab_item_table, titles))
     local page_ok = not self.settings_failed and UnifiedInterface.try("the Settings page", function()
         SettingsPage.check()
         return true
@@ -334,6 +337,67 @@ function FileManagerLibraryHome:menuItems()
         end
     end
     return WaysOut.appendTo(items)
+end
+
+--[[--
+`items` (the tabs' rows) with Tools as a row that opens the Tools page
+(@{ui.settingspage}, `showPlace`) in place of its layers. Once the page has failed to
+show (`tools_failed`), or while `SettingsPage.fail_place_for_test` is set, Tools keeps
+its layers.
+]]
+function FileManagerLibraryHome:toolsMenuItems(items)
+    local page_ok = not self.tools_failed and UnifiedInterface.try("the Tools page", function()
+        return SettingsPage.checkPlace()
+    end)
+    if not page_ok then return items end
+    for k, item in ipairs(items) do
+        local tab = item.sub_item_table
+        if tab and tab.id == TOOLS_TAB then
+            items[k] = {
+                text = item.text,
+                chevron = true,
+                separator = item.separator,
+                callback = function() self:showToolsPage() end,
+            }
+        end
+    end
+    return items
+end
+
+--[[--
+The Tools page (@{ui.settingspage}, `showPlace`): the file browser menu's Tools tab, one
+page over Home, its rows at full width in stock's order. The dots' menu closes first. If
+the page cannot be built, the dots' menu opens again with Tools as its layers.
+]]
+function FileManagerLibraryHome:showToolsPage()
+    local screen, anchor = self.menu_screen or self.screen, self.menu_anchor
+    if self.layered_menu then self.layered_menu:closeAll() end
+    if self.tools_page then return end
+    local from_list = screen ~= nil and screen == self.list
+    UnifiedInterface.try("showing the Tools page", function()
+        self.tools_page = SettingsPage.showPlace{
+            ui = self.ui,
+            title = LayeredMenu.TAB_TITLES.tools,
+            items = function()
+                local menu = self.ui.menu
+                if not menu.tab_item_table then menu:setUpdateItemTable() end
+                for _, tab in ipairs(menu.tab_item_table) do
+                    if tab.id == TOOLS_TAB then return tab end
+                end
+                return {}
+            end,
+            back_text = from_list and self.list.title or nil,
+            on_close = function()
+                self.tools_page = nil
+                self.stale = true
+            end,
+        }
+    end, function()
+        if self.tools_page and self.tools_page.page then UIManager:close(self.tools_page.page) end
+        self.tools_page = nil
+        self.tools_failed = true
+        if screen and UIManager:isWidgetShown(screen) then self:showMenu(anchor, screen) end
+    end)
 end
 
 -- The dots' rows with the Settings page: `items` (the tabs' rows) less Display and

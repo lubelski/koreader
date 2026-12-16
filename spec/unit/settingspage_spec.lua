@@ -117,6 +117,7 @@ describe("Settings page", function()
 
     after_each(function()
         SettingsPage.fail_for_test = nil
+        SettingsPage.fail_place_for_test = nil
         closeAll()
         if FileManager.instance then
             FileManager.instance.libraryhome:close()
@@ -594,6 +595,169 @@ describe("Settings page", function()
         end)
     end)
 
+    describe("the Tools page", function()
+        local function toolsTab(fm)
+            if not fm.menu.tab_item_table then fm.menu:setUpdateItemTable() end
+            for _, tab in ipairs(fm.menu.tab_item_table) do
+                if tab.id == "tools" then return tab end
+            end
+        end
+
+        local function openTools(fm)
+            itemNamed(fm.libraryhome:menuItems(), "Tools").callback()
+            return fm.libraryhome.tools_page
+        end
+
+        it("is a row of Home's menu with a chevron, in the Tools layer's place", function()
+            local fm = startHome()
+            local items = fm.libraryhome:menuItems()
+            local tools = items[1]
+            assert.are.equal("Tools", tools.text)
+            assert.is_true(tools.chevron)
+            assert.is_nil(tools.sub_item_table)
+            assert.are.equal("action", require("ui/widget/menulayerrow").kindOf(tools))
+            -- The stock tab is as it was.
+            assert.is_true(#toolsTab(fm) > 0)
+        end)
+
+        it("opens over Home, titled Tools, with a bare chevron, and goes back", function()
+            local fm = startHome()
+            local tools = openTools(fm)
+            assert.is_not_nil(tools)
+            assert.are.equal(tools.page, topWidget())
+            assert.are.equal("Tools", tools.page.title)
+            assert.is_true(tools.page.back_home)
+            assert.are.equal(px(52), tools.rows_page.list.row_h)
+            tools.page:goBack()
+            assert.is_nil(fm.libraryhome.tools_page)
+            assert.are.equal(fm.libraryhome.screen, topWidget())
+        end)
+
+        it("holds the Tools tab's entries, in stock's order, with stock's separators", function()
+            local fm = startHome()
+            local tools = openTools(fm)
+            local tab = toolsTab(fm)
+            assert.are.equal(#tab, #tools.rows_page.rows)
+            for i, item in ipairs(tab) do
+                assert.are.equal(item, tools.rows_page.rows[i].item)
+                assert.are.equal(item.separator and true or false, tools.rows_page.rows[i].separator)
+            end
+        end)
+
+        it("loses nothing a reader can reach under Tools", function()
+            local fm = startHome()
+            local tools = openTools(fm)
+            local model = tools.model
+            local function lost(change)
+                if change then change() end
+                local nodes = {}
+                for i, row in ipairs(tools.rows_page.rows) do nodes[i] = row.node end
+                local reached = model:reachableFrom(nodes)
+                local out = {}
+                local stock = model:stockItemsUnder({ sub_item_table = toolsTab(fm) })
+                for _, entry in ipairs(stock) do
+                    if not reached[entry.item] then table.insert(out, entry.path) end
+                end
+                return out, #stock
+            end
+            local out, n = lost()
+            assert.are.same({}, out)
+            assert.is_true(n > 50)
+            -- The walk sees a loss: a page that drops a row loses it.
+            local pageRows = model.pageRows
+            local dropped = lost(function()
+                model.pageRows = function(this, node)
+                    local rows = pageRows(this, node)
+                    if SettingsModel.labelOf(node.item) == "More tools" then table.remove(rows, 1) end
+                    return rows
+                end
+            end)
+            model.pageRows = pageRows
+            assert.is_true(#dropped >= 1)
+            assert.is_truthy(dropped[1]:match("^ > More tools > "))
+        end)
+
+        it("shows a row a plug-in adds to Tools", function()
+            local fm = startHome()
+            local tab = toolsTab(fm)
+            local added = { text = "A plug-in's tool", callback = function() end }
+            table.insert(tab, added)
+            local tools = openTools(fm)
+            local rows = tools.rows_page.rows
+            assert.are.equal(added, rows[#rows].item)
+            table.remove(tab)
+        end)
+
+        it("an action row runs its item", function()
+            local fm = startHome()
+            local tab = toolsTab(fm)
+            local ran
+            table.insert(tab, 1, { text = "An action", callback = function(touchmenu_instance)
+                ran = touchmenu_instance
+            end })
+            local tools = openTools(fm)
+            tapRow(tools.rows_page, 1)
+            table.remove(tab, 1)
+            assert.is_not_nil(ran)
+            assert.is_function(ran.updateItems)
+            assert.are.equal(tools.page, topWidget())
+        end)
+
+        it("opens a deeper page and one two levels down, each named for its row, and back", function()
+            local fm = startHome()
+            local tools = openTools(fm)
+            local page = tools.rows_page
+            local more
+            for i, row in ipairs(page.rows) do
+                if row.label == "More tools" then more = i end
+            end
+            tapRow(page, more)
+            local first = page.child
+            assert.are.equal(first.page, topWidget())
+            assert.are.equal("More tools", first.page.title)
+            assert.are.equal("Tools", first.page.back_text)
+            local deeper
+            for i, row in ipairs(first.rows) do
+                if row.kind == "deeper" and not deeper then deeper = i end
+            end
+            assert.is_not_nil(deeper)
+            local label = first.rows[deeper].label
+            tapRow(first, deeper)
+            local second = first.child
+            assert.are.equal(second.page, topWidget())
+            assert.are.equal(label, second.page.title)
+            assert.are.equal("More tools", second.page.back_text)
+            second.page:goBack()
+            assert.are.equal(first.page, topWidget())
+            first.page:goBack()
+            assert.are.equal(page.page, topWidget())
+        end)
+
+        it("falls back to the Tools layer when the page cannot be built", function()
+            local fm = startHome()
+            SettingsPage.fail_place_for_test = true
+            local tools = fm.libraryhome:menuItems()[1]
+            assert.are.equal("Tools", tools.text)
+            assert.are.equal(toolsTab(fm), tools.sub_item_table)
+            -- The Settings row is not affected.
+            assert.is_true(itemNamed(fm.libraryhome:menuItems(), "Settings").chevron)
+        end)
+
+        it("a tap on Tools that fails opens the menu again, with the Tools layer", function()
+            local fm = startHome()
+            local screen = fm.libraryhome.screen
+            fm.libraryhome:showMenu(screen.top_bar.cells.dots, screen)
+            local row = itemNamed(fm.libraryhome.layered_menu.layers[1].item_table, "Tools")
+            SettingsPage.fail_place_for_test = true
+            row.callback()
+            assert.is_nil(fm.libraryhome.tools_page)
+            local again = fm.libraryhome.layered_menu
+            assert.is_not_nil(again)
+            assert.are.equal(toolsTab(fm), again.layers[1].item_table[1].sub_item_table)
+            again:closeAll()
+        end)
+    end)
+
     describe("with the new interface off", function()
         it("leaves the stock menu as it was", function()
             UnifiedInterface.setEnabled(false)
@@ -617,6 +781,15 @@ describe("Settings page", function()
             local model = SettingsModel.new(fm.menu, fm.libraryhome:houseRows())
             model:reachable()
             for _, section in ipairs(model:allSections()) do model:countSection(section) end
+            -- And the Tools tab, walked as the Tools page walks it.
+            local unsorted = SettingsModel.unsorted()
+            for _, tab in ipairs(fm.menu.tab_item_table) do
+                if tab.id == "tools" then
+                    local nodes = {}
+                    for i, item in ipairs(tab) do nodes[i] = { item = item } end
+                    unsorted:reachableFrom(nodes)
+                end
+            end
             assert.are.same(before, snapshot())
             assert.is_nil(fm.libraryhome.screen)
         end)

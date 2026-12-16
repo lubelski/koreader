@@ -447,13 +447,26 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   `spec/unit/settingspage_spec.lua`, which also walks the stock trees, as the emulator
   and as a Clara BW (Device stubbed), to prove nothing is lost.
 
+- The Tools page: `SettingsPage.showPlace` (`frontend/ui/settingspage.lua`), opened by
+  the Tools row of Home's dots in place of the Tools layers
+  (`FileManagerLibraryHome:toolsMenuItems`, `showToolsPage`). One page of the file
+  browser menu's Tools tab, read afresh on every refresh, in stock's order with stock's
+  separators, as the Settings page's full-width rows and run the same way (`RowsPage`);
+  deeper rows open pages named for them, as far as stock nests. It needs no sort: its
+  model is `SettingsModel.unsorted()`, which places and leaves off nothing. A place is
+  any tab: pass `title` and `items` (a function returning the tab). If it cannot be built
+  (`SettingsPage.fail_place_for_test`, or it throws at the tap: `tools_failed`), Tools
+  keeps its layers. Specs: the "Tools page" part of `spec/unit/settingspage_spec.lua`,
+  whose walk (`stockItemsUnder`, `reachableFrom`) proves nothing under Tools is lost.
+
 `tools/library-render.sh settings-page` (scenes in `tools/settingspage-render.lua`) draws
 Home's dots, the Settings page and its second screen, each section's page, a select at
 rest and opened (checking nothing outside its control and menu moves, and closing
 restores the page), the sleep screen's page and one two levels down, a box from a row,
 the Light row's light box, Library with the foot row, a made-up page of long labels and
 values, and the stock nested menu for the same setting (`21-`, side by side with the page
-in `30-`). It stubs the device as a Clara BW where the menus ask, and prints each section's
+in `30-`); then the Tools page (`40-`), Reading statistics' page and one two levels down,
+More tools' page, and the stock nested Tools layer beside the page (`44-`, `45-`). It stubs the device as a Clara BW where the menus ask, and prints each section's
 rows and counts to `checks.txt`.
 
 `tools/library-render.sh keyboard` (scenes in `tools/keyboard-render.lua`) types into a

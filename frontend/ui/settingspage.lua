@@ -63,6 +63,7 @@ local D = {
 
 local SettingsPage = {
     fail_for_test = nil,
+    fail_place_for_test = nil, -- makes `showPlace` (the Tools page) throw
 }
 SettingsPage.D = D
 
@@ -502,6 +503,51 @@ back there (@{apps.filemanager.filemanagerlibraryhome}).
 ]]
 function SettingsPage.check()
     if SettingsPage.fail_for_test then error("made to fail by a test") end
+    return true
+end
+
+--[[--
+A place: one page of a stock menu tab's rows, in stock's order, at full width, with no
+sections, hints or counts (the Tools page). Its rows run as a section's do, and a row
+that goes deeper opens a page named for it with the place's title small above; pages
+nest as far as stock's menus do. `o`: `ui`, `title`, `items` (a function returning the
+tab's item table, read again on every refresh, so a row a plug-in adds shows),
+`back_text` and `back_home` (Home by default), `on_close`. Throws if it cannot be built.
+Returns the page's state; its page of rows is `rows_page`.
+]]
+function SettingsPage.showPlace(o)
+    if SettingsPage.fail_place_for_test then error("made to fail by a test") end
+    local self = setmetatable({ ui = o.ui, on_close = o.on_close, model = SettingsModel.unsorted() },
+        { __index = SettingsPage })
+    local back_home = o.back_home
+    if back_home == nil then back_home = not o.back_text end
+    self.rows_page = RowsPage.new{
+        settings = self,
+        title = o.title,
+        back_text = o.back_text or "",
+        back_home = back_home,
+        nodes = function()
+            local nodes = {}
+            for _, item in ipairs(o.items()) do
+                if type(item) == "table" then table.insert(nodes, { item = item }) end
+            end
+            return nodes
+        end,
+        on_back = function() if self.on_close then self.on_close() end end,
+    }
+    self.page = self.rows_page.page
+    self.rows_page.page.onCloseWidget = function(this)
+        PageScreen.onCloseWidget(this)
+        self.rows_page.closed = true
+        self.closed = true
+    end
+    self.rows_page:show()
+    return self
+end
+
+--- Whether Home's dots should offer a place: throws where `showPlace` is made to fail.
+function SettingsPage.checkPlace()
+    if SettingsPage.fail_place_for_test then error("made to fail by a test") end
     return true
 end
 
