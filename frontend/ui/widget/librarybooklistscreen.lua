@@ -24,7 +24,12 @@ switches between the two (`setLayout`). Both layouts page on the same scroll lis
 
 The rows scroll a page at a time with the house scroll bar: the list is a
 @{ui.widget.scrolllist} with this screen's row painter, so the paging, the thin bar at
-rest and the wider control in use are the contents page's own. While a book's actions
+rest and the wider control in use are the contents page's own; with the foot row chosen
+instead (the setting "Lists"), the list's rows are 80 tall, so seven still fit above it.
+Where a page leaves room
+under its last whole row and more books follow, the next row (the next page's first)
+shows there, cut off at the list's lower edge, without dots; a tap on it turns the page.
+The last page leaves the room white. While a book's actions
 are open, only its dots are marked, as an open control in a bar is
 (`DesignTokens.paintOpenControl`).
 
@@ -75,6 +80,7 @@ local D = {
     rule_y = 116,
     rows = {
         top = 122, h = 82, per_page = 7,
+        foot_row_h = 80,                         -- with the foot row (a setting): seven still fit above it
         cover = { x = 20, dy = 6, w = 46, h = 68 },
         text_x = 82,
         title = { size = 16, dy = baselineOf(12, 16) },
@@ -205,21 +211,29 @@ function LibraryBookListScreen:buildList(first)
     local rect = Geom:new{ x = 0, y = px(D.rule_y) + line(1), w = self.dimen.w }
     rect.h = self.dimen.h - rect.y
     local options = {
-        paint_row = function(bb, book, _row_rect, i)
+        paint_row = function(bb, book, _row_rect, i, cut)
             local slot = i - self.list.first + 1
-            if self.layout == "grid" then self:paintCell(bb, slot, book) else self:paintRow(bb, slot, book) end
+            if self.layout == "grid" then self:paintCell(bb, slot, book, cut) else self:paintRow(bb, slot, book, cut) end
         end,
+        -- The next row, cut off under the page's last whole row: a book in the list, a row of covers in the grid.
+        cut_row = self.layout == "grid" and D.grid.columns or 1,
         on_scroll = function() self:loadCovers() end,
         -- A book's dots win over the bar's strip where the two overlap.
         row_keeps = function(pos) return self:dotsSlotAt(pos) ~= nil end,
+        foot_row = ScrollList.footRowChosen(),
     }
     if self.layout == "grid" then
         options.per_page = D.grid.per_page
         options.slot_rect = function(slot) return self:cellRect(slot) end
     else
-        options.row_h = px(D.rows.h)
+        options.row_h = px(options.foot_row and D.rows.foot_row_h or D.rows.h)
         options.top_pad = px(D.rows.top) - rect.y
         options.per_page = D.rows.per_page
+        if options.foot_row then
+            -- Seven as drawn; fewer on a screen shorter than the design, so none reaches under the foot row.
+            local room = rect.y + rect.h - px(ScrollList.D.foot.h) - px(D.rows.top)
+            options.per_page = math.max(1, math.min(D.rows.per_page, math.floor(room / options.row_h)))
+        end
     end
     self.list = ScrollList.new(self.shown or {}, function(i, pos) self:tapRow(i, pos) end, options)
     self.list.first = first or 1
@@ -236,6 +250,15 @@ function LibraryBookListScreen:setLayout(layout)
     if layout ~= "grid" then layout = "list" end
     if layout == self.layout then return end
     self.layout = layout
+    self:buildList(self.list.first)
+    self:loadCovers()
+    UIManager:setDirty(self, "ui", self.list.rect)
+end
+
+--- The setting "Lists" may have changed: turn pages with the scroll bar or the foot row,
+-- as it now says, keeping the first book that was on screen.
+function LibraryBookListScreen:pagingChanged()
+    if (self.list.foot ~= nil) == ScrollList.footRowChosen() then return end
     self:buildList(self.list.first)
     self:loadCovers()
     UIManager:setDirty(self, "ui", self.list.rect)
@@ -292,7 +315,15 @@ function LibraryBookListScreen:pageBooks()
     return books
 end
 
--- Covers for the books on this page only. In the grid, a cover's border is one screen
+--- The books of the cut row under this page (the next page's first row), in slot order
+-- after the page's own: none on the last page.
+function LibraryBookListScreen:cutBooks()
+    local books = {}
+    for _, i in ipairs(self.list:cutItems()) do table.insert(books, self.shown[i]) end
+    return books
+end
+
+-- Covers for the books on this page and in the cut row under it only. In the grid, a cover's border is one screen
 -- pixel, with the book's spine, a thicker line, down its left side.
 function LibraryBookListScreen:loadCovers()
     self:freeCovers()
@@ -302,7 +333,9 @@ function LibraryBookListScreen:loadCovers()
         r = D.grid.cover
         edges = { left = px(r.spine), top = 1, right = 1, bottom = 1 }
     end
-    for i, book in ipairs(self:pageBooks()) do
+    local books = self:pageBooks()
+    for _, book in ipairs(self:cutBooks()) do table.insert(books, book) end
+    for i, book in ipairs(books) do
         local bb = self.actions and self.actions.cover and self.actions.cover(book.file)
         self.covers[i] = { bb = bb, box = LibraryPieces.coverBox(bb, px(r.w), px(r.h), edges) }
     end
@@ -663,7 +696,7 @@ function LibraryBookListScreen.progressText(book)
     return ""
 end
 
-function LibraryBookListScreen:paintRow(bb, slot, book)
+function LibraryBookListScreen:paintRow(bb, slot, book, cut)
     local r = D.rows
     local row = self:rowRect(slot)
     if book.opening then
@@ -694,8 +727,12 @@ function LibraryBookListScreen:paintRow(bb, slot, book)
         widget:free()
     end
     -- While its actions are open, the dots alone are marked, as an open control in a bar.
-    self:paintDots(bb, slot, book)
-    bb:paintRect(px(r.rule_x), row.y + row.h, px(D.right) - px(r.rule_x), line(1), colour.rule)
+    -- The cut of the next row has none: a tap there turns the page.
+    if not cut then self:paintDots(bb, slot, book) end
+    -- The last row on a page over the foot row has no rule: the foot row's line follows it.
+    if not (self.list.foot and self.list:scrolls() and slot == self.list.per_page) then
+        bb:paintRect(px(r.rule_x), row.y + row.h, px(D.right) - px(r.rule_x), line(1), colour.rule)
+    end
 end
 
 --[[--
@@ -703,7 +740,7 @@ A book in the grid: its cover, then its title (up to two lines, cut with "…"),
 the foot line: the meter, or "New", at the left, and the book's dots at the right,
 ending at the cover's right edge. Opening, it is grey all round, as on the home.
 ]]
-function LibraryBookListScreen:paintCell(bb, slot, book)
+function LibraryBookListScreen:paintCell(bb, slot, book, cut)
     local g = D.grid
     local x, y = gridCover(slot)
     if book.opening then
@@ -730,7 +767,7 @@ function LibraryBookListScreen:paintCell(bb, slot, book)
     else
         LibraryPieces.paintMeter(bb, px(x), foot_y, px(g.meter_w), book.status == "complete" and 1 or (book.percent or 0))
     end
-    self:paintDots(bb, slot, book)
+    if not cut then self:paintDots(bb, slot, book) end
 end
 
 -- A book's dots: grey, or an open control with the dots in ink while its actions are up.
