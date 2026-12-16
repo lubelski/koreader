@@ -36,8 +36,7 @@ describe("Home's body", function()
     end
 
     -- A Home on its own, with placeholder books, that records what a tap asks for.
-    local function home(o)
-        o = o or {}
+    local function home()
         local asked = {}
         local screen = LibraryHomeScreen:new{
             content = { now = book(1), recent = { book(2), book(3), book(4), book(5) }, counts = { all_books = 20 } },
@@ -65,15 +64,6 @@ describe("Home's body", function()
             end
         end
         return true
-    end
-
-    -- The kinds (and row ids) of the blocks on page `k`.
-    local function kinds(screen, k)
-        local out = {}
-        for _, p in ipairs(screen:placed(k)) do
-            table.insert(out, p.block.kind == "row" and p.block.row.id or p.block.kind)
-        end
-        return out
     end
 
     describe("its rows", function()
