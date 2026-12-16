@@ -214,7 +214,7 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   reader's own `ToggleNightMode` event, as the stock menu's row does. The automatic
   warmth plugin is not in the popover; its menu is in the stock interface.
 - Pages: `frontend/ui/widget/pagescreen.lua`, a full screen that comes from somewhere
-  (a chevron and the name of the place it goes back to, the title centred, no battery
+  (a chevron, the name of the place it goes back to small above the title, no battery
   or clock), and `frontend/ui/widget/scrolllist.lua`, a body for it: rows that scroll
   a page at a time, with the thin scroll bar at rest and the wider control in use.
   `frontend/ui/contentspage.lua` puts the book's contents on them; the bars' contents
@@ -222,6 +222,17 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   `ScrollList.new(rows, on_select, { row_h, top_pad, per_page, paint_row, on_scroll })`,
   set `list.page` to an object with `refresh(rect)`, call `layout(rect)`, and pass it
   the gestures (the book list does this).
+- The way back header: `frontend/ui/widget/waybackheader.lua` draws the left part of
+  every bar with a way back, a page's and a book list's (`LibraryTopBar` with
+  `show_back`): the chevron at x 17, the name of the place back goes to (regular 12,
+  baseline `baselineOf(11, 12)`) above the title (bold 18, `baselineOf(27, 18)`), both
+  from x 44, each cut on its own at the bar's `right` (the first control of the right
+  end less 8; a page without dots runs to 516). The way back (`back_cell`) is the bar's
+  full height from x 0 to 12 past the name, at least to x 40, never past `stop`. Home's
+  bar has no header. A book list's name comes from its source (`back_text`: Home's
+  `LibraryHomeScreen.TITLE`, or `LibraryBookSources.COLLECTIONS_TITLE`); the
+  Collections page is titled through the list style's `pageTitle`. Developer mode's
+  "Small line in capitals" is read when a header is made. Specs: `spec/unit/waybackheader_spec.lua`.
 - Long values and long arrange lists: `frontend/ui/widget/pagetakeovers.lua` turns a
   stock `KeyValuePage` that the modal of values does not take (long, or with rows that
   can be tapped) into a `PageScreen` of values, and a `SortWidget` too long for the
@@ -464,6 +475,15 @@ page as it first was, pixel for pixel: no row marked), a one-book, a two-book an
 empty collection, and eleven collections with the scroll control and the second page.
 Collections are added in memory only. `30-` is the generic page beside the new one. The
 `lists` set's collections frames now show this page.
+
+`tools/library-render.sh way-back-header` (scenes in `tools/waybackheader-render.lua`)
+draws Home, All books, History, the Collections page, Gothic, a collection with a long name
+(in memory only), Advanced settings, a long text page and Frankenstein's contents, then,
+with developer mode on, the contents' bar with the small line in capitals (`10-` puts the
+two bars one under the other). Its checks: each way back lands where it says, the
+title's baseline is the same on every page, and capitals change nothing under the small
+line. `renders/` is ignored by git: to see what a change does to the
+other sets, run them on `master` in a detached worktree too and compare the PNGs.
 
 `tools/library-render.sh reader-taps` opens the "reading now" book, finds its page of
 contents links, draws the rails over it as a diagram (`02-the-rails-...`, made for the

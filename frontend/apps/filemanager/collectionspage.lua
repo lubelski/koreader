@@ -20,6 +20,8 @@ its dots hold.
   collections…" (the stock dialog's three), and "Find…" when the list scrolls.
 * A row the list is brought back to (coming back from a collection's books, or a
   collection just made) is shown, and not marked: nothing is open there.
+* The page's title is "Collections", without the stock title's count: the rows are
+  there to be counted. A collection's books name it so on their way back.
 
 Used only in the file browser with the new interface on, and not for the list that
 asks for a choice (putting a book into collections, with check marks): that one keeps
@@ -100,6 +102,11 @@ end
 function CollectionsPage:adopt(page)
     if CollectionsPage.fail_for_test then error("made to fail by a test") end
     self.page = page
+end
+
+--- The page's title, for the stock list's "Collections (N)".
+function CollectionsPage:pageTitle()
+    return LibraryBookSources.COLLECTIONS_TITLE
 end
 
 function CollectionsPage:rowHeight()
