@@ -56,14 +56,25 @@ A layer.
 @param o table: `menu` (the LayeredMenu), `item_table`, `title`, `width` (screen px),
   `item_table_stack` (the item tables of the layers under it), `opener` (the row
   index in the parent layer that opened it, if any), `head` (optional: the head's
-  cells, `{ { icon, text, enabled }, ... }`, drawn in place of the title).
+  cells, `{ { icon, text, enabled }, ... }`, drawn in place of the title), `untitled`
+  (optional: no title bar, the rows start at the box's top; a first layer is untitled
+  when its menu is).
 ]]
 function MenuLayer.new(o)
     local layer = setmetatable(o, MenuLayer)
     layer.page = layer.page or 1
     layer.w = o.width
-    -- Where the rows start, under the title or the head and its line.
-    layer.rows_top = layer.head and px(D.head.h) + line(D.head.rule) or px(D.rows_top)
+    if layer.untitled == nil then
+        layer.untitled = (o.menu and o.menu.untitled and not o.opener and not layer.head) and true or false
+    end
+    -- Where the rows start, under the title or the head and its line, or at the top.
+    if layer.head then
+        layer.rows_top = px(D.head.h) + line(D.head.rule)
+    elseif layer.untitled then
+        layer.rows_top = 0
+    else
+        layer.rows_top = px(D.rows_top)
+    end
     return layer
 end
 
@@ -343,7 +354,7 @@ function MenuLayer:paintTo(bb)
 
     if self.head then
         self:paintHead(bb)
-    else
+    elseif not self.untitled then
         -- Title bar.
         local title = self.title_widget
         title:paintTo(bb, x + math.floor((w - title:getWidth()) / 2), y + px(D.title_baseline) - title:getBaseline())
@@ -419,7 +430,7 @@ function MenuLayer:paintPager(bb)
     bb:paintRect(self.x + inset, last_rect.y, self.w - 2 * inset, line(D.hairline), colour.ink)
     -- Track: a hairline, with a block for the part in view.
     local track_x = self.x + self.w - px(D.track_right)
-    local band = self.head and px(D.head.h) or px(D.title_h)
+    local band = self.head and px(D.head.h) or (self.untitled and 0 or px(D.title_h))
     local top, bottom = self.y + band + px(D.track_pad), self.y + self.h - px(D.track_pad)
     bb:paintRect(track_x, top, line(D.track_w), bottom - top, colour.ink)
     local n = #self.item_table
