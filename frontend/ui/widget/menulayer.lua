@@ -46,18 +46,28 @@ A layer.
 
 @param o table: `menu` (the LayeredMenu), `item_table`, `title`, `width` (screen px),
   `item_table_stack` (the item tables of the layers under it), `opener` (the row
-  index in the parent layer that opened it, if any).
+  index in the parent layer that opened it, if any), `untitled` (optional: no title
+  bar, the rows start at the box's top; a first layer is untitled when its menu is).
 ]]
 function MenuLayer.new(o)
     local layer = setmetatable(o, MenuLayer)
     layer.page = layer.page or 1
     layer.w = o.width
+    if layer.untitled == nil then
+        layer.untitled = (o.menu and o.menu.untitled and not o.opener) and true or false
+    end
     return layer
 end
 
---- Height in screen px for `n` rows, without paging.
-function MenuLayer.heightFor(n)
-    return px(D.rows_top) + n * px(MenuLayerRow.HEIGHT) + px(D.bottom_pad)
+--- Where the rows start, below the box's top: under the title bar, or at the top.
+function MenuLayer:rowsTop()
+    return self.untitled and 0 or px(D.rows_top)
+end
+
+--- Height in screen px for `n` rows, without paging (`rows_top`: screen px above the
+-- rows, the title bar's by default).
+function MenuLayer.heightFor(n, rows_top)
+    return (rows_top or px(D.rows_top)) + n * px(MenuLayerRow.HEIGHT) + px(D.bottom_pad)
 end
 
 --- Whether some row is taller than the usual (a slider): then the layer never pages.
@@ -69,8 +79,8 @@ function MenuLayer:hasTallRows()
 end
 
 function MenuLayer:naturalHeight()
-    if not self:hasTallRows() then return MenuLayer.heightFor(#self.item_table) end
-    local h = px(D.rows_top) + px(D.bottom_pad)
+    if not self:hasTallRows() then return MenuLayer.heightFor(#self.item_table, self:rowsTop()) end
+    local h = self:rowsTop() + px(D.bottom_pad)
     for _, item in ipairs(self.item_table) do h = h + px(MenuLayerRow.heightOf(item)) end
     return h
 end
@@ -84,7 +94,7 @@ strips keep their room on every page, so rows keep their places from page to pag
 function MenuLayer:fitTo(max_h)
     local n = #self.item_table
     local row_h = px(MenuLayerRow.HEIGHT)
-    local fits = math.floor((max_h - px(D.rows_top) - px(D.bottom_pad)) / row_h)
+    local fits = math.floor((max_h - self:rowsTop() - px(D.bottom_pad)) / row_h)
     self.offsets = nil
     if self:hasTallRows() then
         -- Rows of more than one height (a slider): laid out one under another, never
@@ -97,7 +107,7 @@ function MenuLayer:fitTo(max_h)
         end
         self.paged, self.slots, self.per_page = false, n, n
         self.shown_count, self.page_count, self.page = n, 1, 1
-        self.h = px(D.rows_top) + top + px(D.bottom_pad)
+        self.h = self:rowsTop() + top + px(D.bottom_pad)
         self:buildRows()
         return
     end
@@ -108,7 +118,7 @@ function MenuLayer:fitTo(max_h)
     else
         self.paged = true
         -- A strip at each end, and whole rows between them.
-        local room = max_h - px(D.rows_top) - px(D.bottom_pad) - 2 * px(D.pager_h)
+        local room = max_h - self:rowsTop() - px(D.bottom_pad) - 2 * px(D.pager_h)
         self.per_page = math.max(1, math.floor(room / row_h))
         self.slots = self.per_page + 2
     end
@@ -116,9 +126,9 @@ function MenuLayer:fitTo(max_h)
     self.page_count = math.max(1, math.ceil(n / math.max(1, self.per_page)))
     self.page = math.max(1, math.min(self.page, self.page_count))
     if self.paged then
-        self.h = px(D.rows_top) + 2 * px(D.pager_h) + self.per_page * row_h + px(D.bottom_pad)
+        self.h = self:rowsTop() + 2 * px(D.pager_h) + self.per_page * row_h + px(D.bottom_pad)
     else
-        self.h = MenuLayer.heightFor(self.slots)
+        self.h = MenuLayer.heightFor(self.slots, self:rowsTop())
     end
     self:buildRows()
 end
@@ -152,9 +162,9 @@ end
 
 function MenuLayer:slotRect(slot)
     if self.offsets then
-        return Geom:new{ x = self.x, y = self.y + px(D.rows_top) + self.offsets[slot], w = self.w, h = self.heights[slot] }
+        return Geom:new{ x = self.x, y = self.y + self:rowsTop() + self.offsets[slot], w = self.w, h = self.heights[slot] }
     end
-    local top, row_h = self.y + px(D.rows_top), px(MenuLayerRow.HEIGHT)
+    local top, row_h = self.y + self:rowsTop(), px(MenuLayerRow.HEIGHT)
     if self.paged then
         -- The first and last places are the strips that turn the page.
         local pager_h = px(D.pager_h)
@@ -209,7 +219,7 @@ end
 --- What is at `pos`: "title", "earlier" or "later" (a paged layer's strips), or "row"
 -- with the item index.
 function MenuLayer:hit(pos)
-    local rows_top = self.y + px(D.rows_top)
+    local rows_top = self.y + self:rowsTop()
     if pos.y < rows_top then return "title" end
     if self.offsets then
         for i = #self.offsets, 1, -1 do
@@ -264,9 +274,11 @@ function MenuLayer:paintTo(bb)
     if self.caret then self:paintCaret(bb, bw) end
 
     -- Title bar.
-    local title = self.title_widget
-    title:paintTo(bb, x + math.floor((w - title:getWidth()) / 2), y + px(D.title_baseline) - title:getBaseline())
-    bb:paintRect(x + bw, y + px(D.title_h), w - 2 * bw, line(1), colour.ink)
+    if not self.untitled then
+        local title = self.title_widget
+        title:paintTo(bb, x + math.floor((w - title:getWidth()) / 2), y + px(D.title_baseline) - title:getBaseline())
+        bb:paintRect(x + bw, y + px(D.title_h), w - 2 * bw, line(1), colour.ink)
+    end
 
     -- Rows: fill for an active row, then the rules between rows, then the rows.
     local first = self:firstIndex()
@@ -337,7 +349,7 @@ function MenuLayer:paintPager(bb)
     bb:paintRect(self.x + inset, last_rect.y, self.w - 2 * inset, line(D.hairline), colour.ink)
     -- Track: a hairline, with a block for the part in view.
     local track_x = self.x + self.w - px(D.track_right)
-    local top, bottom = self.y + px(D.title_h) + px(D.track_pad), self.y + self.h - px(D.track_pad)
+    local top, bottom = self.y + (self.untitled and 0 or px(D.title_h)) + px(D.track_pad), self.y + self.h - px(D.track_pad)
     bb:paintRect(track_x, top, line(D.track_w), bottom - top, colour.ink)
     local n = #self.item_table
     local block_top = top + math.floor((bottom - top) * before / n)

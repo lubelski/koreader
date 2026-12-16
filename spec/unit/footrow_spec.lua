@@ -383,7 +383,7 @@ describe("The foot row for turning pages", function()
         end)
     end)
 
-    describe("the Lists row in Home's Display", function()
+    describe("the Lists row on the Settings page's General section", function()
         local FileManager
         local home_dir = "spec/front/unit/data"
         setup(function()
@@ -405,18 +405,22 @@ describe("The foot row for turning pages", function()
             G_reader_settings:delSetting("reading_bars_on_tap")
         end)
 
+        -- The rows of the Settings page's General section, and the file browser's Display tab.
         local function display()
-            local items = fm.libraryhome:menuItems()
+            local SettingsModel = require("ui/settingsmodel")
+            local model = SettingsModel.new(fm.menu, fm.libraryhome:houseRows())
             local tab
             for _, t in ipairs(fm.menu.tab_item_table) do
                 if t.id == "filemanager_settings" then tab = t end
             end
-            for _, item in ipairs(items) do
-                if item.text == "Display" then return item.sub_item_table, tab end
+            local rows = {}
+            for _, node in ipairs(model:section("general").rows) do
+                if node.address == "house > lists" then table.insert(rows, 1, node.item) end
             end
+            return rows, tab
         end
 
-        it("opens Display: a row of two cells, Scroll bar and Foot row, Scroll bar in force", function()
+        it("is a row of two cells, Scroll bar and Foot row, Scroll bar in force", function()
             local display_rows, tab = display()
             local lists = display_rows[1]
             assert.are.equal("Lists", lists.text)
@@ -424,9 +428,7 @@ describe("The foot row for turning pages", function()
             assert.are.equal("Scroll bar", lists.cells.choices[1].text)
             assert.are.equal("Foot row", lists.cells.choices[2].text)
             assert.are.equal("scroll_bar", lists.cells.get())
-            -- The rest of Display follows it, and the file browser's own tab is left as it was.
-            assert.are.equal(#tab + 1, #display_rows)
-            assert.are.equal(tab[1], display_rows[2])
+            -- The file browser's own tab is left as it was.
             assert.are_not.equal("Lists", tab[1].text)
         end)
 
