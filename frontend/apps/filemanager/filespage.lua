@@ -170,6 +170,7 @@ function FilesPage:show(path, opts)
     local screen = FilesScreen:new{
         title = FilesPage.TITLE,
         back_text = require("ui/widget/libraryhomescreen").TITLE,
+        back_home = true, -- the way back always goes to Home: a bare chevron
         body = self.listing,
         on_dots = function(cell) self:showPageActions(cell) end,
         on_back = function() self:backHome() end,

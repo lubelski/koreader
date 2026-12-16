@@ -143,6 +143,7 @@ describe("Files, the house page for folders and files", function()
         assert.are.equal(p.screen, topWidget())
         assert.are.equal("Files", p.screen.title)
         assert.are.equal("Home", p.screen.back_text)
+        assert.is_true(p.screen.back_home) -- a bare chevron: back goes to Home
         assert.is_nil(fm.libraryhome.screen)
         assert.are.equal(home_dir, fm.file_chooser.path)
     end)
