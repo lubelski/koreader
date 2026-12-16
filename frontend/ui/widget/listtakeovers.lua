@@ -35,7 +35,8 @@ body is a @{ui.widget.scrolllist}. So none of its callers change.
   page does (@{apps.filemanager.collectionspage}): `adopt(page)` (it may throw: the stock
   menu is built), `rowHeight()`, `paintRow(page, bb, row, rect, i)` (with
   `page:paintDots`), `actions()` (the page's dots, ahead of Find…), `reset()` (the list
-  changed or paged) and `free()`. Without one, every list is drawn as above.
+  changed or paged), `free()`, and optionally `pageTitle(title)` (the page's title for
+  the one the menu is given). Without one, every list is drawn as above.
 
 What keeps the stock widget, and why:
 
@@ -318,6 +319,7 @@ end
 
 function ListPage:setTitle(title)
     title = title or ""
+    if self.style and self.style.pageTitle then title = self.style:pageTitle(title) end
     -- Kept on the menu too, so a level it opens saves the right title to come back to.
     self.menu.title = title
     if title == self.title then return end

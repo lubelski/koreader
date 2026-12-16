@@ -484,6 +484,7 @@ function FileManagerLibraryHome:showSource(source)
     self.list_books = books
     local list = LibraryBookListScreen:new{
         title = source.title,
+        back_text = source.back_text,
         books = orderFor(source, books, filter),
         filter = filter,
         collections = collections,
