@@ -1,5 +1,6 @@
 local Geom = require("ui/geometry")
 local IconWidget = require("ui/widget/iconwidget")
+local LayoutMark = require("ui/layoutmark")
 local LeftContainer = require("ui/widget/container/leftcontainer")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local Screen = require("device").screen
@@ -92,7 +93,14 @@ function ReaderFlipping:onSetStatusLine()
     self.rolling_rendering_state_widgets = nil
 end
 
-function ReaderFlipping:paintTo(bb, x, y)
+-- Whether the page's corner shows the rerendering state. With the new interface on, the
+-- reading bars show it instead (ui/layoutmark), and the corner shows none of its icons.
+function ReaderFlipping:showsRenderingState()
+    return not LayoutMark.inBars(self.ui)
+end
+
+-- The icon the corner shows now, or nil.
+function ReaderFlipping:cornerWidget()
     local widget
     if self.ui.paging and self.view.flipping_visible then
         -- pdf page flipping or bookmark browsing mode
@@ -104,8 +112,15 @@ function ReaderFlipping:paintTo(bb, x, y)
         widget = self.long_hold_widget
     elseif self.ui.rolling and self.ui.rolling.rendering_state then
         -- epub rerendering
-        widget = self:getRollingRenderingStateIconWidget()
+        if self:showsRenderingState() then
+            widget = self:getRollingRenderingStateIconWidget()
+        end
     end
+    return widget
+end
+
+function ReaderFlipping:paintTo(bb, x, y)
+    local widget = self:cornerWidget()
     if widget then
         if self[1][1] ~= widget then
             self[1][1] = widget

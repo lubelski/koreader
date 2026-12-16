@@ -17,6 +17,7 @@ local GestureRange = require("ui/gesturerange")
 local IconWidget = require("ui/widget/iconwidget")
 local ImageWidget = require("ui/widget/imagewidget")
 local InputContainer = require("ui/widget/container/inputcontainer")
+local LayoutMark = require("ui/layoutmark")
 local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
 local T = require("ffi/util").template
@@ -64,6 +65,9 @@ local D = { -- the design, as drawn at 536 x 724
     -- Developer mode's mark: row 2, at the text column, on Aa's baseline. A control: its
     -- cell is centred on it, the width of the other controls' cells.
     dev = { size = 11 },
+    -- The layout mark (ui/layoutmark): stock's icon for the step, at the sun's size, in a
+    -- cell of its own: one cell right of DEV's while DEV shows, DEV's cell otherwise.
+    layout_mark = { w = 24, h = 24 },
     sun = { w = 24, h = 24 },
     dots = { w = 18, h = 4 },
     -- Bottom bar, with y measured from the top of the 724 tall design.
@@ -86,7 +90,7 @@ local ReadingBars = InputContainer:extend{
     waiting = nil,     -- while a book opens or closes (see ui/bookwait): true
     wait_position = nil, -- then, the book's place if known: { page, total, chapter, ticks }
     way_back_page = nil, -- a function: the page the way back returns to, or nil
-    actions = nil,     -- { back, text, light, menu, contents, dismiss, page_tap, way_back }
+    actions = nil,     -- { back, text, light, menu, contents, dev, layout, dismiss, page_tap, way_back }
 }
 
 function ReadingBars:init()
@@ -155,6 +159,7 @@ function ReadingBars:layout()
     self.dev_widget = TextWidget:new{ text = DeveloperMode.MARK, face = face(FONT_BOLD, D.dev.size), fgcolor = INK, padding = 0 }
     local mark_centre = self.text_x + math.floor(self.dev_widget:getWidth() / 2)
     self.cells.dev = Geom:new{ x = mark_centre - math.floor(cell_w / 2), y = row_top, w = cell_w, h = row_bottom - row_top }
+    self:layoutMarkCell()
 
     -- Page count: right-aligned, with room for the widest "current / total".
     self.pages_face = face(FONT_REGULAR, D.pages.size)
@@ -346,6 +351,50 @@ function ReadingBars:paintTop(bb)
         self:paintActive(bb, "dev")
         paintTextAtBaseline(bb, self.dev_widget, self.text_x, px(D.aa.baseline))
     end
+
+    -- The layout mark, while the book is being laid out again (ui/layoutmark).
+    self:paintLayoutMark(bb)
+end
+
+--[[--
+The step of the layout the mark stands for (a name in `LayoutMark.STATES`), or nil:
+no mark, and its cell takes no taps.
+]]
+function ReadingBars:layoutState()
+    if self.waiting or not self.ui then return nil end
+    local ok, state = pcall(LayoutMark.state, self.ui)
+    return ok and state or nil
+end
+
+--- The layout mark's cell, worked out again (DEV may have come or gone): also `cells.layout`.
+function ReadingBars:layoutMarkCell()
+    local dev = self.cells.dev
+    local x = dev.x
+    if self:showsMark() then x = dev.x + dev.w end
+    self.cells.layout = Geom:new{ x = x, y = dev.y, w = dev.w, h = dev.h }
+    return self.cells.layout
+end
+
+function ReadingBars:layoutMarkIcon(state)
+    self.layout_icons = self.layout_icons or {}
+    if not self.layout_icons[state] then
+        self.layout_icons[state] = IconWidget:new{ icon = LayoutMark.icon(state),
+            width = px(D.layout_mark.w), height = px(D.layout_mark.h), alpha = true }
+    end
+    return self.layout_icons[state]
+end
+
+function ReadingBars:paintLayoutMark(bb)
+    local state = self:layoutState()
+    if not state then return end
+    local cell = self:layoutMarkCell()
+    self:paintActive(bb, "layout")
+    paintCentered(bb, self:layoutMarkIcon(state), cell)
+end
+
+--- The layout stepped on: repaint the mark's cell, and nothing else.
+function ReadingBars:refreshLayoutMark()
+    self:refreshCell("layout", REFRESH_MODE)
 end
 
 function ReadingBars:paintBattery(bb)
@@ -449,11 +498,12 @@ function ReadingBars:refreshBars(widget)
     if not self.waiting then UIManager:setDirty(widget, "fast", self:pageRegion()) end
 end
 
-function ReadingBars:refreshCell(name)
+function ReadingBars:refreshCell(name, mode)
     -- "all": the bars' shadows darken what is under them, so what is under them
     -- is repainted first, or a repaint of the bars alone would darken it twice.
     -- "fast": a control is black and white, lit or not.
-    UIManager:setDirty("all", "fast", self.cells[name])
+    if name == "layout" then self:layoutMarkCell() end
+    UIManager:setDirty("all", mode or "fast", self.cells[name])
 end
 
 -- A control was tapped: light it at once, before what it opens is built and drawn.
@@ -495,6 +545,8 @@ function ReadingBars:onCloseWidget()
                              "chapter_widget", "way_back_widget", "aa_widget", "cover_widget", "dev_widget" }) do
         if self[field] then self[field]:free() end
     end
+    for _, icon in pairs(self.layout_icons or {}) do icon:free() end
+    self.layout_icons = nil
 end
 
 -- Refresh what the bars say, after the page moved under them.
@@ -516,6 +568,10 @@ end
 
 function ReadingBars:hit(name, pos)
     if name == "dev" and not self:showsMark() then return false end
+    if name == "layout" then
+        if not self:layoutState() then return false end
+        self:layoutMarkCell()
+    end
     local cell = self.cells[name]
     return cell ~= nil and cell:contains(pos)
 end
@@ -526,7 +582,7 @@ function ReadingBars:onTap(_, ges)
         self.actions.way_back()
         return true
     end
-    for _, name in ipairs({ "back", "dev", "text", "light", "menu", "contents" }) do
+    for _, name in ipairs({ "back", "dev", "layout", "text", "light", "menu", "contents" }) do
         if self:hit(name, pos) and self.actions[name] then
             if name == "light" and not Device:hasFrontlight() then return true end
             self.actions[name](name)
@@ -556,7 +612,7 @@ function ReadingBars:tapOtherControl(from, pos)
         end)
         return true
     end
-    for _, name in ipairs({ "dev", "text", "light", "menu", "contents" }) do
+    for _, name in ipairs({ "dev", "layout", "text", "light", "menu", "contents" }) do
         if name ~= from and self:hit(name, pos) and self.actions[name] then
             if name == "light" and not Device:hasFrontlight() then return true end
             UIManager:nextTick(function()
