@@ -262,8 +262,9 @@ The menu tree behind the dots: Tools, Search, Last book, More, a thick line, Set
 (which opens the Settings page, @{ui.settingspage}), then the ways out. The file browser
 menu's Display and Settings tabs, and Search's own Settings, are on the Settings page.
 
-If the Settings page cannot be built, the tree is as it was before it: the file browser
-menu's tabs, Display opening with Lists (`listsRow`), then the ways out.
+Once the Settings page has failed to show (`settings_failed`), or while
+`SettingsPage.fail_for_test` is set, the tree is as it was before the page: the file
+browser menu's tabs, Display opening with Lists (`listsRow`), then the ways out.
 ]]
 function FileManagerLibraryHome:menuItems()
     local menu = self.ui.menu
@@ -273,7 +274,7 @@ function FileManagerLibraryHome:menuItems()
     for k, v in pairs(FILE_BROWSER_TABS) do titles[k] = v end
     local items = LayeredMenu.itemsFromTabs(menu.tab_item_table, titles)
     local page_ok = not self.settings_failed and UnifiedInterface.try("the Settings page", function()
-        SettingsPage.check(menu, self:houseRows())
+        SettingsPage.check()
         return true
     end)
     if page_ok then return self:settingsMenuItems(items) end

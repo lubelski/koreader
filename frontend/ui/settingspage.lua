@@ -421,17 +421,17 @@ function SettingsPage:sectionEntries()
     return entries
 end
 
--- Count again, and repaint the rows whose counts changed.
-function SettingsPage:recount()
+-- Count section `i` again (a setting in it may have changed), and repaint its row if
+-- its counts changed. A setting is in one section only, so the others stand.
+function SettingsPage:recount(i)
     if self.closed then return end
-    local entries = self:sectionEntries()
-    for i, entry in ipairs(entries) do
-        local old = self.entries[i]
-        self.entries[i] = entry
-        if not old or old.count.settings ~= entry.count.settings or old.count.changed ~= entry.count.changed then
-            local rect = self.list:rowRect(i)
-            if rect then self.page:refresh(rect) end
-        end
+    local old = self.entries[i]
+    if not old then return end
+    local entry = { section = old.section, count = self.model:countSection(old.section) }
+    self.entries[i] = entry
+    if old.count.settings ~= entry.count.settings or old.count.changed ~= entry.count.changed then
+        local rect = self.list:rowRect(i)
+        if rect then self.page:refresh(rect) end
     end
     self.list:setRows(self.entries)
 end
@@ -453,7 +453,7 @@ function SettingsPage:openSection(i)
         title = section.title,
         back_text = _("Settings"),
         nodes = function() return section.rows end,
-        on_back = function() self:recount() end,
+        on_back = function() self:recount(i) end,
     }
     self.section_page = rows_page
     rows_page:show()
@@ -494,10 +494,14 @@ function SettingsPage.show(o)
     return self
 end
 
---- Make the model alone, as the page would (to know it can be built). Throws as `show` does.
-function SettingsPage.check(menu, house)
+--[[--
+Whether Home's dots should offer the page: throws where `show` is made to fail. It
+builds nothing, so the dots open as fast as before; a page that fails at the tap falls
+back there (@{apps.filemanager.filemanagerlibraryhome}).
+]]
+function SettingsPage.check()
     if SettingsPage.fail_for_test then error("made to fail by a test") end
-    return SettingsModel.new(menu, house)
+    return true
 end
 
 SettingsPage.RowsPage = RowsPage
