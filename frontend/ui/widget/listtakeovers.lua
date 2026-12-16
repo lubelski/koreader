@@ -29,7 +29,8 @@ body is a @{ui.widget.scrolllist}. So none of its callers change.
 * Paging is the scroll list's: no page numbers, no chevrons, no wrap at the ends. A menu
   that loads more as it pages (the OPDS browser's `onNextPage`) still does. With the
   setting "Lists" on "Foot row", the page has the scroll list's foot row in place of the
-  bar, and as many rows as fit above it.
+  bar, and as many rows as fit above it. Where a page leaves room enough under its last
+  row and more follow, the next row shows there, cut off, without dots.
 * A caller may give the menu a style of its own (`list_page_style`), as the Collections
   page does (@{apps.filemanager.collectionspage}): `adopt(page)` (it may throw: the stock
   menu is built), `rowHeight()`, `paintRow(page, bb, row, rect, i)` (with
@@ -238,10 +239,13 @@ function ListPage:build()
     local style = self.style
     list = ScrollList.new({}, function(i, pos) self:tapRow(i, pos) end, {
         row_h = style and style:rowHeight() or ListPage.rowHeight(self.lines),
-        paint_row = function(bb, row, rect, i)
+        paint_row = function(bb, row, rect, i, cut)
+            -- The cut of the next row has no dots: a tap there turns the page.
+            if cut then row = setmetatable({ dots = false }, { __index = row }) end
             if style then return style:paintRow(self, bb, row, rect, i) end
             self:paintRow(bb, row, rect, i)
         end,
+        cut_row = 1,
         on_scroll = function()
             if style then style:reset() end
             self:syncPage()

@@ -29,6 +29,14 @@ nothing moves. A swipe up or down still turns the page. A list that fits on one 
 no foot row, as it has no bar: the room stays empty. Long text (one row a page) keeps
 the bar: its screens do not pass the option.
 
+A screen may also ask for the cut of the next row (`cut_row`): where a page leaves room
+under its last whole row and more follow, the first row of the next page is drawn in
+that room, cut off at the list's lower edge (the foot of the rect, or the top of the
+foot row). A page still holds the same whole rows and turns by whole pages; a tap on
+the cut row turns to the next page. On the last page nothing follows and the room
+stays white, so white means the end. Room under `D.cut.min_room` is left white: a
+sliver of a row says nothing.
+
 A body for @{ui.widget.pagescreen}. Rows are `{ text, value, depth, current }`;
 `on_select(i, pos)` runs when row `i` is tapped at `pos`.
 
@@ -75,6 +83,8 @@ local D = {
              rule = { x = 332, top = 10, bottom = 30, w = 0.5 },
              buttons = { x = 340, w = 44 },
              chevron = { w = 6, h = 12, t = 1.5, mid = 20 }, bar = { w = 1.5, gap = 2.5 } },
+    -- The cut of the next row (`cut_row`): drawn only where at least this much of it shows.
+    cut = { min_room = 24 },
 }
 
 local ScrollList = {}
@@ -107,7 +117,10 @@ A list of `rows`; `on_select(i, pos)` runs on a tap on row `i`.
   `slot_rect(slot)`, the screen rect of the item in place `slot` (1 for the first on
   the page), for items not stacked as rows (a grid), in place of `row_h`; `foot_row`,
   the foot row at the foot of the rect in place of the bar and the control (rows fit in
-  what is left above it, unless `per_page` is given).
+  what is left above it, unless `per_page` is given); `cut_row`, how many items make
+  the next row (1 for rows, a grid's columns), to draw that row cut off in the room
+  under the page's last whole row. `paint_row` then gets a fifth argument, true for an
+  item of the cut row, which has no controls of its own.
 ]]
 function ScrollList.new(rows, on_select, o)
     return setmetatable({ rows = rows, on_select = on_select, first = 1, control_shown = false,
@@ -169,8 +182,37 @@ end
 function ScrollList:rowRect(i)
     local slot = i - self.first
     if slot < 0 or slot >= self.per_page or i > #self.rows then return nil end
-    if self.options.slot_rect then return self.options.slot_rect(slot + 1) end
-    return Geom:new{ x = self.rect.x, y = self.list_top + slot * self.row_h, w = self.rect.w, h = self.row_h }
+    return self:slotRect(slot + 1)
+end
+
+-- The screen rect of place `slot` (1 for the first on the page), past the page's end too.
+function ScrollList:slotRect(slot)
+    if self.options.slot_rect then return self.options.slot_rect(slot) end
+    return Geom:new{ x = self.rect.x, y = self.list_top + (slot - 1) * self.row_h, w = self.rect.w, h = self.row_h }
+end
+
+--- Where the list's rows stop: the foot of its rect, or the top of the foot row.
+function ScrollList:lowerEdge()
+    return self.foot and self.foot.y or self.rect.y + self.rect.h
+end
+
+--- The items of the cut row under this page (indices into `rows`), or none: on the
+-- last page, without `cut_row`, or where less than `D.cut.min_room` of it would show.
+function ScrollList:cutItems()
+    local n, items = self.options.cut_row, {}
+    local next_first = self.first + self.per_page
+    if not n or not self.per_page or next_first > #self.rows then return items end
+    if self:lowerEdge() - self:slotRect(self.per_page + 1).y < px(D.cut.min_room) then return items end
+    for i = next_first, math.min(#self.rows, next_first + n - 1) do table.insert(items, i) end
+    return items
+end
+
+--- The part of item `i` of the cut row that shows, or nil.
+function ScrollList:cutRect(i)
+    local rect = self:slotRect(i - self.first + 1)
+    local h = math.min(rect.h, self:lowerEdge() - rect.y)
+    if h <= 0 then return nil end
+    return Geom:new{ x = rect.x, y = rect.y, w = rect.w, h = h }
 end
 
 -- The thin bar at rest: its rail and its thumb.
@@ -255,6 +297,13 @@ function ScrollList:paintTo(bb)
     local paint_row = self.options.paint_row or paintTextRow
     for i = self.first, math.min(#self.rows, self.first + self.per_page - 1) do
         paint_row(bb, self.rows[i], self:rowRect(i), i)
+    end
+    local cut = self:cutItems()
+    if #cut > 0 then
+        -- Drawn on a view of the screen that ends at the lower edge, so the row is cut there.
+        local edge = math.min(bb:getHeight(), self:lowerEdge())
+        local view = bb:viewport(0, 0, bb:getWidth(), edge)
+        for _, i in ipairs(cut) do paint_row(view, self.rows[i], self:slotRect(i - self.first + 1), i, true) end
     end
     if self.foot then
         if self:scrolls() then self:paintFoot(bb) end
@@ -363,6 +412,14 @@ function ScrollList:onTap(pos)
     for i = self.first, math.min(#self.rows, self.first + self.per_page - 1) do
         if self:rowRect(i):contains(pos) then
             if self.on_select then self.on_select(i, pos) end
+            return true
+        end
+    end
+    -- The cut of the next row: a tap there turns to its page.
+    for _, i in ipairs(self:cutItems()) do
+        local rect = self:cutRect(i)
+        if rect and rect:contains(pos) then
+            self:turn(1)
             return true
         end
     end

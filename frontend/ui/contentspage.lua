@@ -55,7 +55,7 @@ function ContentsPage.show(ui)
     local list = ScrollList.new(rows, function(i)
         page:close()
         ContentsPage.goTo(ui, rows[i].entry)
-    end, { foot_row = ScrollList.footRowChosen() })
+    end, { foot_row = ScrollList.footRowChosen(), cut_row = 1 })
     page = PageScreen:new{
         title = _("Contents"),
         back_text = ui.doc_props and ui.doc_props.display_title or "",
