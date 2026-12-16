@@ -182,8 +182,9 @@ An e-ink panel has a fast way to draw and a slow way.
     page.** The head is two icons with a word under each, Light and Search. A tap on
     one lights it, closes the menu and opens what it names, hung where the menu was.
     A page with no rows of its own still has the dots, holding the head alone. Home
-    has search and the light on its bar, so its dots' menu has no head and holds the
-    main menu's rows.
+    has search and the light on its bar, so its dots' menu has no head. It holds
+    what has no place of its own, and one layer, System, for the device: sleep,
+    storage, updates and the ways out. Nothing in it repeats what Home shows.
 
 ### Typing
 
@@ -204,12 +205,12 @@ An e-ink panel has a fast way to draw and a slow way.
     whole rows as fit. The bar's way back always leaves Files for Home, and `../` is
     the only way up. Choosing a folder anywhere is the same listing with folders
     only and one cell at its foot, Choose.
-34. **Settings are a page, not a menu.** Home's menu holds one Settings row. It opens
-    a page of sections, each a big row with a short hint and a count of its settings
-    and, lighter, of those changed. A section is a page of full-width rows, each one
-    of stock's own settings, drawn as the menus draw its kind. A short choice of one
-    is a select: the value in force and a chevron pointing down. A tap draws them as
-    an open control in place and hangs the choices from it, and nothing else moves.
+34. **Settings are a page, not a menu.** A row on Home opens a page of sections,
+    each a big row with a short hint and a count of its settings and, lighter, of
+    those changed. A section is a page of full-width rows, each one of stock's own
+    settings, drawn as the menus draw its kind. A short choice of one is a select:
+    the value in force and a chevron pointing down. A tap draws them as an open
+    control in place and hangs the choices from it, and nothing else moves.
     Anything nested opens a page named for its row. Which setting sits in which
     section is one table, made to be changed.
 
@@ -219,6 +220,25 @@ An e-ink panel has a fast way to draw and a slow way.
     state shows in the bars, as a control that opens words saying what it means, and
     only while the bars are up. The mark of a book being laid out again is the
     first: stock drew it in the page's corner, with no words.
+
+### Home, Search and Tools
+
+36. **Home is a list of blocks, not a fixed screen.** The book being read, the
+    recent books, then its places as rows of one kind: All books, Collections,
+    Files, History, Tools, Settings. It turns by whole pages like every list, its
+    bar never moves, and it opens on its first page. Nothing on it is placed so
+    exactly that a block cannot be added or changed.
+37. **Search is a place, not a box.** A field across the top holds the last words
+    searched for, with the cursor after them and the keyboard up. Its options are
+    one control on the bar beside the dots, opening a menu that never moves the
+    field or the keyboard. Return searches. Under the field one line says how many
+    were found, and every result is one row of one height whatever it is: a box of
+    a cover's shape at the left (the cover, a page, a folder), a name, and one line
+    under it. A result's dots open what the same thing's dots open anywhere else.
+38. **Tools is a page of tools, each saying what it is.** A big row for each tool,
+    with a line in plain words under its name, since a tool's name often says
+    nothing to someone who has not used it. A tool with more inside opens a page of
+    its own, as a row of Settings does.
 
 ## The dot patterns in use
 
