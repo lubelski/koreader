@@ -7,9 +7,9 @@
 -- Then, with the new interface on: Home, History in the list and the grid, the strip's
 -- dots, a book's actions, a book whose file is gone and its actions, Remove from history,
 -- Clear history… and its question, the way back; the Gothic collection from the list of
--- collections, a status filter in it, a book taken out of it, and the way back. Saves
--- PNGs in 16 greys like the Clara BW's screen, each stock screen beside the house one
--- (`30-` to `33-`), and writes checks to checks.txt.
+-- collections, Reading chosen in it through the funnel's menu and cleared, a book taken
+-- out of it, and the way back. Saves PNGs in 16 greys like the Clara BW's screen, each
+-- stock screen beside the house one (`30-` to `33-`), and writes checks to checks.txt.
 local Blitbuffer = require("ffi/blitbuffer")
 local DesignTokens = require("ui/designtokens")
 local Device = require("device")
@@ -305,12 +305,20 @@ local steps = {
         say("Gothic is the book list (want true):", list() ~= nil and topWidget() == list())
         say("...titled (want Gothic):", list().top_bar.title, "; no chevron (want true):", list().chevron == nil)
         say("...in the collection's order:", shownTitles())
-        tapIn(list():filterRect(1)) -- Reading
+        -- A collection's strip has the funnel: Reading is chosen in its menu.
+        tapIn(list():funnelCell())
     end,
+    function() tapIn(menuRow("Status")) end,
+    function() tapIn(menuRow("Reading")) end,
+    function() tapOutside() end,
     function()
         shoot("14-collection-gothic-reading")
-        say("Reading in Gothic:", shownTitles())
-        tapIn(list():filterRect(5)) -- All
+        say("Reading in Gothic (want reading):", list().filter, ";", shownTitles())
+        tapIn(list():funnelCell())
+    end,
+    function() tapIn(menuRow("Clear filter")) end, -- All
+    function()
+        say("Clear filter sets All (want all, and the menu closed):", list().filter, home().layered_menu == nil)
     end,
     function() tapIn(list():dotsRect(1)) end,
     function() tapIn(menuRow("Collections")) end,
