@@ -3,8 +3,9 @@ The layout mark: what the new interface shows while a book is being laid out aga
 
 After a change to how a reflowable book's text is set (a font, a size, spacing, a
 style tweak), KOReader lays out only the current chapter at once ("partial
-rerendering"), lays out the rest in the background once the menus have been closed for
-a few seconds, and reloads the book after a few seconds without a touch. Stock
+rerendering"), lays out the rest in the background once nothing has been over the page
+for a few seconds (a menu, or the reading bars), and reloads the book after a few
+seconds without a touch. Stock
 KOReader marks the four steps with an icon in the page's top-left corner
 (@{apps.reader.modules.readerflipping}), with no words, and a tap on it does nothing.
 
