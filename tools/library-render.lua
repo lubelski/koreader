@@ -138,6 +138,13 @@ local function topWidget()
     return stack[#stack].widget
 end
 local function closeTop() UIManager:close(topWidget()) end
+-- Leave the Search page by its way back: it puts its keyboard away too (closeTop would
+-- close only the keyboard, the window on top).
+local function closeSearch()
+    local page = FM() and FM().filesearcher.search_page
+    if page and page.screen then return page.screen:goBack() end
+    closeTop()
+end
 
 -- The rows of the first layer of an open layered menu, by label.
 local function menuRow(menu, text)
@@ -286,14 +293,19 @@ sets.home = {
         tapIn(homeScreen():rowRect(3)) -- Files
     end,
     function()
-        say("Files shows the file browser (want true):", homeScreen() == nil and topWidget() == FM())
-        FM():onHome() -- the house icon
+        local files = home().files
+        say("Files shows the Files page (want true):", files ~= nil and files:isShown() and topWidget() == files.screen)
+        files.screen:goBack() -- its way back: always Home
     end,
     function()
-        say("the house icon goes back to the home (want true):", homeScreen() ~= nil)
+        say("the Files page's way back goes to the home (want true):", homeScreen() ~= nil and topWidget() == homeScreen())
         tapIn(homeScreen().top_bar.cells.search)
     end,
-    function() shoot("06-search-from-home"); closeTop() end,
+    function()
+        shoot("06-search-from-home")
+        say("search opens the Search page (want true):", FM().filesearcher.search_page ~= nil)
+        closeSearch()
+    end,
     function()
         tapIn(homeScreen():nowRegion()) -- continue the book being read
     end,

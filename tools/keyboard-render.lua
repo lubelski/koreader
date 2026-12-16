@@ -288,36 +288,29 @@ local steps = {
         closePrompt()
         G_reader_settings:delSetting("keyboard_layouts")
         G_reader_settings:saveSetting("keyboard_layout", "en")
-        tapIn(homeScreen().top_bar.cells.dots)
+        -- The setting is on the Settings page (Home's Settings row), in its Typing section.
+        home():openRow("settings")
     end,
     function()
-        local menu = home().layered_menu
-        local function open(label)
-            local layer = menu.layers[#menu.layers]
-            for i, item in ipairs(layer.item_table) do
-                local t = item.text_func and item.text_func() or item.text or ""
-                if t:find(label, 1, true) == 1 then
-                    tapIn(layer:rowRect(i))
-                    return
-                end
-            end
-            error("no menu row " .. label)
+        local settings = home().settings_page
+        for i, entry in ipairs(settings.entries) do
+            if entry.section.id == "typing" then settings:openSection(i) end
         end
-        open("Settings")
-        open("Device")
-        open("Keyboard")
     end,
     function()
         shoot("14-the-setting-s-row")
-        local menu = home().layered_menu
-        local layer = menu.layers[#menu.layers]
-        for i, item in ipairs(layer.item_table) do
-            if item.text == "Keys show" then tapIn(layer:rowRect(i)) end
+        local page = home().settings_page.section_page
+        for i, row in ipairs(page.rows) do
+            if row.node.address == "keyboard_layout > Keys show" then tapIn(page.list:rowRect(i)) end
         end
     end,
     function()
         shoot("15-keys-show-open")
-        home().layered_menu:closeAll()
+        local page = home().settings_page.section_page
+        say("Keys show opens its choices (want true):", page.select_menu ~= nil)
+        if page.select_menu then page.select_menu:closeAll() end
+        page.page:goBack()
+        home().settings_page.page:goBack()
     end,
     function()
         -- The stock keyboard, with the new interface off.

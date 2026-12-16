@@ -138,6 +138,13 @@ local function topWidget()
     return stack[#stack].widget
 end
 local function closeTop() UIManager:close(topWidget()) end
+-- Leave the Search page by its way back: it puts its keyboard away too (closeTop would
+-- close only the keyboard, the window on top).
+local function closeSearch()
+    local page = FM() and FM().filesearcher.search_page
+    if page and page.screen then return page.screen:goBack() end
+    closeTop()
+end
 
 -- The list page in the window on top (a caller may wrap the menu in a container).
 local function listPageOnTop(widget, depth)
@@ -241,7 +248,7 @@ local steps = {
     end,
     function()
         shoot("03d-home-search-opens-the-book-search")
-        closeTop()
+        closeSearch()
     end,
     function()
         shoot("03e-search-closed", false)
