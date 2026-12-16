@@ -5,9 +5,16 @@ title is at the same place and size on every bar with a way back, whatever the n
 above it. Each line is cut on its own with an ellipsis, at the same right end, so a
 long name never squeezes the title and a long title never squeezes the name.
 
+Where the way back goes to Home (`back_home`), there is no small line: a bare chevron
+means Home. The title then stands alone on the bar's middle, at x 44, on the baseline
+Home's own title has. Whether back goes to Home is decided where the name is worked out,
+never by comparing the name with Home's title (a book or a collection may be called
+"Home").
+
 The chevron and the small name are one control (`back_cell`): the bar's full height,
 from the left edge to a little past the end of the small name, never narrower than
-the chevron's own cell, and never into the bar's right end.
+the chevron's own cell, and never into the bar's right end. With no small line it is
+the chevron's cell alone, to x 40.
 
 A painting helper. The library's top bar (@{ui.widget.librarytopbar}, on a book list)
 and a page's bar (@{ui.widget.pagescreen}) both draw their left part with it, so the
@@ -43,6 +50,8 @@ local D = {
     -- The name of the place the way back goes to: its text box's top at 12 units.
     back = { size = 12, top = 11, after = 12 }, -- the way back runs `after` past its end
     title = { size = 18, top = 27 },
+    -- With no small line (back goes to Home): the title alone, on Home's title's baseline.
+    title_alone = { top = 21 },
     -- The way back is never narrower than the library bar's chevron cell was (4 + 36).
     min_back_right = 40,
     -- What a bar keeps between the lines and the first control of its right end.
@@ -50,6 +59,7 @@ local D = {
 }
 D.back.baseline = baselineOf(D.back.top, D.back.size)
 D.title.baseline = baselineOf(D.title.top, D.title.size)
+D.title_alone.baseline = baselineOf(D.title_alone.top, D.title.size)
 
 local WayBackHeader = {}
 WayBackHeader.__index = WayBackHeader
@@ -64,6 +74,7 @@ end
 A header for a bar `width` screen px wide.
 
 @param o table: `title`; `back_text` (the name of the place the way back goes to);
+  `back_home` (the way back goes to Home: no small line, whatever `back_text` says);
   `right` (screen x: where both lines are cut); `stop` (screen x the way back may not
   pass, the first control of the bar's right end; default `right`).
 ]]
@@ -76,6 +87,7 @@ function WayBackHeader.new(o)
         width = px(D.chevron.w), height = px(D.chevron.h), alpha = true }
     local capitals = WayBackHeader.capitals()
     local back_text = header.back_text or ""
+    if header.back_home then back_text = "" end
     if capitals then back_text = Utf8Proc.uppercase_dumb(back_text) end
     header.back_capitals = capitals
     header.back_widget = LibraryPieces.text(back_text,
@@ -84,21 +96,23 @@ function WayBackHeader.new(o)
     -- The way back: the chevron and the small name, the bar's full height.
     local stop = header.stop or header.right
     local back_right = header.x + header.back_widget:getWidth() + px(D.back.after)
+    if header.back_home then back_right = px(D.min_back_right) end
     back_right = math.max(px(D.min_back_right), math.min(back_right, stop))
     header.back_cell = Geom:new{ x = 0, y = 0, w = back_right, h = px(D.bar_h) }
     return header
 end
 
---- The baselines of the small line and the title, in screen px.
-function WayBackHeader.baselines()
-    return px(D.back.baseline), px(D.title.baseline)
+--- The baselines of the small line and the title, in screen px; with `back_home`, the
+-- title's alone on the bar.
+function WayBackHeader.baselines(back_home)
+    return px(D.back.baseline), px(back_home and D.title_alone.baseline or D.title.baseline)
 end
 
 --- Paint the chevron and the two lines. The bar's ground is the caller's.
 function WayBackHeader:paintTo(bb)
     self.chevron:paintTo(bb, px(D.chevron.x), self.mid - math.floor(px(D.chevron.h) / 2))
-    local back_baseline, title_baseline = WayBackHeader.baselines()
-    LibraryPieces.paintAtBaseline(bb, self.back_widget, self.x, back_baseline)
+    local back_baseline, title_baseline = WayBackHeader.baselines(self.back_home)
+    if not self.back_home then LibraryPieces.paintAtBaseline(bb, self.back_widget, self.x, back_baseline) end
     LibraryPieces.paintAtBaseline(bb, self.title_widget, self.x, title_baseline)
 end
 

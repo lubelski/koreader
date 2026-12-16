@@ -177,7 +177,8 @@ function TextTakeovers.backName()
                 local title = widget.doc_props and widget.doc_props.display_title
                 if title and title ~= "" then return title end
             elseif widget.top_bar and type(widget.top_bar.title) == "string" and widget.top_bar.title ~= "" then
-                return widget.top_bar.title
+                -- Home's bar: the way back goes to Home, a bare chevron.
+                return widget.top_bar.title, widget.name == "libraryhome"
             elseif (widget.covers_fullscreen or widget.name == "pagescreen")
                     and type(widget.title) == "string" and widget.title ~= "" then
                 return widget.title
@@ -234,7 +235,8 @@ function TextTakeovers.adoptTextViewer(viewer)
             on_selection = function(...) viewer:handleTextSelection(...) end,
         }
         viewer.title = f.title or (f.file and select(2, util.splitFilePathName(f.file))) or ""
-        viewer.back_text = TextTakeovers.backName()
+        viewer.back_text, viewer.back_home = TextTakeovers.backName()
+        viewer.back_home = viewer.back_home or false
         viewer.on_back = function()
             if viewer.close_callback then viewer.close_callback() end
         end
