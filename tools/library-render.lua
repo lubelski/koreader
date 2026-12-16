@@ -246,7 +246,7 @@ local function tapLayoutCell(k)
     local rect, cell = layer:rowRect(1), layer.rows[1]:cellRect(k)
     tap(rect.x + cell.x + math.floor(cell.w / 2), rect.y + cell.y + math.floor(cell.h / 2))
 end
-local FILTER_ALL, FILTER_NEW, FILTER_ON_HOLD = 5, 2, 3
+local FILTER_ALL, FILTER_READING, FILTER_NEW, FILTER_ON_HOLD = 1, 2, 3, 4
 -- Pixels changed in the filters' strip (from its band's top down to the list) between
 -- two frames, outside the bars of filters `i` and `j`: a change of filter moves no word.
 local function stripChangedOutsideBars(a, b, i, j)
@@ -273,7 +273,7 @@ sets.list = {
     function()
         shoot("02-book-list-all")
         say("changing the filter moves no word (pixels changed in the strip outside the two bars, want 0):",
-            stripChangedOutsideBars(grabs["01-book-list-reading"], grabs["02-book-list-all"], 1, FILTER_ALL))
+            stripChangedOutsideBars(grabs["01-book-list-reading"], grabs["02-book-list-all"], FILTER_READING, FILTER_ALL))
         local bar = list():barRect(FILTER_ALL)
         say(string.format("the bar under All: x %d..%d, y %d..%d (pixels)", bar.x, bar.x + bar.w - 1, bar.y, bar.y + bar.h - 1))
         local words = {}
@@ -846,7 +846,7 @@ sets.opening = {
     function()
         tapIn(homeScreen():rowRect(1)) -- All books
     end,
-    function() tapIn(list():filterRect(2)) end, -- New (the second filter)
+    function() tapIn(list():filterRect(FILTER_NEW)) end, -- New
     function()
         local slot = 1
         grabBeforeOpening("04-opening-from-the-list")

@@ -73,8 +73,8 @@ describe("Library book list", function()
     it("has five filters, On hold among them, named as the library names the statuses", function()
         local ids, texts = {}, {}
         for i, filter in ipairs(LibraryBookListScreen.FILTERS) do ids[i], texts[i] = filter.id, filter.text end
-        assert.are.same({ "reading", "new", "abandoned", "complete", "all" }, ids)
-        assert.are.same({ "Reading", "New", "On hold", "Finished", "All" }, texts)
+        assert.are.same({ "all", "reading", "new", "abandoned", "complete" }, ids)
+        assert.are.same({ "All", "Reading", "New", "On hold", "Finished" }, texts)
         -- On hold shows the books whose status is abandoned, and only those.
         local books = {
             { file = "a", status = "reading" }, { file = "b", status = "abandoned" },
@@ -304,15 +304,15 @@ describe("Library book list", function()
             show(3)
             local px = DesignTokens.px
             local words = screen.filter_words
-            -- All is a short word: its bar is the least width.
-            assert.is_true(words[5].w + 2 * px(8) < px(40))
-            local short = screen:barRect(5)
+            -- All, the first word, is a short one: its bar is the least width.
+            assert.is_true(words[1].w + 2 * px(8) < px(40))
+            local short = screen:barRect(1)
             assert.are.equal(px(40), short.w)
-            -- Finished is a long one: its bar is the word plus 8 at each end.
-            assert.is_true(words[4].w + 2 * px(8) > px(40))
-            local long = screen:barRect(4)
-            assert.are.equal(words[4].w + 2 * px(8), long.w)
-            for i, bar in pairs({ [4] = long, [5] = short }) do
+            -- Finished, the last, is a long one: its bar is the word plus 8 at each end.
+            assert.is_true(words[5].w + 2 * px(8) > px(40))
+            local long = screen:barRect(5)
+            assert.are.equal(words[5].w + 2 * px(8), long.w)
+            for i, bar in pairs({ [5] = long, [1] = short }) do
                 assert.are.equal(px(3), bar.h)
                 assert.are.equal(px(116), bar.y + bar.h) -- its foot on the rule
                 -- Centred on its word, to a pixel.
@@ -323,7 +323,7 @@ describe("Library book list", function()
 
         it("paints the bar in ink, and nothing else on the strip but the words and the rule", function()
             show(3)
-            local bar = screen:barRect(5) -- All
+            local bar = screen:barRect(1) -- All
             local bb = paint()
             for y = bar.y, bar.y + bar.h - 1 do
                 for x = bar.x, bar.x + bar.w - 1 do
@@ -350,10 +350,10 @@ describe("Library book list", function()
         it("moves no word when the filter changes: only the two bars", function()
             show(3)
             local before = paint()
-            screen:onTap(nil, { pos = at(screen.filter_words[1].x + 2, DesignTokens.px(90)) }) -- Reading
+            screen:onTap(nil, { pos = at(screen.filter_words[2].x + 2, DesignTokens.px(90)) }) -- Reading
             assert.are.equal("reading", screen.filter)
             local after = paint()
-            local old, new = screen:barRect(5), screen:barRect(1)
+            local old, new = screen:barRect(1), screen:barRect(2)
             local moved = 0
             for y = 0, screen.list.rect.y - 1 do
                 for x = 0, screen.dimen.w - 1 do
@@ -387,8 +387,10 @@ describe("Library book list", function()
                     assert.are.equal(word.x + word.w + math.floor(px(30) / 2), rect.x + rect.w)
                 end
             end
-            -- A tap on each word chooses it (All is chosen at the start, so each tap is a change).
-            for i, filter in ipairs(filters) do
+            -- A tap on each word chooses it. All, the first, is chosen at the start, so the
+            -- words are tapped from the last back to it and each tap is a change.
+            for i = #filters, 1, -1 do
+                local filter = filters[i]
                 local word = screen.filter_words[i]
                 chosen = nil
                 screen:onTap(nil, { pos = at(word.x + math.floor(word.w / 2), px(90)) })
@@ -396,7 +398,7 @@ describe("Library book list", function()
                 assert.are.equal(filter.id, chosen)
             end
             -- A tap a hair inside a target's edge chooses that filter, not its neighbour.
-            local edge = screen:filterRect(3)
+            local edge = screen:filterRect(4) -- On hold
             screen:onTap(nil, { pos = at(edge.x + 1, px(75)) })
             assert.are.equal("abandoned", screen.filter)
             screen:onTap(nil, { pos = at(edge.x + edge.w - 1, px(110)) })
@@ -447,10 +449,10 @@ describe("Library book list", function()
                 showWith(1)
                 local mark = screen:chevronMark()
                 assert.is_not_nil(mark)
-                local all = screen.filter_words[5]
-                assert.are.equal(all.x + all.w + px(30), mark.x) -- 30 after the last word
+                local last = screen.filter_words[5]
+                assert.are.equal(last.x + last.w + px(30), mark.x) -- 30 after the last word
                 local target = screen:chevronRect()
-                assert.are.equal(all.x + all.w + math.floor(px(30) / 2), target.x)
+                assert.are.equal(last.x + last.w + math.floor(px(30) / 2), target.x)
                 assert.are.equal(px(484), target.x + target.w)
                 -- With the one collection chosen, none is off the strip: no chevron, and the
                 -- name does nothing.
@@ -517,9 +519,9 @@ describe("Library book list", function()
                 assert.are.equal(plays, chosen)
                 assert.are.equal(1, #screen.shown) -- the one book in Plays
                 -- The name stands where the chevron stood, the chevron after it; no status word moved.
-                local all = screen.filter_words[5]
+                local last = screen.filter_words[5]
                 local name = screen.filter_words[6]
-                assert.are.equal(all.x + all.w + px(30), name.x)
+                assert.are.equal(last.x + last.w + px(30), name.x)
                 assert.are.equal(name.x + name.w + px(30), screen:chevronMark().x)
                 for i = 1, 5 do assert.are.same(status_words[i], { x = screen.filter_words[i].x, w = screen.filter_words[i].w }) end
                 -- The bar is under the name, by the same rule, and under no status.
@@ -543,10 +545,10 @@ describe("Library book list", function()
                 assert.is_not_nil(menu())
                 menu():close()
                 -- A status tap goes back to the status, and the name leaves the strip.
-                tapAt(screen:filterRect(1))
+                tapAt(screen:filterRect(2))
                 assert.are.equal("reading", screen.filter)
                 assert.is_nil(screen.filter_words[6])
-                assert.are.equal(all.x + all.w + px(30), screen:chevronMark().x)
+                assert.are.equal(last.x + last.w + px(30), screen:chevronMark().x)
             end)
 
             it("cuts a long name on the strip, keeping it and the chevron short of the line at 484", function()

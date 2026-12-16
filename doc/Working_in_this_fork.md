@@ -123,7 +123,7 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   of a prompt shows no on-screen keyboard. The list's rows sit on a `ScrollList`
   (below) with the screen's own row painter, 7 rows a page from the design's first row,
   so it pages and shows the scroll bar exactly as the contents page does. The filters
-  across the top (Reading, New, On hold, Finished, All; `FILTERS`, named by
+  across the top (All, Reading, New, On hold, Finished; `FILTERS`, named by
   `BookList.getBookStatusString`) are set by their measured widths at `init`
   (`layoutFilters`, kept in `filter_words`); `filterRect(i)` is a word's tap target and
   `barRect(i)` the ink bar under the chosen one. A collection is a filter too: its
