@@ -84,6 +84,13 @@ column, with `sqlite3`), turns the new interface on, and runs the scenes in
 `tools/library-render.lua`. Renders go to `renders/library-<set>/`. The template is
 never written to. The clock is held at 9:41 and the battery at 77%, so frames compare.
 
+The `home` set starts with Home's pages: the first, a swipe to the second (checking the
+bar does not change), the scroll control, Settings lit at the tap, the Settings page,
+and back on the first page; History is lit at the tap too (`shootAtTheTap` grabs the
+screen as the lit row is sent). If `renders/home-before-this-change/` holds a master
+run's `01-home.png` and `02-home-dots-ways-out.png`, it writes `30-` and `31-`, master at
+the left.
+
 ## The new interface in the code
 
 One switch, `unified_interface` (`frontend/ui/unifiedinterface.lua`), turns on the
@@ -106,11 +113,41 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   The screen's name on the device is "Home"; the code still says library. Its top
   bar (`frontend/ui/widget/librarytopbar.lua`, shared with the book list) has a line
   and no shadow, and the bars' right end (below). Home's bar alone has search and the
-  sun on it, left of the dots, and its dots open the main menu's rows alone.
+  sun on it, left of the dots, and its dots open the main menu's rows alone (below). Under the
+  bar, Home is one body of blocks on a `ScrollList` with one row a page, as the Files
+  listing pages its rows (`LibraryHomeScreen.blocks`, `heightOf`, `paginate`): the
+  book being read (234 units, with the rule under it), the recent books (241), then a
+  row for each of `LibraryHomeScreen.ROWS` (44 each; a row draws the rule at its top
+  where a block is above it on the page, and the page's last row closes with one).
+  **The rows are one table, `LibraryHomeScreen.ROWS`**, in order; a row's `id` is what
+  `FileManagerLibraryHome:openRow` opens. A block's places are from its own top
+  (`D`), so a page is laid out by heights: at the Clara BW's size page 1 holds the book,
+  the recent books and four rows (651 of 659 units) and Settings is alone on page 2.
+  `rowRect(i)`, `nowRegion()` and `targets()` give only what is on the page on screen
+  (nil otherwise). `cutBlock()` is the next page's first block, drawn cut at the foot
+  where the room is at least `ScrollList.D.cut.min_room`; a tap on it turns the page.
+  A row lights at the tap (`litRow`). `setContent(content, first_page)`: the library
+  home asks for the first page when Home comes back from a place it opened
+  (`back_to_first_page`, set by `openOver` and the Settings row), not when a late cover
+  repaints it. Specs: `spec/unit/homescroll_spec.lua`.
 - Books for the library: `frontend/apps/filemanager/librarybooks.lua`. `recent()`, which the
   home reads for "reading now" and its recent covers, leaves out a book marked New: it
   stays in history, and the home does not show it as being read.
-- Ways out (Sleep, USB storage, Restart, Exit): `frontend/ui/waysout.lua`.
+- Ways out (Sleep, USB storage, Restart, Exit): `frontend/ui/waysout.lua`. `rows()` gives
+  each by name, for Home's dots' menu to place them; `items()` and `appendTo` (the
+  reader's dots) keep them as one group.
+- Home's dots' menu (`FileManagerLibraryHome:menuItems`), with no thick line anywhere:
+  Search (less its Settings), Bookmark browser and Help (More's own rows, copies without
+  their separators), Tools, then System. System (`systemRow`) holds Sleep, USB storage,
+  Update (More's `ota_update`, then any row of More that `MORE_ROWS` does not name, a
+  plug-in's), Restart KOReader, Exit KOReader, then More > Exit's Power off and Reboot
+  the device (and Cervantes' `start_bq`), each only where stock builds it.
+  `FileManagerLibraryHome.MORE_ROWS` says where each of More's rows went or why it was
+  dropped (History, Open previous document, Favorites and Collections are Home's own;
+  Start USB storage is USB storage). A row moved is stock's item, or a copy where its
+  `separator` changes, so the file browser's own menu is as it was. With the Settings
+  page failed, Display and the stock Settings come first again. Specs:
+  `spec/unit/homemenu_spec.lua`.
 - The book list and a book's actions: `frontend/ui/widget/librarybooklistscreen.lua`,
   `frontend/apps/filemanager/librarybookactions.lua`. Status has four choose-one rows,
   New first. A book with no settings file reads as "new" (`BookList.getBookStatus`);
@@ -419,9 +456,9 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   `keyboard_keys_show`, in the Keyboard menu only while the new interface is on.
   Specs: `spec/unit/housekeyboard_spec.lua`.
 
-- The Settings page: `frontend/ui/settingspage.lua`, opened by the Settings row of Home's
-  dots, which took the place of the Display and Settings layers (and
-  Search's own Settings). Ten sections, each a page of full-width rows
+- The Settings page: `frontend/ui/settingspage.lua`, opened by Settings, a row on Home
+  itself (`openRow("settings")`); it took the place of the Display and Settings layers of
+  Home's dots (and Search's own Settings), and Home's dots' menu has no Settings row. Ten sections, each a page of full-width rows
   (`frontend/ui/widget/settingsrow.lua`). The rows are stock's own menu items, the ones
   `FileManagerMenu:setUpdateItemTable` builds, run by their own functions as the layered
   menu runs them; a stand-in `touchmenu_instance` (`RowsPage.touchmenu`) takes their
@@ -441,9 +478,9 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   `untitled = true` (no title bar; `MenuLayer:rowsTop()`), hung from the select's open
   control, whose choices are proxies that close it. "N changed" knows a default only
   where `DEFAULTS` gives the key; `COUNTS` corrects the rows the count gets wrong. A
-  layered menu's action row may ask for a deeper row's chevron with `chevron = true`
-  (Home's Settings row). If the page cannot be built (`SettingsPage.fail_for_test`),
-  Home's dots show Display and Settings as before. Specs:
+  layered menu's action row may ask for a deeper row's chevron with `chevron = true`.
+  If the page cannot be built (`SettingsPage.fail_for_test`), a tap on Home's Settings
+  row opens Home's dots' menu from the dots, with Display and Settings as before. Specs:
   `spec/unit/settingspage_spec.lua`, which also walks the stock trees, as the emulator
   and as a Clara BW (Device stubbed), to prove nothing is lost.
 

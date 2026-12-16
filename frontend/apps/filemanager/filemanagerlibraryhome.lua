@@ -115,7 +115,10 @@ function FileManagerLibraryHome:show()
         self.screen.on_before_paint = function()
             if self.stale then
                 self.stale = nil
-                self.screen:setContent(self:gatherContent())
+                -- Back from a place Home opened: Home shows its first page again.
+                local first_page = self.back_to_first_page
+                self.back_to_first_page = nil
+                self.screen:setContent(self:gatherContent(), first_page)
             end
         end
         UIManager:show(self.screen)
@@ -236,9 +239,11 @@ function FileManagerLibraryHome:actions()
     }
 end
 
--- Open another screen over the home; the home reads itself again when it is uncovered.
+-- Open another screen over the home; the home reads itself again when it is uncovered,
+-- and shows its first page.
 function FileManagerLibraryHome:openOver(open)
     self.stale = true
+    self.back_to_first_page = true
     open()
 end
 
@@ -281,17 +286,21 @@ function FileManagerLibraryHome:openRow(id)
         self:openOver(function() self.ui.collections:onShowCollList() end)
     elseif id == "history" then
         self:openOver(function() self.ui.history:onShowHist() end)
+    elseif id == "settings" then
+        -- If the page cannot be built, Home's dots' menu opens from the dots as it was
+        -- before the page, with its Display and Settings layers (`showSettingsPage`).
+        self.menu_screen = self.screen
+        self.menu_anchor = self.screen and self.screen.top_bar.cells.dots
+        self.back_to_first_page = true
+        self:showSettingsPage()
     end
 end
 
 -- Titles for the file browser menu's tabs, which have icons only.
 local FILE_BROWSER_TABS = {
     filemanager_settings = _("Display"),
-    reader = _("Last book"),
 }
 
--- The file browser menu's tabs whose rows the Settings page holds (@{ui.settingspage}).
-local SETTINGS_TABS = { filemanager_settings = true, setting = true }
 -- The row of Search's tab that the Settings page holds (its Lookup section).
 local SEARCH_SETTINGS = "search_settings"
 
@@ -300,80 +309,156 @@ function FileManagerLibraryHome:houseRows()
     return { lists = self:listsRow() }
 end
 
+-- More's own rows (the file browser menu's `main` tab), and where each is now in Home's
+-- dots' menu (@{homeMenuItems}). A row More gains that is not here (a plug-in's) goes to
+-- System, after Update.
+FileManagerLibraryHome.MORE_ROWS = {
+    history = "dropped: Home's History row",
+    open_last_document = "dropped: the book at the top of Home",
+    favorites = "dropped: Home's Collections row",
+    collections = "dropped: Home's Collections row",
+    bookmark_browser = "Bookmark browser, after Search",
+    mass_storage_actions = "dropped: the same action as System's USB storage",
+    ota_update = "System",
+    help = "Help, after Tools",
+    exit_menu = "System",
+}
+
 --[[--
-The menu tree behind the dots: Tools, Search, Last book, More, a thick line, Settings
-(which opens the Settings page, @{ui.settingspage}), then the ways out. The file browser
-menu's Display and Settings tabs, and Search's own Settings, are on the Settings page.
+The menu tree behind Home's dots, in this order, with no thick line anywhere in it:
+
+1. Search (less its Settings, which are on the Settings page).
+2. Bookmark browser: More's row, moved up as it is.
+3. Tools.
+4. Help: More's row, moved up as it is.
+5. System, a layer: Sleep, USB storage, Update (and any row a plug-in adds to More),
+   Restart KOReader, Exit KOReader, then Power off and Reboot the device (and
+   Cervantes' start_bq) as More > Exit has them, each where the device has it.
+
+Every row is stock's own item, moved (a copy where its `separator` must change), or one
+of the ways out (@{ui.waysout}). Gone: Last book (the book at the top of Home), More
+(see `MORE_ROWS`), and Display and Settings, on the Settings page (@{ui.settingspage}),
+which Home's Settings row opens.
 
 Once the Settings page has failed to show (`settings_failed`), or while
-`SettingsPage.fail_for_test` is set, the tree is as it was before the page: the file
-browser menu's tabs, Display opening with Lists (`listsRow`), then the ways out.
+`SettingsPage.fail_for_test` is set, Display (opening with Lists, `listsRow`) and the
+stock Settings layer come first again, and Search keeps its Settings.
 ]]
 function FileManagerLibraryHome:menuItems()
     local menu = self.ui.menu
     if not menu.tab_item_table then menu:setUpdateItemTable() end
-    local titles = {}
-    for k, v in pairs(LayeredMenu.TAB_TITLES) do titles[k] = v end
-    for k, v in pairs(FILE_BROWSER_TABS) do titles[k] = v end
-    local items = LayeredMenu.itemsFromTabs(menu.tab_item_table, titles)
     local page_ok = not self.settings_failed and UnifiedInterface.try("the Settings page", function()
         SettingsPage.check()
         return true
     end)
-    if page_ok then return self:settingsMenuItems(items) end
-    for _, tab in ipairs(menu.tab_item_table) do
-        if tab.id == "filemanager_settings" then
-            for _, item in ipairs(items) do
-                if item.sub_item_table == tab then
-                    -- A copy: the file browser's own menu keeps its tab as it was.
-                    local display = { self:listsRow() }
-                    for _, entry in ipairs(tab) do table.insert(display, entry) end
-                    item.sub_item_table = display
-                end
-            end
-        end
-    end
-    return WaysOut.appendTo(items)
+    return self:homeMenuItems(not page_ok)
 end
 
--- The dots' rows with the Settings page: `items` (the tabs' rows) less Display and
--- Settings, Search less its Settings, then a thick line, Settings, and the ways out.
-function FileManagerLibraryHome:settingsMenuItems(items)
-    local kept = {}
-    for _, item in ipairs(items) do
-        local tab = item.sub_item_table
-        if not (tab and SETTINGS_TABS[tab.id]) then
-            if tab and tab.id == "search" then
-                -- A copy: the file browser's own menu keeps its Search tab as it was.
-                local search = {}
-                for k, v in pairs(tab) do
-                    if type(k) ~= "number" then search[k] = v end
-                end
-                for _, entry in ipairs(tab) do
-                    if entry.id ~= SEARCH_SETTINGS then table.insert(search, entry) end
-                end
-                local row = {}
-                for k, v in pairs(item) do row[k] = v end
-                row.sub_item_table = search
-                item = row
-            end
-            table.insert(kept, item)
+-- A copy of `item` with `separator` set as given: the file browser's own menu keeps its item.
+local function moved(item, separator)
+    local row = {}
+    for k, v in pairs(item) do row[k] = v end
+    row.separator = separator or nil
+    return row
+end
+
+--- See `menuItems`. `with_settings`: Display and the stock Settings layer come first.
+function FileManagerLibraryHome:homeMenuItems(with_settings)
+    local menu = self.ui.menu
+    local titles = {}
+    for k, v in pairs(LayeredMenu.TAB_TITLES) do titles[k] = v end
+    for k, v in pairs(FILE_BROWSER_TABS) do titles[k] = v end
+    local tabs = {}
+    for _, tab in ipairs(menu.tab_item_table) do
+        if tab.id then tabs[tab.id] = tab end
+    end
+    -- The row for a tab, as the old menu's tabs become rows (nil: the tab is not there).
+    local function tabRow(id)
+        return tabs[id] and LayeredMenu.itemsFromTabs({ tabs[id] }, titles)[1]
+    end
+    local items = {}
+    local function add(item)
+        if item then table.insert(items, item) end
+    end
+    if with_settings then
+        local display = tabRow("filemanager_settings")
+        if display then
+            -- A copy: the file browser's own menu keeps its tab as it was.
+            local rows = { self:listsRow() }
+            for _, entry in ipairs(tabs.filemanager_settings) do table.insert(rows, entry) end
+            display.sub_item_table = rows
+        end
+        add(display)
+        add(tabRow("setting"))
+    end
+    local search = tabRow("search")
+    if search and not with_settings then
+        -- A copy: the file browser's own menu keeps its Search tab as it was.
+        local rows = {}
+        for k, v in pairs(tabs.search) do
+            if type(k) ~= "number" then rows[k] = v end
+        end
+        for _, entry in ipairs(tabs.search) do
+            if entry.id ~= SEARCH_SETTINGS then table.insert(rows, entry) end
+        end
+        search.sub_item_table = rows
+    end
+    add(search)
+    local more = tabs.main or {}
+    local function moreRow(id)
+        for _, entry in ipairs(more) do
+            if entry.id == id then return entry end
         end
     end
-    local all = WaysOut.appendTo(kept)
-    table.insert(all, #kept + 1, {
-        text = _("Settings"),
-        chevron = true,
-        callback = function() self:showSettingsPage() end,
-    })
-    return all
+    local bookmarks = moreRow("bookmark_browser")
+    if bookmarks then add(moved(bookmarks)) end
+    local tools = tabRow("tools")
+    if tools then
+        tools.separator = nil
+        add(tools)
+    end
+    local help = moreRow("help")
+    if help then add(moved(help)) end
+    add(self:systemRow(more))
+    return items
 end
 
 --[[--
-The Settings page (@{ui.settingspage}), over the screen the dots were opened on: Home,
-or a book list (its way back then names the list). The dots' menu closes first. If the
-page cannot be built, the dots' menu opens again as it was before the page: with its
-Display and Settings layers.
+The System row: a layer of Sleep, USB storage, Update (and More's rows that
+`MORE_ROWS` does not name, a plug-in's), Restart KOReader, Exit KOReader, then More >
+Exit's Power off and Reboot the device (and start_bq). No thick line in it.
+]]
+function FileManagerLibraryHome:systemRow(more)
+    local ways = WaysOut.rows()
+    local rows = {}
+    if ways.sleep then table.insert(rows, ways.sleep) end
+    if ways.usb then table.insert(rows, ways.usb) end
+    local exit_menu
+    for _, entry in ipairs(more) do
+        if entry.id == "ota_update" then
+            table.insert(rows, moved(entry))
+        elseif entry.id == "exit_menu" then
+            exit_menu = entry.sub_item_table
+        end
+    end
+    for _, entry in ipairs(more) do
+        if not FileManagerLibraryHome.MORE_ROWS[entry.id] then table.insert(rows, moved(entry)) end
+    end
+    if ways.restart then table.insert(rows, ways.restart) end
+    table.insert(rows, ways.exit)
+    for _, entry in ipairs(exit_menu or {}) do
+        if entry.id == "poweroff" or entry.id == "reboot" or entry.id == "start_bq" then
+            table.insert(rows, moved(entry))
+        end
+    end
+    return { text = _("System"), sub_item_table = rows }
+end
+
+--[[--
+The Settings page (@{ui.settingspage}), opened by Home's Settings row, over Home (or over
+the screen `menu_screen` names: a book list, whose way back the page then names). A dots'
+menu still up closes first. If the page cannot be built, the dots' menu opens from that
+screen's dots as it was before the page: with its Display and Settings layers.
 ]]
 function FileManagerLibraryHome:showSettingsPage()
     local screen, anchor = self.menu_screen or self.screen, self.menu_anchor

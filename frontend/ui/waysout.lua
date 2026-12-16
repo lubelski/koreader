@@ -1,7 +1,8 @@
 --[[--
 Ways out: the last group of rows in the first layer of the new interface's dots
-menu, the same on every screen. Sleep and Exit act at once; Restart and USB
-storage ask first, and their rows end in "…".
+menu in a book. Sleep and Exit act at once; Restart and USB storage ask first, and
+their rows end in "…". Home's dots' menu takes the same rows (`rows`) and places them
+itself, in its System layer.
 
 @module ui.waysout
 ]]
@@ -26,38 +27,50 @@ function WaysOut.askToRestart()
 end
 
 --[[--
-The rows, as menu items (see @{ui.widget.menulayerrow}). The device decides which
-appear: Sleep where it can suspend, USB storage where it can share its storage,
-Restart where KOReader can restart itself. Exit is always there.
+Each row, as a menu item (see @{ui.widget.menulayerrow}), by name: `sleep`, `usb`,
+`restart`, `exit`. The device decides which there are: Sleep where it can suspend, USB
+storage where it can share its storage, Restart where KOReader can restart itself.
+Exit is always there. Home's dots' menu places them itself (Sleep, and the rest in its
+System layer).
 ]]
-function WaysOut.items()
-    local items = {}
+function WaysOut.rows()
+    local rows = {}
     if Device:canSuspend() then
-        table.insert(items, {
+        rows.sleep = {
             text = _("Sleep"),
             callback = function() UIManager:suspend() end,
-        })
+        }
     end
     if Device:canToggleMassStorage() then
-        table.insert(items, {
+        rows.usb = {
             text = _("USB storage"),
             row_kind = "dialog",
             callback = function()
                 require("ui/elements/mass_storage"):start(true)
             end,
-        })
+        }
     end
     if Device:canRestart() then
-        table.insert(items, {
+        rows.restart = {
             text = _("Restart KOReader"),
             row_kind = "dialog",
             callback = function() WaysOut.askToRestart() end,
-        })
+        }
     end
-    table.insert(items, {
+    rows.exit = {
         text = _("Exit KOReader"),
         callback = function() UIManager:broadcastEvent(Event:new("Exit")) end,
-    })
+    }
+    return rows
+end
+
+--- The rows in their order: Sleep, USB storage, Restart, Exit, each where the device has it.
+function WaysOut.items()
+    local rows = WaysOut.rows()
+    local items = {}
+    for _, name in ipairs({ "sleep", "usb", "restart", "exit" }) do
+        if rows[name] then table.insert(items, rows[name]) end
+    end
     return items
 end
 
