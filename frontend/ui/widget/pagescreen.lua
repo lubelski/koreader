@@ -1,10 +1,12 @@
 --[[--
 A page: a full-screen view that comes from somewhere and says where it goes back to.
 
-Its top bar has a chevron at the left with the name of the place it goes back to
-beside it (the two are one control), and the page's title centred on the bar. No
-battery and no clock. Under the bar, a 1 px ink line and no shadow: a page's bar lies
-over nothing, like the library's top bar. The body fills the rest of the screen.
+Its top bar has a chevron at the left, the name of the place it goes back to small
+above the page's title, and the title under it, both lines starting at the same x and
+each cut on its own (@{ui.widget.waybackheader}, which a book list's bar draws too).
+The chevron and the name are one control. No battery and no clock. Under the bar, a
+1 px ink line and no shadow: a page's bar lies over nothing, like the library's top
+bar. The body fills the rest of the screen.
 
 The body is an object laid out into the page's body rect, with:
 
@@ -18,8 +20,8 @@ The body asks for a repaint of part of itself with `page:refresh(rect)`.
 Optionally, the page's own dots at the bar's right end, for the page's actions:
 `on_dots(cell)` runs on a tap on them, with the screen rect they are drawn in (what a
 menu they open hangs from). While what they opened is up, `setDotsOpen(true)` draws
-them as an open control. A page without `on_dots` has no dots, and its title keeps the
-whole width it had.
+them as an open control. A page without `on_dots` has no dots, and its lines run to
+the bar's right margin.
 
     UIManager:show(PageScreen:new{
         title = _("Contents"), back_text = "Frankenstein",
@@ -35,20 +37,18 @@ local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local IconWidget = require("ui/widget/iconwidget")
 local InputContainer = require("ui/widget/container/inputcontainer")
-local LibraryPieces = require("ui/widget/librarypieces")
 local UIManager = require("ui/uimanager")
+local WayBackHeader = require("ui/widget/waybackheader")
 local Screen = Device.screen
 
-local px, line, face = DesignTokens.px, DesignTokens.line, DesignTokens.face
+local px, line = DesignTokens.px, DesignTokens.line
 local colour = DesignTokens.colour
-local font = DesignTokens.font
 
--- The bar, as drawn at 536 x 724 (design units).
+-- The bar, as drawn at 536 x 724 (design units). Its left part, the way back and the
+-- title, is the way back header's (`WayBackHeader.D`).
 local D = {
     bar_h = 64,
-    chevron = { x = 17, w = 9, h = 16 },
-    back = { x = 44, size = 14, after = 12 }, -- the name of the place it goes back to
-    title = { size = 18, gap = 16 },          -- centred; kept this far from the back name
+    right = 516,  -- without dots, the lines run to here: the house's right margin
     -- The page's own dots (with `on_dots`): centred where the book list's strip has its
     -- dots, the tap target 44 by 40, the mark 18 by 4 in ink.
     dots = { cx = 508, w = 44, h = 40, icon_w = 18, icon_h = 4 },
@@ -85,30 +85,25 @@ function PageScreen:layout()
     local w = self.dimen.w
     self.bar_bottom = px(D.bar_h) + line(1)
     local mid = math.floor(px(D.bar_h) / 2)
-    self.chevron = IconWidget:new{ file = "resources/icons/readingbars/chevron.svg",
-        width = px(D.chevron.w), height = px(D.chevron.h), alpha = true }
-    -- The title, centred on the bar; then the back name, cut first if the two would meet.
-    local title_face = face(font.bold, D.title.size)
-    local back_x = px(D.back.x)
-    local side = back_x
+    -- The name and the title run to the right end's first control, less the gap the
+    -- library's bar keeps; without dots, to the right margin.
+    local right, stop = px(D.right), w
     self.dots_cell = nil
     if self.on_dots then
         local d = D.dots
         self.dots_cell = Geom:new{ x = px(d.cx - d.w / 2), y = mid - math.floor(px(d.h) / 2), w = px(d.w), h = px(d.h) }
         self.dots_icon = self.dots_icon or IconWidget:new{ file = "resources/icons/library/dots.svg",
             width = px(d.icon_w), height = px(d.icon_h), alpha = true }
-        -- The title stays centred, so it keeps as far from each side as the dots are from the right.
-        side = math.max(side, w - self.dots_cell.x + px(D.title.gap))
+        stop = self.dots_cell.x
+        right = stop - px(WayBackHeader.D.gap)
     end
-    self.title_widget = LibraryPieces.text(self.title or "", title_face, colour.ink, w - 2 * side)
-    local title_left = math.floor((w - self.title_widget:getWidth()) / 2)
-    local back_max = math.max(px(D.back.size), title_left - px(D.title.gap) - back_x)
-    self.back_widget = LibraryPieces.text(self.back_text or "", face(font.regular, D.back.size), colour.ink, back_max)
-    self.title_x = title_left
-    self.back_x = back_x
+    self.header = WayBackHeader.new{ title = self.title, back_text = self.back_text, right = right, stop = stop }
+    -- Kept under their names: the title, the name and where they start.
+    self.chevron, self.title_widget, self.back_widget = self.header.chevron, self.header.title_widget, self.header.back_widget
+    self.title_x, self.back_x = self.header.x, self.header.x
     self.mid = mid
-    -- The way back: the chevron and the name together.
-    self.back_cell = Geom:new{ x = 0, y = 0, w = back_x + self.back_widget:getWidth() + px(D.back.after), h = px(D.bar_h) }
+    -- The way back: the chevron and the name together, the bar's full height.
+    self.back_cell = self.header.back_cell
     self.body_rect = Geom:new{ x = 0, y = self.bar_bottom, w = w, h = self.dimen.h - self.bar_bottom }
     if self.body then
         self.body.page = self
@@ -121,20 +116,13 @@ function PageScreen:toastTop()
     return self.bar_bottom
 end
 
--- Paint text so that its middle sits on the bar's middle.
-local function paintMiddled(bb, widget, x, mid)
-    widget:paintTo(bb, x, mid - math.floor(widget:getSize().h / 2))
-end
-
 function PageScreen:paintTo(bb)
     local w = self.dimen.w
     bb:paintRect(0, 0, w, self.dimen.h, colour.paper)
     if self.body then self.body:paintTo(bb) end
     -- The bar and its line, over the body.
     bb:paintRect(0, 0, w, px(D.bar_h), colour.paper)
-    self.chevron:paintTo(bb, px(D.chevron.x), self.mid - math.floor(px(D.chevron.h) / 2))
-    paintMiddled(bb, self.back_widget, self.back_x, self.mid)
-    paintMiddled(bb, self.title_widget, self.title_x, self.mid)
+    self.header:paintTo(bb)
     if self.dots_cell then
         if self.dots_open then DesignTokens.paintOpenControl(bb, self.dots_cell) end
         local size = self.dots_icon:getSize()
@@ -201,10 +189,10 @@ function PageScreen:onClose()
 end
 
 function PageScreen:freeBar()
-    for _, field in ipairs({ "chevron", "title_widget", "back_widget", "dots_icon" }) do
-        if self[field] then self[field]:free() end
-        self[field] = nil
-    end
+    if self.header then self.header:free() end
+    self.header, self.chevron, self.title_widget, self.back_widget = nil, nil, nil, nil
+    if self.dots_icon then self.dots_icon:free() end
+    self.dots_icon = nil
 end
 
 function PageScreen:onCloseWidget()

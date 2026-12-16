@@ -30,6 +30,9 @@ When it is on:
   layered menus ask the screen to show them, chosen in the developer menu, and a record
   of the refreshes sent to the screen (ui/menudrawingtrial). Ignored, and nothing
   recorded, while developer mode is off.
+- Small line in capitals (`developer_header_small_line_capitals`, off by default): the
+  name of the place a way back goes to, above a page's title, upper-cased in the
+  semibold face (ui/widget/waybackheader). Ignored while developer mode is off.
 
 When it is off, none of that runs: no server started, no timer, no hold on standby,
 no mark. If an SSH server that developer mode started is still running, it is stopped.
@@ -64,6 +67,7 @@ local REQUESTS = "developer_mode_requests"
 local SSH = "developer_mode_ssh"
 local MENU_DRAWING = "developer_menu_drawing"
 local MENU_DITHERING = "developer_menu_dithering"
+local HEADER_SMALL_LINE_CAPITALS = "developer_header_small_line_capitals"
 
 local DeveloperMode = WidgetContainer:extend{
     name = "developermode",
@@ -191,6 +195,22 @@ end
 --- Save "Dither menus", now; it applies to the next menu opened.
 function DeveloperMode.setMenuDithering(on)
     G_reader_settings:saveSetting(MENU_DITHERING, on and true or false)
+    G_reader_settings:flush()
+end
+
+-- The small line of a header with a way back (ui/widget/waybackheader), in capitals: an
+-- experiment, to be judged on the panel.
+
+--- Whether the header's small line is in capitals: off unless set, and off while
+-- developer mode is off.
+function DeveloperMode.headerSmallLineCapitals()
+    if not DeveloperMode.isEnabled() then return false end
+    return G_reader_settings:isTrue(HEADER_SMALL_LINE_CAPITALS)
+end
+
+--- Save "Small line in capitals", now; it applies to the next page or list opened.
+function DeveloperMode.setHeaderSmallLineCapitals(on)
+    G_reader_settings:saveSetting(HEADER_SMALL_LINE_CAPITALS, on and true or false)
     G_reader_settings:flush()
 end
 
