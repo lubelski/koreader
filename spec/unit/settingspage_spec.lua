@@ -228,6 +228,10 @@ describe("Settings page", function()
             for _, place in ipairs(SettingsSort.PLACES) do check(place[1]) end
             for _, left in ipairs(SettingsSort.LEFT_OFF) do check(left[1]) end
             for address in pairs(SettingsSort.DEFAULTS) do check(address) end
+            -- PLACES and LEFT_OFF are lists: a line written as `[address] = ...` there is lost.
+            for _, list in ipairs({ SettingsSort.PLACES, SettingsSort.LEFT_OFF }) do
+                for k in pairs(list) do assert.are.equal("number", type(k)) end
+            end
             for address in pairs(SettingsSort.COUNTS) do check(address) end
             assert.are.same({}, missing)
         end)
