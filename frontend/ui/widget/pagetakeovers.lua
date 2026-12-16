@@ -13,7 +13,9 @@ callbacks receive what they did before.
   run that action (a long press still does too). Separators are kept. A value too long
   even for its own line is cut, and a tap shows it whole, as the stock page does.
 * A sort list too long for the arrange box becomes a page of rows with the box's up
-  and down on each; each move applies at once, and the way back leaves the page.
+  and down on each; each move applies at once, and the way back leaves the page. With
+  the setting "Lists" on "Foot row" it pages with the scroll list's foot row; the page
+  of values, a long text in all but name, keeps the bar.
 
 A page's way back names the place it goes back to: the page a "return" goes back to
 (`callback_return`), else what is under it (a page, a menu's layer, the book, Home).
@@ -450,6 +452,7 @@ function Arrange:layout(rect)
     self.list = ScrollList.new(self.items, function(i, pos) self:tapped(i, pos) end, {
         row_h = px(D.arrange.row_h), top_pad = px(D.top_pad),
         paint_row = function(bb, item, row_rect, i) self:paintRow(bb, item, row_rect, i) end,
+        foot_row = ScrollList.footRowChosen(),
     })
     self.list.page = self.page
     self.list.first = first
