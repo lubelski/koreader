@@ -158,7 +158,7 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   or one collection. A source gives the files in its order, its title, its default
   filter and where it saves the chosen one (`library_history_filter`, and
   `library_collection_filters` by collection name), whether the collections are
-  filters too (not inside a collection, so no chevron), and may add to a book's
+  filters too (not in History or inside a collection, so no chevron), and may add to a book's
   actions (`bookItems`: History's "Remove from history"), to the strip's dots
   (`viewItems`: "Clear history…") and to the way back (`back`: a collection's goes to
   the list of collections). `FileManagerLibraryHome:showSource(source)` shows it; a
@@ -511,8 +511,8 @@ title's baseline is the same on every page, and capitals change nothing under th
 line. `renders/` is ignored by git: to see what a change does to the
 other sets, run them on `master` in a detached worktree too and compare the PNGs.
 
-A collection's strip is the funnel (`strip = "funnel"`, from the source): `funnelCell`,
-`funnelRect` (the band up to the thin line), `funnelWords`. Its menu is
+A collection's strip and History's are the funnel (`strip = "funnel"`, from the source):
+`funnelCell`, `funnelRect` (the band up to the thin line), `funnelWords`. Its menu is
 `FileManagerLibraryHome:showFilterMenu`; Clear filter is put into and taken out of the
 first layer's item table in place, so choosing a status from All (or All from a status)
 lays that layer out again and closes the Status layer, as the layered menu does for any
@@ -524,6 +524,11 @@ the menu's `sub_layer_step_right`. Specs: `spec/unit/collectionstrip_spec.lua`.
 draws Gothic's strip before and now, the menu, both layers, a status, Clear filter, each
 sort (last read and modified times set in memory so each gives its own order), the grid
 and the View menu, with pixel checks.
+History's sorts are its own (`HISTORY_SORTS`: Recently read, its order, then Title and
+Author by what each row shows, `historyOrder`), kept in `library_history_sort`, as History
+has no stock sort. Specs: `spec/unit/historystrip_spec.lua`.
+`tools/library-render.sh history-strip` (scenes in `tools/historystrip-render.lua`) draws
+the same scenes for History.
 
 `tools/library-render.sh reader-taps` opens the "reading now" book, finds its page of
 contents links, draws the rails over it as a diagram (`02-the-rails-...`, made for the
