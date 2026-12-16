@@ -90,11 +90,16 @@ An e-ink panel has a fast way to draw and a slow way.
     lands on one. Steps finer than a tick have no home there yet (see 22).
 17. **A slider does not follow the finger.** The panel cannot keep up. A tap on the rail
     sets the value at once, and a dragged knob moves when the finger lifts.
-18. **A list scrolls by whole pages,** with a thin bar in the layout at rest and a wider
-    control on touch. A tap on the bar's rail goes to that place in the list, not to
-    the next page. A menu too long for its room has a strip at each end, shorter than
-    a row, with a chevron alone when there is more that way. A swipe up or down turns
-    the page in both. No words count what is out of view.
+18. **A list scrolls by whole pages.** By default a thin bar sits in the layout at
+    rest and a wider control comes on touch. A tap on the bar's rail goes to that
+    place in the list, not to the next page. A setting puts a foot row in the bar's
+    place: where the page is in words ("8 – 14 of 21"), a rail, and first, back,
+    forward and last together at the right. A button with nowhere to go is not
+    drawn, and its cell keeps its place. Where a page has room under its last whole
+    row and more follows, the next row shows there, cut off at the list's edge. White
+    under the last row means the end. A menu too long for its room has a strip at
+    each end, shorter than a row, with a chevron alone when there is more that way.
+    A swipe up or down turns the page in all of them.
 
 ### Closing things
 
@@ -104,8 +109,13 @@ An e-ink panel has a fast way to draw and a slow way.
     cells: one for a setting (Done, Set or Apply), one or two for a question. A box
     that only shows something has no footer and no Done. The close mark is its way
     out. A book's Information and a short list of values are boxes of that kind.
-20. **A page says where it goes back to.** Its bar has a back chevron with the name of
-    the place beside it, and the title centred. No battery and no clock.
+20. **A page says where it goes back to.** Every screen with a way back has the same
+    header: a back chevron at the left, the name of the place it goes back to small
+    above the page's title, and the title under it. Both lines start at the same
+    left edge and each is cut on its own, so a long name never squeezes the title.
+    The chevron and the name are one control, the bar's full height. Where the way
+    back goes to Home the chevron stands alone, and the title sits where Home's own
+    title sits: a bare chevron means Home. Home has no way back.
 
 ### Going deeper
 
@@ -152,6 +162,16 @@ An e-ink panel has a fast way to draw and a slow way.
 28. **A book in a grid has a hairline on three sides and a thick left side, its
     spine.** No shadow. Its actions are behind dots under its cover, as a list row's
     are behind dots at its end, so one rule holds in both layouts.
+29. **Inside a list of one kind, the strip is a funnel and a count.** A collection
+    and History hold one kind of thing, so their strip does not list every way to
+    filter them. One control at the left, the funnel, opens a menu of what changes
+    which books show and in what order. It is filled while a filter is on, and the
+    filter's name then comes first on the strip. After it comes the count of what is
+    shown. How the list is drawn stays behind the dots at the strip's far end, as on
+    every list.
+30. **"N of M" is for a place in pages.** A foot row's "8 – 14 of 21" says where the
+    page is in the list. A count of what a filter left is the count alone ("1 book"),
+    never set beside the total.
 
 ## The dot patterns in use
 
@@ -169,12 +189,12 @@ A shadow is 10 screen pixels deep on the Clara BW.
 
 ## Being tried
 
-Two trials are in the developer menu, built to be taken out again. They come from one
-observation: when a menu opens over a page, the part of the page it will cover goes dark
-first, and then the menu appears. A menu's rectangle holds grey (soft edges on its
-letters, grey values, the page under its shadow), which the panel draws the slow way.
-But the 1-bit menu below, with no grey at all, goes dark first too, so grey is not the
-whole cause.
+Trials are in the developer menu, built to be taken out again. The first three come
+from one observation: when a menu opens over a page, the part of the page it will
+cover goes dark first, and then the menu appears. A menu's rectangle holds grey (soft
+edges on its letters, grey values, the page under its shadow), which the panel draws
+the slow way. But the 1-bit menu below, with no grey at all, goes dark first too, so
+grey is not the whole cause.
 
 - **Menu drawing.** Six ways to ask the screen for a menu, each changing one thing: as
   now; the fast way (DU); a 16 grey way made not to flash (GL16), on the Clara BW's
@@ -185,11 +205,16 @@ whole cause.
   panel without the hardware dithering it otherwise asks for whenever covers are under it.
 - **1-bit menu.** The developer menu alone, drawn with no grey at all: pixel fonts, a
   one pixel switch box, a solid black shadow, on the driver's 16 pixel grid.
+- **Black shadows.** A switch: on, the shadow of every menu and box is a solid black
+  band at its right and its foot, as the 1-bit menu's is, in place of the dots of
+  lean 2.
+- **Small line in capitals.** A switch: on, the name above a page's title (lean 20)
+  is set in capitals.
 
 A record of the last refreshes sent to the screen goes with them, so what the panel was
 told can be read back next to what was seen.
 
-Neither is a lean. If one holds up on the panel it becomes one, and lean 1 grows to
+None is a lean. If one holds up on the panel it becomes one, and lean 1 grows to
 cover what a menu is made of.
 
 ## What only the device settles
