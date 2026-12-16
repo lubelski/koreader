@@ -195,7 +195,8 @@ local steps = {
         local names = {}
         for i, item in ipairs(items) do names[i] = item.text .. (item.separator and " (thick line)" or "") end
         say("Home's menu:", table.concat(names, ", "))
-        tapIn(menuRow("Settings"))
+        -- Settings is a row on Home itself: it opens the page (and closes the menu).
+        home():openRow("settings")
     end,
     function()
         shoot("02-settings-page")
@@ -301,7 +302,7 @@ for _, step in ipairs({
         settings().page:goBack()
         tapIn(homeScreen().top_bar.cells.dots)
     end,
-    function() tapIn(menuRow("Settings")) end,
+    function() home():openRow("settings") end,
     function() settings():openSection(4) end,
     function()
         shoot("19-section-with-the-foot-row")
@@ -316,7 +317,7 @@ for _, step in ipairs({
     function()
         tapIn(homeScreen().top_bar.cells.dots)
     end,
-    function() tapIn(menuRow("Settings")) end,
+    function() home():openRow("settings") end,
     function()
         local s = settings()
         local long = {
