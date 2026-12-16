@@ -85,9 +85,11 @@ describe("Library home", function()
         UnifiedInterface.setEnabled(true)
         local fm = startFileBrowser()
         fm.libraryhome:openRow("folders")
-        assert.are.equal(fm, topWidget())
+        -- Files is the house page over the file browser (spec/unit/filespage_spec.lua).
+        assert.are.equal(fm.libraryhome.files.screen, topWidget())
         fm:onHome()
         assert.are.equal(fm.libraryhome.screen, topWidget())
+        assert.is_false(fm.libraryhome.files:isShown())
     end)
 
     it("is called Home, with search, the sun and the dots in a bar with no shadow", function()
