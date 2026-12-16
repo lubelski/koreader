@@ -138,8 +138,8 @@ local LibraryBookListScreen = InputContainer:extend{
     layout = "list",  -- or "grid"
     strip = nil,      -- "funnel": the funnel and the count in place of the words (a collection's books, History)
     -- What a tap does: `open(book, row_rect)`, `actions(book, dots_rect)`, `back()`,
-    -- `menu(dots_rect)`, `view(dots_cell)`, `search()`, `filterChanged(filter)`, `cover(file)`,
-    -- `filterMenu(funnel_cell)`.
+    -- `menu(dots_rect)` (the bar's dots), `view(dots_cell)`, `filterChanged(filter)`,
+    -- `cover(file)`, `filterMenu(funnel_cell)`, `developer(mark_cell)`.
     actions = nil,
 }
 LibraryBookListScreen.FILTERS = FILTERS
@@ -814,11 +814,6 @@ function LibraryBookListScreen:onTap(_, ges)
     local pos = ges.pos
     local bar = self.top_bar.cells
     if bar.back:contains(pos) then return self.actions.back() or true end
-    if bar.search:contains(pos) then return self.actions.search() or true end
-    if bar.light:contains(pos) then
-        if self.actions.light and Device:hasFrontlight() then self.actions.light(bar.light) end
-        return true
-    end
     if bar.dots:contains(pos) then return self.actions.menu(bar.dots) or true end
     if bar.dev and bar.dev:contains(pos) and self.actions.developer then
         return self.actions.developer(bar.dev) or true
@@ -918,6 +913,8 @@ end
 
 function LibraryBookListScreen:onShow()
     UIManager:setDirty(self, "ui")
+    self.top_bar:startClock(function() return UIManager:isWidgetShown(self) end,
+        function(rect) UIManager:setDirty(self, "ui", rect) end)
 end
 
 function LibraryBookListScreen:onShowingReader()

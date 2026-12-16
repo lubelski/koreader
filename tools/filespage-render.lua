@@ -280,7 +280,8 @@ local steps = {
     end,
     function()
         shoot("11-the-pages-dots-open")
-        say("the page's dots hold:", files().menu and menuTexts(files().menu))
+        local dots_menu = files().screen.dots_menu
+        say("the page's dots hold:", dots_menu and menuTexts(dots_menu))
         tapOutside()
     end,
     function()

@@ -24,9 +24,11 @@ body is a @{ui.widget.scrolllist}. So none of its callers change.
   dots that run it; where some items carry their own `hold_callback`, only those do. The
   long press still works too.
 * What the stock title bar's left button did (tap, and hold where the menu has
-  `onLeftButtonHold`) and the stock footer's "go to a letter" and search are the page's
-  own dots, at the bar's right end: a layered menu of them, or, where the caller's own
-  menu is the only one, that menu itself, hung from the dots.
+  `onLeftButtonHold`) and the stock footer's "go to a letter" and search are rows of the
+  page's dots' menu, under its head of Light and Search (@{ui.widget.bardotsmenu}), as on
+  every page. Where the caller's own menu is behind the left button, its row
+  ("Actions…") opens that menu, hung from the dots. A page with none of these has the
+  head alone.
 * Paging is the scroll list's: no page numbers, no chevrons, no wrap at the ends. A menu
   that loads more as it pages (the OPDS browser's `onNextPage`) still does. With the
   setting "Lists" on "Foot row", the page has the scroll list's foot row in place of the
@@ -82,8 +84,6 @@ local D = {
     chevron = { size = 16, box = 12 },   -- a deeper row's chevron, as the layered menu's
     -- A row's dots: the book list's (centred on its last 44 by 40), at the row's right end.
     dots = { cx = 494, w = 44, h = 40, icon_w = 18, icon_h = 4, gap = 8 },
-    menu_w = 220,                        -- the layered menu the page's dots open
-    menu_edge = 8,
 }
 
 local ListTakeovers = {
@@ -287,10 +287,12 @@ function ListPage:build()
         back_text = back_name or _("Back"),
         back_home = back_home or false,
         body = body,
+        dots_items = function() return self:dotsItems() end,
     }
     -- The page is a child of the menu, not a window: it asks the menu's window to repaint,
     -- and its way back is the menu's.
     page.refresh = function(_, rect) self:refresh(rect) end
+    page.isOnScreen = function() return self:window() ~= nil end
     page.goBack = function() self:goBack() end
     page.close = function() end
     page.onShow = function() self:onShown() end
@@ -340,6 +342,7 @@ function ListPage:onShown()
     self.below, self.below_home = self:placeBelow()
     self:updateBack()
     self:refreshAll()
+    self.page:startClock()
 end
 
 function ListPage:refreshAll()
@@ -353,12 +356,8 @@ function ListPage:refreshAll()
     self:refresh(self.page.dimen)
 end
 
--- The page's dots are there while the page has actions.
+-- The page's dots are always there; their rows are read when they open (`dotsItems`).
 function ListPage:updateDots()
-    local want = #self:actions() > 0
-    if want == (self.page.on_dots ~= nil) then return end
-    self.page.on_dots = want and function(cell) self:openActions(cell) end or nil
-    self.relayout = true
 end
 
 function ListPage:updateBack()
@@ -624,39 +623,20 @@ function ListPage:actions()
     return actions
 end
 
-function ListPage:openActions(cell)
-    local actions = self:actions()
-    if #actions == 0 then return end
-    if #actions == 1 and actions[1].own_menu then
-        -- The caller's own menu is the page's actions: it hangs from the dots.
-        self.page.dots_open = true
-        self:refresh(DesignTokens.openControlRect(cell))
-        UIManager:forceRePaint()
-        self.page.dots_open = false
-        self:refresh(DesignTokens.openControlRect(cell))
-        actions[1].callback()
-        return
-    end
-    local LayeredMenu = require("ui/widget/layeredmenu")
+--- The rows of the page's dots' menu, under its head: the page's actions, each a row
+-- that opens what the stock control opened (the caller's own menu hangs from the dots).
+function ListPage:dotsItems()
     local items = {}
-    for _, action in ipairs(actions) do
+    for _, action in ipairs(self:actions()) do
         table.insert(items, { text = action.text, row_kind = "dialog", callback = action.callback })
     end
-    local edge = px(D.menu_edge)
-    local top = self.page.bar_bottom + edge
-    self.page:setDotsOpen(true)
-    self.actions_menu = LayeredMenu:new{
-        title = self.title,
-        item_table = items,
-        design_w = D.menu_w,
-        anchor = cell,
-        bounds = Geom:new{ x = edge, y = top, w = Screen:getWidth() - 2 * edge, h = Screen:getHeight() - edge - top },
-        close_callback = function()
-            self.actions_menu = nil
-            self.page:setDotsOpen(false)
-        end,
-    }
-    UIManager:show(self.actions_menu)
+    return items
+end
+
+--- Open the page's dots' menu (@{ui.widget.bardotsmenu}): the head, then `dotsItems`.
+function ListPage:openActions()
+    self.page:openDotsMenu()
+    return self.page.dots_menu
 end
 
 -- The stock footer's search: a word anywhere in a row, or the first letters of one.
@@ -694,6 +674,7 @@ end
 
 --- The menu has closed: let go of what a style holds (covers). Shown again, it reads them again.
 function ListPage:closed()
+    if self.page.right_end then self.page.right_end:stopClock() end
     if self.style then self.style:free() end
 end
 

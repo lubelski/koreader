@@ -208,7 +208,7 @@ local steps = {
     end,
     function()
         shoot("03-page-dots-open")
-        local menu = page().actions_menu
+        local menu = page().page.dots_menu
         local texts = {}
         for i, item in ipairs(menu.layers[1].item_table) do texts[i] = item.text end
         say("the page's dots hold:", table.concat(texts, ", "))

@@ -20,7 +20,8 @@ the file browser hears `FileListRefreshed` and the page shows the new listing.
 * A row's dots: a book's are the book list's actions (Open, Status, Collections,
   Information, Remove from device) and More, a layer with the rest of the stock
   long-press sheet; a folder's and another file's are the stock sheet's buttons, as
-  rows. The page's dots hold the stock plus button's buttons, as rows.
+  rows. The page's dots open the bars' dots' menu (@{ui.widget.bardotsmenu}): Light and
+  Search at its head, then the stock plus button's buttons, as rows.
 * Selecting several files is the stock browser's: Select (a row's) and Select files
   (the page's) close Files and turn on the stock select mode there.
 
@@ -51,7 +52,7 @@ local px = DesignTokens.px
 
 -- The menus the dots open, as drawn (design units): their widths, and the gap from the
 -- open control they hang from.
-local MENU = { row_w = 290, page_w = 290, anchor_gap = 10, edge = 12 }
+local MENU = { row_w = 290, anchor_gap = 10, edge = 12 }
 
 local FilesPage = {
     TITLE = _("Files"),
@@ -172,12 +173,13 @@ function FilesPage:show(path, opts)
         back_text = require("ui/widget/libraryhomescreen").TITLE,
         back_home = true, -- the way back always goes to Home: a bare chevron
         body = self.listing,
-        on_dots = function(cell) self:showPageActions(cell) end,
+        dots_items = function() return self:pageItems() end,
         on_back = function() self:backHome() end,
     }
     screen.on_closed = function()
         if self.screen == screen then self.screen, self.listing = nil, nil end
         if self.menu then self.menu:closeAll() end
+        if screen.dots_menu then screen.dots_menu:closeAll() end
     end
     self.screen = screen
     UIManager:show(screen)
@@ -417,14 +419,11 @@ function FilesPage:pageItems()
     end)
 end
 
-function FilesPage:showPageActions(cell)
+--- The page's dots' menu: Light and Search, then `pageItems` (PageScreen's `dots_items`).
+function FilesPage:showPageActions()
     if self.menu or not self.screen then return end
-    local screen = self.screen
-    screen:setDotsOpen(true)
-    if require("ui/menudrawingtrial").sendsTriggerAhead() then UIManager:forceRePaint() end
-    self:showMenu(FilesPage.TITLE, self:pageItems(), cell, MENU.page_w, function()
-        if UIManager:isWidgetShown(screen) then screen:setDotsOpen(false) end
-    end)
+    self.screen:openDotsMenu()
+    return self.screen.dots_menu
 end
 
 return FilesPage
