@@ -92,42 +92,37 @@ describe("Library home", function()
         assert.is_false(fm.libraryhome.files:isShown())
     end)
 
-    it("is called Home, with the dots, a clock and a battery in a bar with no shadow", function()
+    it("is called Home, with search, the sun, the dots, a battery and a clock in a bar with no shadow", function()
         UnifiedInterface.setEnabled(true)
         local fm = startFileBrowser()
         local bar = fm.libraryhome.screen.top_bar
         assert.are.equal("Home", bar.title)
-        assert.is_nil(bar.cells.search)
-        assert.is_nil(bar.cells.light)
+        assert.is_true(bar.cells.search.x + bar.cells.search.w <= bar.cells.light.x)
+        assert.is_true(bar.cells.light.x + bar.cells.light.w <= bar.cells.dots.x)
         local region = bar:statusRegion()
         assert.is_true(bar.cells.dots.x + bar.cells.dots.w <= region.x)
         local LibraryTopBar = require("ui/widget/librarytopbar")
         assert.are.equal(LibraryTopBar.lineBottom(), LibraryTopBar.height())
     end)
 
-    it("opens the light popover from Light in the dots' menu, and keeps the dots open while it is up", function()
+    it("opens the light popover from the sun, and marks the sun while it is open", function()
         UnifiedInterface.setEnabled(true)
         local fm = startFileBrowser()
         local screen = fm.libraryhome.screen
-        local cell = screen.top_bar.cells.dots
+        local cell = screen.top_bar.cells.light
         local Geom = require("ui/geometry")
         screen:onTap(nil, { pos = Geom:new{ x = cell.x + 5, y = cell.y + 5, w = 0, h = 0 } })
-        local menu = fm.libraryhome.layered_menu
-        assert.is_not_nil(menu)
-        local light = menu.layers[1]:headCellRect(1)
-        menu:onTap(nil, { pos = Geom:new{ x = light.x + 5, y = light.y + 5, w = 0, h = 0 } })
-        assert.is_nil(fm.libraryhome.layered_menu)
         local popover = fm.libraryhome.light_popover
         assert.is_not_nil(popover)
         assert.are.equal(popover, topWidget())
-        assert.is_true(screen.top_bar.active.dots)
+        assert.is_true(screen.top_bar.active.light)
         local rows = popover.layers[1].item_table
         assert.are.equal("Screen appearance", popover.title)
         assert.are.equal("Screen light", rows[1].text)
         assert.are.equal("Night mode", rows[#rows].text)
         popover:closeAll()
         assert.is_nil(fm.libraryhome.light_popover)
-        assert.is_nil(screen.top_bar.active.dots)
+        assert.is_nil(screen.top_bar.active.light)
     end)
 
     it("puts Settings after the file browser menu's tabs and a thick line, then the ways out", function()

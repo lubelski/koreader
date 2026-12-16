@@ -4,7 +4,8 @@ One layer of a layered menu: a box with a title and rows.
 The first layer of a bar's dots menu has a head in place of its title (`head`): a row
 56 tall of cells side by side, each an icon with a word under it, then a 1 unit ink
 line the layer's full width, then the rows as usual. With no rows the layer ends under
-the head, its own border taking the line's place.
+the head, its own border taking the line's place. Home's dots' menu has neither title nor
+head (`untitled`): its rows start at the box's top.
 
 A layer never navigates in place: going deeper opens another layer over it
 (see @{ui.widget.layeredmenu}). It holds still while it is open, except that a

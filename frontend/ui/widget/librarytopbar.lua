@@ -1,7 +1,8 @@
 --[[--
 The library's top bar: the name of the place at the left, and at the right end the
-house's right end (@{ui.widget.barrightend}): one set of dots, a small clock and a small
-battery, as on every page's bar. A line under it and no shadow. A painting helper, used
+house's right end (@{ui.widget.barrightend}): one set of dots, a small battery and a
+small clock, as on every page's bar. Home's bar alone (`home_controls`) also has search
+and the light (the sun) on it, left of the dots. A line under it and no shadow. A painting helper, used
 by the home screen and the book list; it holds no input of its own, but says where its
 controls are (`cells`).
 
@@ -11,7 +12,7 @@ way back goes to small above the title, and the title. Home has no way back: its
 title stands alone at the left, as drawn.
 
 Developer mode's mark shows on this bar while developer mode is on: small, on Home's
-title's baseline, left of the dots, with its own cell (`cells.dev`).
+title's baseline, left of the first control, with its own cell (`cells.dev`).
 
 @module ui.widget.librarytopbar
 ]]
@@ -40,12 +41,13 @@ A top bar `width` screen px wide.
 
 @param o table: `title`; `width`; `show_back` (a way back at the left, default false);
   `back_text` (with `show_back`: the name of the place the way back goes to);
-  `back_home` (with `show_back`: it goes to Home, a bare chevron).
+  `back_home` (with `show_back`: it goes to Home, a bare chevron); `home_controls`
+  (Home's bar: search and the light on the bar, `cells.search` and `cells.light`).
 ]]
 function LibraryTopBar.new(o)
     local bar = setmetatable(o, LibraryTopBar)
     bar.active = {} -- cell name -> true while its popover or screen is open
-    bar.right_end = BarRightEnd.new{ developer_mark = true }
+    bar.right_end = BarRightEnd.new{ developer_mark = true, home_controls = bar.home_controls }
     bar.title_x = px(D.title.x)
     bar:makeTitle()
     return bar
@@ -62,7 +64,8 @@ function LibraryTopBar:makeTitle()
     local right_end = self.right_end
     right_end:placeMark()
     local right, stop = right_end:titleRight(), right_end:stop()
-    self.cells = { dots = right_end.cells.dots, dev = right_end.cells.dev }
+    self.cells = { dots = right_end.cells.dots, dev = right_end.cells.dev,
+        search = right_end.cells.search, light = right_end.cells.light }
     self.title_leaves_room = right_end.cells.dev ~= nil
     if self.show_back then
         self.header = WayBackHeader.new{ title = self.title, back_text = self.back_text, back_home = self.back_home,

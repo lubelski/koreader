@@ -228,6 +228,8 @@ end
 function FileManagerLibraryHome:actions()
     return {
         open = function(file, which) self:openBook(file, which) end,
+        search = function(cell) self:searchFromBar(cell) end,
+        light = function(cell) self:showLightPopover(cell, nil, "light") end,
         menu = function(anchor) self:showMenu(anchor) end,
         developer = function(anchor) self:showDeveloperMenu(anchor) end,
         row = function(id) self:openRow(id) end,
@@ -423,9 +425,10 @@ function FileManagerLibraryHome:listsRow()
 end
 
 --[[--
-The bar's dots' menu (@{ui.widget.bardotsmenu}): Light and Search at its head, then, on
-Home, the main menu's rows (`menuItems`). A book list's dots (`screen` given) open the
-head alone: the main menu is on Home, one tap back.
+The bar's dots' menu (@{ui.widget.bardotsmenu}). On Home, the main menu's rows
+(`menuItems`) and nothing above them: Home's bar has search and the sun on it. A book
+list's dots (`screen` given) open the menu's head alone, Light and Search: the main menu
+is on Home, one tap back.
 ]]
 function FileManagerLibraryHome:showMenu(anchor, screen)
     screen = screen or self.screen
@@ -438,6 +441,7 @@ function FileManagerLibraryHome:showMenu(anchor, screen)
     BarDotsMenu.show{
         anchor = anchor,
         items = on_home and self:menuItems() or {},
+        head = not on_home,
         bar_bottom = LibraryTopBar.height(),
         set_open = setOpen,
         ui = self.ui,
@@ -461,12 +465,36 @@ function FileManagerLibraryHome:showMenu(anchor, screen)
     end
 end
 
--- Light, at the head of the dots' menu: the light popover (ui/lightpopover), the one
--- the reading bars' sun opens, hung from the dots' cell, with the dots drawn open while
--- it is up; if that fails, the stock dialog.
-function FileManagerLibraryHome:showLightPopover(anchor, screen)
+--[[--
+Home's search, on its bar: the cell lights at the tap, then the library's book search
+opens over Home.
+]]
+function FileManagerLibraryHome:searchFromBar(cell)
+    local screen = self.screen
+    if not screen then return end
+    screen:setBarActive("search", true)
+    -- MENU DRAWING TRIAL: under "Trigger with the menu", lit with the dialog, not ahead of it.
+    if require("ui/menudrawingtrial").sendsTriggerAhead() then UIManager:forceRePaint() end
+    screen:setBarActive("search", false)
+    self:openOver(function() self:showSearch() end)
+end
+
+--[[--
+The light popover (ui/lightpopover), the one the reading bars' sun opens, hung from
+`anchor`: Home's sun (`cell_name` "light"), or the dots of a bar whose dots' menu has
+Light at its head ("dots", the default). That control lights at the tap and is drawn
+open while the popover is up; if the popover fails, the stock dialog.
+]]
+function FileManagerLibraryHome:showLightPopover(anchor, screen, cell_name)
     screen = screen or self.screen
     if not screen or self.light_popover then return end
+    cell_name = cell_name or "dots"
+    if cell_name ~= "dots" then
+        -- The dots' menu lit the dots already; the sun lights here, at the tap.
+        screen:setBarActive(cell_name, true)
+        -- MENU DRAWING TRIAL: under "Trigger with the menu", lit with the menu, not ahead of it.
+        if require("ui/menudrawingtrial").sendsTriggerAhead() then UIManager:forceRePaint() end
+    end
     local margin = px(MENU.edge)
     local top = LibraryTopBar.height() + margin
     self.light_popover = BarDotsMenu.showLight{
@@ -474,7 +502,7 @@ function FileManagerLibraryHome:showLightPopover(anchor, screen)
         bounds = Geom:new{ x = margin, y = top, w = screen.dimen.w - 2 * margin, h = screen.dimen.h - margin - top },
         ui = self.ui,
         set_open = function(open)
-            if UIManager:isWidgetShown(screen) then screen:setBarActive("dots", open) end
+            if UIManager:isWidgetShown(screen) then screen:setBarActive(cell_name, open) end
         end,
         on_close = function() self.light_popover = nil end,
     }

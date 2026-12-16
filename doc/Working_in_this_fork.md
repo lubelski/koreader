@@ -105,8 +105,8 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   browser appears. `reader.lua` starts on the file browser when the switch is on.
   The screen's name on the device is "Home"; the code still says library. Its top
   bar (`frontend/ui/widget/librarytopbar.lua`, shared with the book list) has a line
-  and no shadow, and the bars' right end (below): its dots open the main menu, under
-  Light and Search.
+  and no shadow, and the bars' right end (below). Home's bar alone has search and the
+  sun on it, left of the dots, and its dots open the main menu's rows alone.
 - Books for the library: `frontend/apps/filemanager/librarybooks.lua`. `recent()`, which the
   home reads for "reading now" and its recent covers, leaves out a book marked New: it
   stays in history, and the home does not show it as being read.
@@ -217,13 +217,16 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   reader's own `ToggleNightMode` event, as the stock menu's row does. The automatic
   warmth plugin is not in the popover; its menu is in the stock interface.
 - The bars' right end: `frontend/ui/widget/barrightend.lua` draws it for the library's
-  bar and every page's (`BarRightEnd.new{ developer_mark }`): from the right margin
-  (516), the battery (20 by 10 with its nub), the clock (semibold 11, right-aligned 6
-  before the battery), then the dots' cell (44 by 40) 8 before the clock's room. The
-  room is the widest text the clock setting can show (`BarRightEnd.clockRoom`, every
-  hour as `DesignTokens.clockText` writes it and "00:00pm"/"00:00", cached by setting),
-  so the dots sit a little left of the drawing's x 396 with a 12-hour clock and right
-  of it with a 24-hour one. `startClock(tick)` repaints `statusRegion()` each minute
+  bar and every page's (`BarRightEnd.new{ developer_mark, home_controls }`): from the
+  right margin (516), the clock (semibold 11, right-aligned there, as the reading bars'),
+  the battery (20 by 10 with its nub) 6 before the clock's room, then the dots' cell (44
+  by 40) 8 before the battery. The room is the widest text the clock setting can show
+  (`BarRightEnd.clockRoom`, every hour as `DesignTokens.clockText` writes it and
+  "00:00pm"/"00:00", cached by setting), so the battery and the dots stay put when the
+  hour gains a digit, and sit further right with a 24-hour clock. Home's bar alone
+  (`home_controls`, set by `LibraryHomeScreen`) has `cells.search` and `cells.light` left
+  of the dots, the dots' size, 47 apart; the title and developer mode's mark stop short
+  of search (`firstCell`). `startClock(tick)` repaints `statusRegion()` each minute
   until `tick` returns false: Home, a book list and every page keep time (a list page
   starts it in `ListPage:onShown`; `PageScreen:isOnScreen` says whether to go on). The
   dots open `frontend/ui/widget/bardotsmenu.lua`: a `LayeredMenu` 250 wide hung 22
@@ -233,17 +236,20 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   menu, then calls the cell's callback with the anchor, and keeps the cell in
   `head_choice`, so Light can leave the dots open for the popover). Search is
   `ui.filesearcher` with metadata, from `BarDotsMenu.currentUI()` (the reader while a
-  book is open). Home's rows are `FileManagerLibraryHome:menuItems()`; a book list's
-  dots open the head alone. A page's rows are `PageScreen`'s `dots_items`;
+  book is open). Home's dots' menu is made with `head = false`: no head and no title
+  (`LayeredMenu`'s `untitled`, rows from the box's top), `FileManagerLibraryHome:menuItems()`
+  alone; Home's sun opens the light popover from its own cell
+  (`FileManagerLibraryHome:showLightPopover(cell, nil, "light")`) and its search lights at
+  the tap (`searchFromBar`). A book list's dots open the head alone. A page's rows are `PageScreen`'s `dots_items`;
   `on_dots(cell)` still replaces the menu for a page that needs it, without the head.
   `PageScreen:refresh` does nothing while the page is not shown. Specs:
   `spec/unit/barrightend_spec.lua`. Renders: `tools/library-render.sh bar-right-end`
   (scenes in `tools/barrightend-render.lua`), with before-and-after pairs when
-  `renders/bar-right-end-before-this-change/` holds master's `way-back-header` frames
-  `01-home.png`, `02-all-books.png` and `04-collections-page.png`.
+  `renders/bar-right-end-before-this-change/` holds the same set's `01-home.png`,
+  `04-all-books.png` and `16-contents-from-a-book.png` from a run on master.
 - Pages: `frontend/ui/widget/pagescreen.lua`, a full screen that comes from somewhere
   (a chevron, the name of the place it goes back to small above the title, and the
-  bars' right end: dots, clock, battery), and `frontend/ui/widget/scrolllist.lua`, a body for it: rows that scroll
+  bars' right end: dots, battery, clock), and `frontend/ui/widget/scrolllist.lua`, a body for it: rows that scroll
   a page at a time, with the thin scroll bar at rest and the wider control in use.
   `frontend/ui/contentspage.lua` puts the book's contents on them; the bars' contents
   mark opens it. Another screen can use the scroll list for its own rows: pass
@@ -769,8 +775,8 @@ the reader. When it is on:
   after a wake, waiting for a tap, counts as awake. No network
   listener: the HTTP inspector plugin has no password and binds every interface, and
   Kobos have no firewall to keep it to the device, so it is not used.
-- **A "DEV" mark**, left of the dots in the library's top bar (Home and a book list,
-  not a page's bar) and at the left of the reading bars' second row. Nothing else moves when it shows. It is a control: a
+- **A "DEV" mark**, left of the first control in the library's top bar (search on Home,
+  the dots on a book list; not on a page's bar) and at the left of the reading bars' second row. Nothing else moves when it shows. It is a control: a
   tap lights it and opens the developer menu (`frontend/ui/developermenu.lua`): Keep
   awake, Remote requests, SSH server (with the device's address in place of On while
   it runs; `developer_mode_ssh` says whether it starts with KOReader), Restart
