@@ -281,17 +281,19 @@ function ReadingBars:dismiss(no_refresh)
     end
 end
 
--- Leave the book for the library home. Always that, never back within the book,
--- and never to the book's folder.
+-- Leave the book for the library home, never back within the book; or, for a book
+-- opened from Files, for Files at the folder it was opened from.
 function ReadingBars:leaveBook()
     self:dismiss(true)
     local file = self.ui.document and self.ui.document.file
     UnifiedInterface.try("leaving the book for home", function()
         local FileManager = require("apps/filemanager/filemanager")
         local home_dir = G_reader_settings:readSetting("home_dir") or Device.home_dir
+        local from_files = require("apps/filemanager/filespage").return_to
         self.ui:onClose()
-        -- The file browser shows the library home over itself when it starts.
-        FileManager:showFiles(home_dir, file)
+        -- The file browser shows the library home over itself when it starts, or Files
+        -- when the book was opened from there.
+        FileManager:showFiles(from_files and from_files.path or home_dir, file)
     end, function()
         if self.ui.document then self.ui:onHome() end
     end)

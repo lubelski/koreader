@@ -139,24 +139,27 @@ describe("The way back header", function()
             local long_name = string.rep("Frankenstein; or, The modern Prometheus ", 3)
             local long_title = string.rep("Holiday reading for the long winter ", 3)
             local p = page{ back_text = long_name, title = "Contents" }
+            local right = p.dots_cell.x - px(8)
             assert.are.equal(width("Contents", DesignTokens.font.bold, 18), p.title_widget:getWidth())
-            assert.is_true(p.back_x + p.back_widget:getWidth() <= px(516))
-            assert.is_true(p.back_widget:getWidth() > px(400))
+            assert.is_true(p.back_x + p.back_widget:getWidth() <= right)
+            assert.is_true(p.back_widget:getWidth() > right - p.back_x - px(18))
             p:onCloseWidget()
             p = page{ back_text = "Collections", title = long_title }
             assert.are.equal(width("Collections", DesignTokens.font.regular, 12), p.back_widget:getWidth())
-            assert.is_true(p.title_x + p.title_widget:getWidth() <= px(516))
-            assert.is_true(p.title_widget:getWidth() > px(400))
+            assert.is_true(p.title_x + p.title_widget:getWidth() <= right)
+            assert.is_true(p.title_widget:getWidth() > right - p.title_x - px(18))
             p:onCloseWidget()
         end)
 
-        it("cuts both lines short of its dots, less the library bar's gap, and keeps the dots where they were", function()
+        it("cuts both lines short of its dots, less the library bar's gap; the dots are every bar's", function()
             local p = page{ title = string.rep("Holiday reading for the long winter ", 3),
-                back_text = string.rep("Frankenstein ", 10), on_dots = function() end }
-            local d = PageScreen.D.dots
-            assert.are.same(Geom:new{ x = px(d.cx - d.w / 2), y = math.floor(px(64) / 2) - math.floor(px(d.h) / 2),
-                w = px(d.w), h = px(d.h) }, p.dots_cell)
-            assert.are.same(Geom:new{ x = px(486), y = px(32) - px(20), w = px(44), h = px(40) }, p.dots_cell)
+                back_text = string.rep("Frankenstein ", 10) }
+            local home = LibraryTopBar.new{ title = "Home", width = Screen:getWidth() }
+            assert.are.same(home.cells.dots, p.dots_cell)
+            assert.are.equal(px(12), p.dots_cell.y)
+            assert.are.equal(px(44), p.dots_cell.w)
+            assert.are.equal(px(40), p.dots_cell.h)
+            home:free()
             assert.is_true(p.title_x + p.title_widget:getWidth() <= p.dots_cell.x - px(8))
             assert.is_true(p.back_x + p.back_widget:getWidth() <= p.dots_cell.x - px(8))
             assert.is_true(p.back_cell.x + p.back_cell.w <= p.dots_cell.x)
@@ -207,24 +210,22 @@ describe("The way back header", function()
             list:onCloseWidget()
         end)
 
-        it("cuts each line short of search, and keeps every cell of the right end where it was", function()
+        it("cuts each line short of the dots, the right end a page's, with no search or sun", function()
             local list = bookList{ title = string.rep("Holiday reading for the long winter ", 3),
                 back_text = string.rep("Frankenstein ", 10) }
             local bar = list.top_bar
             local header = bar.header
-            local shift = bar.shift
-            local cell = function(x) return Geom:new{ x = px(x) - shift, y = px(12), w = px(46), h = px(40) } end
-            assert.are.same(cell(287), bar.cells.search)
-            assert.are.same(cell(334), bar.cells.light)
-            assert.are.same(cell(381), bar.cells.dots)
-            assert.are.same(Geom:new{ x = px(438) - shift, y = 0, w = Screen:getWidth() - (px(438) - shift), h = px(64) },
-                bar:statusRegion())
-            local right = px(287) - shift - px(8)
+            local p = page()
+            assert.are.same(p.dots_cell, bar.cells.dots)
+            assert.is_nil(bar.cells.search)
+            assert.is_nil(bar.cells.light)
+            local right = bar.cells.dots.x - px(8)
             assert.is_true(header.x + header.title_widget:getWidth() <= right)
             assert.is_true(header.x + header.back_widget:getWidth() <= right)
             assert.is_true(header.title_widget:getWidth() > right - header.x - px(18))
-            -- The way back stops at search.
-            assert.is_true(bar.cells.back.w <= bar.cells.search.x)
+            -- The way back stops at the dots.
+            assert.is_true(bar.cells.back.w <= bar.cells.dots.x)
+            p:onCloseWidget()
             list:onCloseWidget()
         end)
 
@@ -234,7 +235,7 @@ describe("The way back header", function()
             local bar = list.top_bar
             assert.is_not_nil(bar.cells.dev)
             local mark_w = width("DEV", DesignTokens.font.bold, 11)
-            local mark_x = px(271) - bar.shift - mark_w
+            local mark_x = bar.cells.dots.x - px(16) - mark_w
             assert.are.equal(mark_x + math.floor(mark_w / 2) - math.floor(px(46) / 2), bar.cells.dev.x)
             assert.is_true(bar.header.x + bar.header.title_widget:getWidth() <= bar.cells.dev.x - px(4))
             list:onCloseWidget()
@@ -246,8 +247,8 @@ describe("The way back header", function()
             assert.is_nil(bar.cells.back)
             assert.are.equal(px(20), bar.title_x)
             assert.are.equal(DesignTokens.face(DesignTokens.font.bold, 18), bar.title_widget.face)
-            local shift = bar.shift
-            assert.are.same(Geom:new{ x = px(287) - shift, y = px(12), w = px(46), h = px(40) }, bar.cells.search)
+            assert.is_nil(bar.cells.search)
+            assert.are.equal(px(12), bar.cells.dots.y)
             -- Its title sits on the baseline it always had.
             local bb = Blitbuffer.new(Screen:getWidth(), px(65))
             bb:fill(Blitbuffer.COLOR_WHITE)

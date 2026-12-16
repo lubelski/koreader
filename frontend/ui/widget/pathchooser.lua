@@ -32,7 +32,10 @@ function PathChooser:init()
         else
             self.title = _("Long-press item's name to choose it")
         end
+        self.default_title = self.title
     end
+    -- The caller's own title, for the new interface's page for choosing a folder.
+    local given_title = self.title ~= self.default_title and type(self.title) == "string" and self.title or nil
     if not self.show_files then
         self.file_filter = function() return false end -- filter out regular files
     end
@@ -50,6 +53,8 @@ function PathChooser:init()
     self.onLeftButtonHold = function()
         self:showPlusMenu()
     end
+    -- With the new interface on, choosing a folder is a house page (ui/widget/folderchooserpage).
+    if require("ui/widget/folderchooserpage").adopt(self, given_title) then return end
     FileChooser.init(self)
 end
 

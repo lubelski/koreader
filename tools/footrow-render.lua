@@ -272,7 +272,9 @@ local steps = {
     end,
     function()
         shoot("02b-scroll-bar-middle-page-again", false)
-        tapIn(list().top_bar.cells.dots)
+        -- The book list's dots hold Light and Search alone now: the main menu is Home's.
+        -- Hung from the same place over the list, so the list behind can be seen to follow.
+        home():showMenu(list().top_bar.cells.dots)
     end,
     -- Lists is on the Settings page's General section (ui/settingssort.lua), which the
     -- dots' Settings row opens.

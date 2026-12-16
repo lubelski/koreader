@@ -161,8 +161,10 @@ sets.home = {
     function()
         shoot("03-menu-closed", false)
         say("closing the dots menu restores the home (pixels changed, want 0):", diff(grabs["01-home"], grabs["03-menu-closed"]))
-        tapIn(homeScreen().top_bar.cells.light)
+        tapIn(homeScreen().top_bar.cells.dots)
     end,
+    -- The sun left the bar: Light is at the head of the dots' menu.
+    function() tapIn(home().layered_menu.layers[1]:headCellRect(1)) end,
     function() shoot("03b-home-sun-opens-the-light-menu"); tap(px(20), H - px(40)) end,
     function()
         shoot("03c-light-menu-closed", false)
@@ -182,8 +184,10 @@ sets.home = {
     end,
     function()
         say("the house icon goes back to the home (want true):", homeScreen() ~= nil)
-        tapIn(homeScreen().top_bar.cells.search)
+        tapIn(homeScreen().top_bar.cells.dots)
     end,
+    -- Search left the bar: it is at the head of the dots' menu.
+    function() tapIn(home().layered_menu.layers[1]:headCellRect(2)) end,
     function() shoot("06-search-from-home"); closeTop() end,
     function()
         tapIn(homeScreen():nowRegion()) -- continue the book being read

@@ -11,6 +11,7 @@ before.
 @module apps.filemanager.filemanagerlibraryhome
 ]]
 
+local BarDotsMenu = require("ui/widget/bardotsmenu")
 local LayeredMenu = require("ui/widget/layeredmenu")
 local LibraryBookActions = require("apps/filemanager/librarybookactions")
 local LibraryBookSources = require("apps/filemanager/librarybooksources")
@@ -22,7 +23,7 @@ local ScrollList = require("ui/widget/scrolllist")
 local SettingsPage = require("ui/settingspage")
 local BookWait = require("ui/bookwait")
 local DesignTokens = require("ui/designtokens")
-local Device = require("device")
+local FilesPage = require("apps/filemanager/filespage")
 local Geom = require("ui/geometry")
 local UIManager = require("ui/uimanager")
 local UnifiedInterface = require("ui/unifiedinterface")
@@ -40,9 +41,10 @@ local px = DesignTokens.px
 -- How many recent books the home shows after the one being read.
 local RECENT_COUNT = 4
 
--- The dots menu, as drawn (design units): the popover's width, the gap from the
--- bottom of the dots' cell to the popover, and the margin it keeps from the edges.
-local MENU = { design_w = 280, anchor_gap = 22, edge = 12 }
+-- The menus hung from the bars, as drawn (design units): the gap from the bottom of the
+-- control's cell to the popover, and the margin it keeps from the edges. The dots'
+-- menu is @{ui.widget.bardotsmenu}'s.
+local MENU = { anchor_gap = 22, edge = 12 }
 
 -- A book's actions popover, as drawn (design units): its width, and the gap from the
 -- bottom of the row's dots to the popover.
@@ -81,16 +83,27 @@ function FileManagerLibraryHome:addToMainMenu(menu_items)
     menu_items.unified_interface = UnifiedInterface.menuItem()
 end
 
--- The file browser has just been shown: put the home over it.
+-- The file browser has just been shown: put the home over it; or, coming back from a
+-- book opened from Files, Files at that folder and page.
 function FileManagerLibraryHome:onShow()
     if UnifiedInterface.isEnabled() and not FileManagerLibraryHome.skip_next_show then
-        UIManager:nextTick(function() self:show() end)
+        local back = FilesPage.takeReturn()
+        UIManager:nextTick(function()
+            if back then
+                self:showFiles(back.path, { first = back.first })
+            else
+                self:show()
+            end
+        end)
     end
     FileManagerLibraryHome.skip_next_show = nil
 end
 
 --- Show the home over the file browser. Returns true if it is shown.
 function FileManagerLibraryHome:show()
+    -- At Home, a book opened from Files earlier no longer comes back to Files.
+    FilesPage.return_to = nil
+    if self.files then self.files:close() end
     if self.screen then return true end
     return UnifiedInterface.try("showing the library home", function()
         if FileManagerLibraryHome.fail_for_test then error("made to fail by a test") end
@@ -128,6 +141,32 @@ function FileManagerLibraryHome:close()
     end
 end
 
+--[[--
+Files (@{apps.filemanager.filespage}) at `path`, over the file browser; the home goes.
+`opts` are the page's (`first`, `focus`). If the page cannot be built, the stock file
+browser at `path`, as before. Returns true if Files is shown.
+]]
+function FileManagerLibraryHome:showFiles(path, opts)
+    return UnifiedInterface.try("showing Files", function()
+        self.files = self.files or FilesPage.new(self.ui)
+        self.files:show(path, opts)
+        self:close()
+        return true
+    end, function()
+        if self.files then self.files:close() end
+        -- The old way: the stock file browser at that folder.
+        if path then self.ui.file_chooser:changeToPath(path) end
+        self:close()
+        return false
+    end)
+end
+
+-- The stock browser read its folder again (a change of folder, or an action that
+-- changed what is in it): Files shows it.
+function FileManagerLibraryHome:onFileListRefreshed()
+    if self.files then self.files:refreshed() end
+end
+
 function FileManagerLibraryHome:onScreenClosed()
     self.screen = nil
     self:freeCovers()
@@ -136,10 +175,12 @@ end
 -- The file browser is going away (a book is opening, or KOReader is closing).
 function FileManagerLibraryHome:onCloseWidget()
     self:close()
+    if self.files then self.files:close() end
 end
 
 function FileManagerLibraryHome:onShowingReader()
     self:close()
+    if self.files then self.files:close() end
 end
 
 -- What the home shows, read afresh.
@@ -187,8 +228,6 @@ end
 function FileManagerLibraryHome:actions()
     return {
         open = function(file, which) self:openBook(file, which) end,
-        search = function() self:openOver(function() self:showSearch() end) end,
-        light = function(anchor) self:showLightPopover(anchor) end,
         menu = function(anchor) self:showMenu(anchor) end,
         developer = function(anchor) self:showDeveloperMenu(anchor) end,
         row = function(id) self:openRow(id) end,
@@ -215,6 +254,9 @@ end
 -- Start the designed wait at the tap (ui/bookwait), then open the book once the
 -- tapped row has been drawn grey.
 function FileManagerLibraryHome:startOpening(book)
+    -- Coming back from this book goes where it was opened from: Files sets its place
+    -- again after this, when it opens one.
+    FilesPage.return_to = nil
     BookWait.begin("opening", { file = book.file, title = book.title, authors = book.authors })
     UIManager:nextTick(function()
         filemanagerutil.openFile(self.ui, book.file)
@@ -231,9 +273,8 @@ function FileManagerLibraryHome:openRow(id)
     if id == "all_books" then
         self:openOver(function() self:showBookList() end)
     elseif id == "folders" then
-        -- Files is the file browser, at the Home folder; its house icon comes back.
-        self.ui.file_chooser:changeToPath(LibraryBooks.homeDir())
-        self:close()
+        -- Files, at the Home folder (if it fails, the stock file browser there).
+        self:showFiles(LibraryBooks.homeDir())
     elseif id == "collections" then
         self:openOver(function() self.ui.collections:onShowCollList() end)
     elseif id == "history" then
@@ -381,26 +422,33 @@ function FileManagerLibraryHome:listsRow()
     }
 end
 
+--[[--
+The bar's dots' menu (@{ui.widget.bardotsmenu}): Light and Search at its head, then, on
+Home, the main menu's rows (`menuItems`). A book list's dots (`screen` given) open the
+head alone: the main menu is on Home, one tap back.
+]]
 function FileManagerLibraryHome:showMenu(anchor, screen)
     screen = screen or self.screen
+    local on_home = screen ~= nil and screen == self.screen
     if not screen or self.layered_menu then return end
     self.menu_screen, self.menu_anchor = screen, anchor
-    local top = LibraryTopBar.height() + px(MENU.edge)
-    local margin = px(MENU.edge)
-    self.layered_menu = LayeredMenu:new{
-        title = _("Menu"),
-        item_table = self:menuItems(),
-        design_w = MENU.design_w,
+    local function setOpen(open)
+        if UIManager:isWidgetShown(screen) then screen:setBarActive("dots", open) end
+    end
+    BarDotsMenu.show{
         anchor = anchor,
-        anchor_gap = MENU.anchor_gap,
-        bounds = Geom:new{ x = margin, y = top, w = screen.dimen.w - 2 * margin, h = screen.dimen.h - margin - top },
-        close_callback = function()
-            self.layered_menu = nil
-            if UIManager:isWidgetShown(screen) then screen:setBarActive("dots", false) end
+        items = on_home and self:menuItems() or {},
+        bar_bottom = LibraryTopBar.height(),
+        set_open = setOpen,
+        ui = self.ui,
+        light = function(cell) self:showLightPopover(cell, screen) end,
+        search = function()
+            if on_home then return self:openOver(function() self:showSearch() end) end
+            self:showSearch()
         end,
+        on_menu = function(menu) self.layered_menu = menu end,
+        on_close = function() self.layered_menu = nil end,
     }
-    screen:setBarActive("dots", true)
-    UIManager:show(self.layered_menu)
     -- Menu items written for the old menu close it through FileManagerMenu; close ours too.
     local file_menu = self.ui.menu
     if not file_menu._libraryhome_close_hooked then
@@ -413,28 +461,23 @@ function FileManagerLibraryHome:showMenu(anchor, screen)
     end
 end
 
--- The sun opens the light popover (ui/lightpopover), the one the reading bars' sun
--- opens, lit at the tap; if that fails, the stock dialog.
+-- Light, at the head of the dots' menu: the light popover (ui/lightpopover), the one
+-- the reading bars' sun opens, hung from the dots' cell, with the dots drawn open while
+-- it is up; if that fails, the stock dialog.
 function FileManagerLibraryHome:showLightPopover(anchor, screen)
     screen = screen or self.screen
     if not screen or self.light_popover then return end
-    screen:setBarActive("light", true)
-    -- MENU DRAWING TRIAL: under "Trigger with the menu", lit with the menu, not ahead of it.
-    if require("ui/menudrawingtrial").sendsTriggerAhead() then UIManager:forceRePaint() end
-    local top = LibraryTopBar.height() + px(MENU.edge)
     local margin = px(MENU.edge)
-    local function closed()
-        self.light_popover = nil
-        if UIManager:isWidgetShown(screen) then screen:setBarActive("light", false) end
-    end
-    UnifiedInterface.try("the light popover", function()
-        self.light_popover = require("ui/lightpopover").show(self.ui, anchor,
-            Geom:new{ x = margin, y = top, w = screen.dimen.w - 2 * margin, h = screen.dimen.h - margin - top },
-            closed, MENU.anchor_gap)
-    end, function()
-        closed()
-        Device:showLightDialog()
-    end)
+    local top = LibraryTopBar.height() + margin
+    self.light_popover = BarDotsMenu.showLight{
+        anchor = anchor,
+        bounds = Geom:new{ x = margin, y = top, w = screen.dimen.w - 2 * margin, h = screen.dimen.h - margin - top },
+        ui = self.ui,
+        set_open = function(open)
+            if UIManager:isWidgetShown(screen) then screen:setBarActive("dots", open) end
+        end,
+        on_close = function() self.light_popover = nil end,
+    }
 end
 
 -- Developer mode's mark opens the developer menu (ui/developermenu), lit at the tap.
@@ -629,8 +672,6 @@ function FileManagerLibraryHome:listActions()
             if self.list then UIManager:close(self.list) end
             if source and source.back then source.back(self.ui) end
         end,
-        search = function() self:showSearch() end,
-        light = function(anchor) self:showLightPopover(anchor, self.list) end,
         menu = function(anchor) self:showMenu(anchor, self.list) end,
         view = function(anchor) self:showViewMenu(anchor) end,
         filterMenu = function(anchor) self:showFilterMenu(anchor) end,

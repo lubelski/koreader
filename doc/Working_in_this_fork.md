@@ -105,7 +105,8 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   browser appears. `reader.lua` starts on the file browser when the switch is on.
   The screen's name on the device is "Home"; the code still says library. Its top
   bar (`frontend/ui/widget/librarytopbar.lua`, shared with the book list) has a line
-  and no shadow, and its sun opens the light popover.
+  and no shadow, and the bars' right end (below): its dots open the main menu, under
+  Light and Search.
 - Books for the library: `frontend/apps/filemanager/librarybooks.lua`. `recent()`, which the
   home reads for "reading now" and its recent covers, leaves out a book marked New: it
   stays in history, and the home does not show it as being read.
@@ -201,7 +202,7 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   quits.
 
 - The light popover: `frontend/ui/lightpopover.lua`, a layered menu opened by the
-  sun in the reading bars and in the home screen's top bar. On the device it is titled
+  sun in the reading bars and by Light at the head of the top bars' dots' menu. On the device it is titled
   "Screen appearance" and its first row is "Screen light". Its Brightness and Warmth rows are the layered menu's `slider` row kind
   (`menulayerrow.lua`), the one row taller than the rest; a layer with such a row lays
   its rows out one under another and never pages (`menulayer.lua`). Drags on a slider
@@ -215,9 +216,34 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   minus, plus, plus reads 20%, 10%, off at 10%, on at 10%, 20%). "Night mode" broadcasts the
   reader's own `ToggleNightMode` event, as the stock menu's row does. The automatic
   warmth plugin is not in the popover; its menu is in the stock interface.
+- The bars' right end: `frontend/ui/widget/barrightend.lua` draws it for the library's
+  bar and every page's (`BarRightEnd.new{ developer_mark }`): from the right margin
+  (516), the battery (20 by 10 with its nub), the clock (semibold 11, right-aligned 6
+  before the battery), then the dots' cell (44 by 40) 8 before the clock's room. The
+  room is the widest text the clock setting can show (`BarRightEnd.clockRoom`, every
+  hour as `DesignTokens.clockText` writes it and "00:00pm"/"00:00", cached by setting),
+  so the dots sit a little left of the drawing's x 396 with a 12-hour clock and right
+  of it with a 24-hour one. `startClock(tick)` repaints `statusRegion()` each minute
+  until `tick` returns false: Home, a book list and every page keep time (a list page
+  starts it in `ListPage:onShown`; `PageScreen:isOnScreen` says whether to go on). The
+  dots open `frontend/ui/widget/bardotsmenu.lua`: a `LayeredMenu` 250 wide hung 22
+  below the dots' cell, with a `head` (Light, Search) in place of the first layer's
+  title (`MenuLayer` draws it: 56 tall, a cell per item, then a 1 unit line; a head with
+  no rows ends under itself; `LayeredMenu:activateHead` lights the cell, closes the
+  menu, then calls the cell's callback with the anchor, and keeps the cell in
+  `head_choice`, so Light can leave the dots open for the popover). Search is
+  `ui.filesearcher` with metadata, from `BarDotsMenu.currentUI()` (the reader while a
+  book is open). Home's rows are `FileManagerLibraryHome:menuItems()`; a book list's
+  dots open the head alone. A page's rows are `PageScreen`'s `dots_items`;
+  `on_dots(cell)` still replaces the menu for a page that needs it, without the head.
+  `PageScreen:refresh` does nothing while the page is not shown. Specs:
+  `spec/unit/barrightend_spec.lua`. Renders: `tools/library-render.sh bar-right-end`
+  (scenes in `tools/barrightend-render.lua`), with before-and-after pairs when
+  `renders/bar-right-end-before-this-change/` holds master's `way-back-header` frames
+  `01-home.png`, `02-all-books.png` and `04-collections-page.png`.
 - Pages: `frontend/ui/widget/pagescreen.lua`, a full screen that comes from somewhere
-  (a chevron, the name of the place it goes back to small above the title, no battery
-  or clock), and `frontend/ui/widget/scrolllist.lua`, a body for it: rows that scroll
+  (a chevron, the name of the place it goes back to small above the title, and the
+  bars' right end: dots, clock, battery), and `frontend/ui/widget/scrolllist.lua`, a body for it: rows that scroll
   a page at a time, with the thin scroll bar at rest and the wider control in use.
   `frontend/ui/contentspage.lua` puts the book's contents on them; the bars' contents
   mark opens it. Another screen can use the scroll list for its own rows: pass
@@ -229,7 +255,7 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   `show_back`): the chevron at x 17, the name of the place back goes to (regular 12,
   baseline `baselineOf(11, 12)`) above the title (bold 18, `baselineOf(27, 18)`), both
   from x 44, each cut on its own at the bar's `right` (the first control of the right
-  end less 8; a page without dots runs to 516). The way back (`back_cell`) is the bar's
+  end less 8: `BarRightEnd:titleRight()`, and the way back stops at `BarRightEnd:stop()`). The way back (`back_cell`) is the bar's
   full height from x 0 to 12 past the name, at least to x 40, never past `stop`. Home's
   bar has no header. Where back goes to Home (`back_home`) there is no small line: the
   title stands alone at x 44 on Home's title's baseline (`baselineOf(21, 18)`) and the
@@ -327,8 +353,9 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   that holds the menu (`ListPage:window()`; some callers wrap the menu in a container).
   `ListTakeovers.suits` says which menus stay stock; a caller can ask for the stock list
   with `stock_list = true` (the Contents and the bookmarks do). A menu may say an item
-  goes deeper with `itemGoesDeeper(item)` (the OPDS browser does). `PageScreen` has an
-  optional `on_dots(cell)` for a page's own dots. Specs: `spec/unit/listpages_spec.lua`.
+  goes deeper with `itemGoesDeeper(item)` (the OPDS browser does). A page's actions are
+  the rows of its dots' menu (`ListPage:dotsItems`, given to `PageScreen` as `dots_items`).
+  Specs: `spec/unit/listpages_spec.lua`.
 - A book's Information: `frontend/apps/filemanager/bookinformationbox.lua`, opened from
   the top of `BookInfo:show` (`filemanagerbookinfo.lua`) through `UnifiedInterface.try`,
   so the library's book actions, the reader's menu (More, Book information) and every
@@ -370,8 +397,8 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   stock: HTML and Markdown, an `anchor`ed note, a `modal` viewer, an unnamed symbol
   label). The body is `frontend/ui/widget/textpage.lua`: a `TextBoxWidget` one page
   tall, so only the page on screen is rendered, on a `ScrollList` with one row a page.
-  The viewer's and the caller's buttons are a layered menu behind the page's dots,
-  `PageScreen`'s `on_dots`, lit at the tap by the text page itself. Sizes follow the
+  The viewer's and the caller's buttons are the rows of the page's dots' menu
+  (`PageScreen`'s `dots_items`), under its head. Sizes follow the
   stock viewer's font size setting (20 is the house's 14.5).
 - The keyboard: `frontend/ui/widget/housekeyboard.lua`, asked first from
   `VirtualKeyboard:init`, gives the keyboard being built the house's keys and look in
@@ -387,7 +414,7 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   Specs: `spec/unit/housekeyboard_spec.lua`.
 
 - The Settings page: `frontend/ui/settingspage.lua`, opened by the Settings row of Home's
-  dots (and a book list's), which took the place of the Display and Settings layers (and
+  dots, which took the place of the Display and Settings layers (and
   Search's own Settings). Ten sections, each a page of full-width rows
   (`frontend/ui/widget/settingsrow.lua`). The rows are stock's own menu items, the ones
   `FileManagerMenu:setUpdateItemTable` builds, run by their own functions as the layered
@@ -487,6 +514,29 @@ changes while the page re-renders under it), opens Size's door and steps it (che
 that outside the door's layer only the Size row changes in the menu), opens the
 other sliders' doors, and opens each of the two doors at the foot.
 
+- Files: `frontend/apps/filemanager/filespage.lua`, a `PageScreen` (`covers_fullscreen`)
+  over the stock file browser, opened by Home's Files row (`FileManagerLibraryHome:showFiles`).
+  The stock `file_chooser` stays the model: the page reads its `item_table`, moves with its
+  `changeToPath`, and runs its actions; `FileChooser:refreshPath` sends the file browser
+  `FileListRefreshed`, which the library home hands to the page. Rows and paging are
+  `frontend/ui/widget/fileslisting.lua` (rows 40 or 82 tall, a page of whole rows is one row
+  of a `ScrollList` with `per_page = 1`). The stock long-press sheet's buttons come from
+  `file_chooser:fileDialogButtons(item)` (`house_role` marks the ones a book's house actions
+  already hold) and the plus button's from `FileManager:getPlusDialogButtons()`; both become
+  layered-menu rows (`FilesPage.rowsFromButtons`); the plus button's are the page's
+  `dots_items`, under the dots' menu's head, as is the folder chooser's. A book opened from Files sets
+  `FilesPage.return_to`; the library home's `onShow` and the bars' `leaveBook` read it.
+  Choosing a folder: `frontend/ui/widget/folderchooserpage.lua`, adopted from
+  `PathChooser:init` when the chooser cannot pick a file. Specs: `spec/unit/filespage_spec.lua`
+  (it builds its own folder tree in a temporary folder).
+
+`tools/library-render.sh files-page` (scenes in `tools/filespage-render.lua`) draws the stock
+browser (Files made to fail), then Files: the Home folder, its second page, the scroll control,
+a folder, a folder with a file KOReader cannot open, an empty folder, a long path, a book's
+and a folder's dots, the page's dots, and choosing a folder; `30-` is the stock browser beside
+Files. The script shows the copy's folder as `/mnt/onboard` (`FilesListing.pathText`), so no
+local path reaches a render. Folders and the plain file are made in the copy only.
+
 `tools/library-render.sh contents` opens the "reading now" book's contents page from
 the bars, scrolls it to the top, shows the scroll control, pages down, and taps an
 entry, with pixel checks for the control and the page turn. If
@@ -576,7 +626,7 @@ the same scenes for History.
 
 `tools/library-render.sh foot-row` (scenes in `tools/footrow-render.lua`) draws All books,
 the grid, the Collections page and a made-up long list with Scroll bar, then opens the
-Settings page's General section from the book list's dots and chooses Foot row there, and draws them again with the foot
+Settings page's General section from Home's dots' menu, hung over the book list from its dots, and chooses Foot row there, and draws them again with the foot
 row: the first, a middle and the last page, a button lit at the tap (grabbed by wrapping
 `UIManager.forceRePaint`), the rail's end, and a tap on the cut row. It prints, for each
 list, the rows a page, the row height and the room under the last whole row. The setting
@@ -693,8 +743,8 @@ the reader. When it is on:
   after a wake, waiting for a tap, counts as awake. No network
   listener: the HTTP inspector plugin has no password and binds every interface, and
   Kobos have no firewall to keep it to the device, so it is not used.
-- **A "DEV" mark**, left of the search icon in the library's top bar and at the left of
-  the reading bars' second row. Nothing else moves when it shows. It is a control: a
+- **A "DEV" mark**, left of the dots in the library's top bar (Home and a book list,
+  not a page's bar) and at the left of the reading bars' second row. Nothing else moves when it shows. It is a control: a
   tap lights it and opens the developer menu (`frontend/ui/developermenu.lua`): Keep
   awake, Remote requests, SSH server (with the device's address in place of On while
   it runs; `developer_mode_ssh` says whether it starts with KOReader), Restart
