@@ -4,6 +4,11 @@ clock, with a line under it and no shadow. A painting helper, used by the home s
 and the book list; it holds no input of its own, but says where its controls are
 (`cells`).
 
+With a way back (the book list), its left part is the way back header
+(@{ui.widget.waybackheader}), as a page's is: the chevron, the name of the place the
+way back goes to small above the title, and the title. Home has no way back: its
+title stands alone at the left, as drawn.
+
 @module ui.widget.librarytopbar
 ]]
 
@@ -13,6 +18,7 @@ local DeveloperMode = require("ui/developermode")
 local Geom = require("ui/geometry")
 local IconWidget = require("ui/widget/iconwidget")
 local LibraryPieces = require("ui/widget/librarypieces")
+local WayBackHeader = require("ui/widget/waybackheader")
 
 local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
 local colour = DesignTokens.colour
@@ -22,7 +28,6 @@ local font = DesignTokens.font
 local D = {
     h = 64,                      -- the bar; then a 1 px ink line
     title = { x = 20, size = 18, baseline = baselineOf(21, 18) },
-    back = { cell_x = 4, cell_w = 36, icon_w = 9, icon_h = 16, title_x = 44 }, -- a way back, where there is one
     -- Search, the sun, the dots: the last two as in the reading bars.
     search = { cell_x = 287, icon = 18 },
     light = { cell_x = 334, icon = 24 },
@@ -43,7 +48,8 @@ LibraryTopBar.__index = LibraryTopBar
 A top bar `width` screen px wide.
 
 @param o table: `title`; `width`; `show_search` (default true); `show_back` (a
-  chevron at the left, default false).
+  way back at the left, default false); `back_text` (with `show_back`: the name of
+  the place the way back goes to).
 ]]
 function LibraryTopBar.new(o)
     local bar = setmetatable(o, LibraryTopBar)
@@ -62,12 +68,6 @@ function LibraryTopBar.new(o)
         dots = Geom:new{ x = px(D.dots.cell_x) - bar.shift, y = cy, w = cw, h = ch },
     }
     bar.title_x = px(D.title.x)
-    if bar.show_back then
-        bar.cells.back = Geom:new{ x = px(D.back.cell_x), y = cy, w = px(D.back.cell_w), h = ch }
-        bar.back_icon = IconWidget:new{ file = "resources/icons/readingbars/chevron.svg",
-            width = px(D.back.icon_w), height = px(D.back.icon_h), alpha = true }
-        bar.title_x = px(D.back.title_x)
-    end
     if bar.show_search then
         bar.cells.search = Geom:new{ x = px(D.search.cell_x) - bar.shift, y = cy, w = cw, h = ch }
         bar.search_icon = IconWidget:new{ file = "resources/icons/library/search.svg",
@@ -83,10 +83,15 @@ function LibraryTopBar.new(o)
 end
 
 -- The title, cut short of the search cell, or of developer mode's mark and its cell
--- when it shows. The mark's cell (`cells.dev`) is there only while it shows.
+-- when it shows. The mark's cell (`cells.dev`) is there only while it shows. With a
+-- way back, the header's two lines are cut there, and the way back stops at the
+-- first control.
 function LibraryTopBar:makeTitle(leave_room_for_mark)
     if self.title_widget then self.title_widget:free() end
-    local right = px(D.search.cell_x) - self.shift - px(8)
+    if self.header then self.header:free() end
+    self.title_widget, self.header = nil, nil
+    local stop = px(D.search.cell_x) - self.shift
+    local right = stop - px(8)
     self.cells.dev = nil
     if leave_room_for_mark then
         self.dev_widget = self.dev_widget or LibraryPieces.text(DeveloperMode.MARK, face(font.bold, D.dev.size), colour.ink)
@@ -96,9 +101,16 @@ function LibraryTopBar:makeTitle(leave_room_for_mark)
         local cell_x = self.dev_x + math.floor(mark_w / 2) - math.floor(cw / 2)
         self.cells.dev = Geom:new{ x = cell_x, y = px(D.cell.y), w = cw, h = px(D.cell.h) }
         right = math.min(right, cell_x - px(D.dev.gap_before))
+        stop = math.min(stop, cell_x)
+    end
+    self.title_leaves_room = leave_room_for_mark
+    if self.show_back then
+        self.header = WayBackHeader.new{ title = self.title, back_text = self.back_text, right = right, stop = stop }
+        self.title_x = self.header.x
+        self.cells.back = self.header.back_cell
+        return
     end
     self.title_widget = LibraryPieces.text(self.title, face(font.bold, D.title.size), colour.ink, right - self.title_x)
-    self.title_leaves_room = leave_room_for_mark
 end
 
 --- Height of the bar with its line, in screen px.
@@ -127,8 +139,11 @@ function LibraryTopBar:paintTo(bb)
     bb:paintRect(0, 0, w, px(D.h), colour.paper)
     local mark = DeveloperMode.mark() ~= nil
     if mark ~= self.title_leaves_room then self:makeTitle(mark) end -- switched since the bar was made
-    LibraryPieces.paintAtBaseline(bb, self.title_widget, self.title_x, px(D.title.baseline))
-    if self.back_icon then paintCentred(bb, self.back_icon, self.cells.back) end
+    if self.header then
+        self.header:paintTo(bb)
+    else
+        LibraryPieces.paintAtBaseline(bb, self.title_widget, self.title_x, px(D.title.baseline))
+    end
     for name, cell in pairs(self.cells) do
         if self.active[name] then DesignTokens.paintOpenControl(bb, cell) end
     end
@@ -166,7 +181,7 @@ function LibraryTopBar:paintBattery(bb)
 end
 
 function LibraryTopBar:free()
-    for _, field in ipairs({ "title_widget", "dev_widget", "search_icon", "light_icon", "dots_icon", "back_icon" }) do
+    for _, field in ipairs({ "title_widget", "header", "dev_widget", "search_icon", "light_icon", "dots_icon" }) do
         if self[field] then self[field]:free() end
         self[field] = nil
     end

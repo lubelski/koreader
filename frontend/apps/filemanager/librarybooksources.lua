@@ -19,7 +19,8 @@ Where the book list's books come from. The book list
 
 A source is a table:
 
-* `id`, `title`;
+* `id`, `title`, `back_text` (the name of the place the way back goes to, small above
+  the title: Home's title, or "Collections" for a collection);
 * `files(ui)`: `{ { file = path, missing = bool }, ... }`, in the source's order;
 * `order(books, filter)`: the list's order for a filter (default: as `files` gave);
 * `collections`: whether the collections are filters too (the chevron), default true;
@@ -49,6 +50,15 @@ local T = require("ffi/util").template
 
 local LibraryBookSources = {}
 
+-- The Collections page's title (apps/filemanager/collectionspage), where a collection's
+-- way back goes.
+LibraryBookSources.COLLECTIONS_TITLE = _("Collections")
+
+-- Home's title, where All books' and History's way back goes.
+local function homeTitle()
+    return require("ui/widget/libraryhomescreen").TITLE
+end
+
 -- All books: the list's filter is saved here, and Reading is the first it opens on.
 local ALL_FILTER_SETTING = "library_book_list_filter"
 local HISTORY_FILTER_SETTING = "library_history_filter"
@@ -75,6 +85,7 @@ function LibraryBookSources.all()
     return {
         id = "all",
         title = _("All books"),
+        back_text = homeTitle(),
         default_filter = "reading",
         order = allBooksOrder,
         readFilter = function() return G_reader_settings:readSetting(ALL_FILTER_SETTING) end,
@@ -127,6 +138,7 @@ function LibraryBookSources.history()
     return {
         id = "history",
         title = _("History"),
+        back_text = homeTitle(),
         default_filter = "all",
         files = function() return LibraryBookSources.historyFiles() end,
         readFilter = function() return G_reader_settings:readSetting(HISTORY_FILTER_SETTING) end,
@@ -283,6 +295,7 @@ function LibraryBookSources.collection(name)
         id = "collection:" .. name,
         collection = name,
         title = LibraryBookActions.collectionTitle(name),
+        back_text = LibraryBookSources.COLLECTIONS_TITLE,
         collections = false,
         strip = "funnel",
         sorts = LibraryBookSources.SORTS,

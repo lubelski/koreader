@@ -124,6 +124,7 @@ local LibraryBookListScreen = InputContainer:extend{
     name = "librarybooklist",
     covers_fullscreen = true,
     title = nil,
+    back_text = nil,  -- the name of the place the way back goes to, small above the title
     books = nil,      -- every book: { file, title, authors, status, percent, ... }
     filter = "all",   -- a status (FILTERS), or a collection's (collectionFilter)
     collections = nil, -- every collection, in the order the menu lists them: { { id, text }, ... }
@@ -172,7 +173,8 @@ function LibraryBookListScreen:init()
     end
     self.collections = self.collections or {}
     self:layoutFilters()
-    self.top_bar = LibraryTopBar.new{ title = self.title or _("All books"), width = self.dimen.w, show_back = true }
+    self.top_bar = LibraryTopBar.new{ title = self.title or _("All books"), width = self.dimen.w, show_back = true,
+        back_text = self.back_text }
     -- The row's dots: grey at rest; in ink while open, as the bar's dots, to read on the dots.
     local function dots(file)
         return IconWidget:new{ file = file, width = px(D.rows.dots.icon_w), height = px(D.rows.dots.icon_h), alpha = true }

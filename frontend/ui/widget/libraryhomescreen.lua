@@ -70,6 +70,9 @@ local LibraryHomeScreen = InputContainer:extend{
     actions = nil,
 }
 
+-- Home's title, on its bar; a book list that goes back to Home names it so.
+LibraryHomeScreen.TITLE = _("Home")
+
 LibraryHomeScreen.ROWS = {
     { id = "all_books", text = _("All books") },
     { id = "collections", text = _("Collections") },
@@ -82,7 +85,7 @@ function LibraryHomeScreen:init()
     if Device:isTouchDevice() then
         self.ges_events.Tap = { GestureRange:new{ ges = "tap", range = self.dimen } }
     end
-    self.top_bar = LibraryTopBar.new{ title = _("Home"), width = self.dimen.w }
+    self.top_bar = LibraryTopBar.new{ title = LibraryHomeScreen.TITLE, width = self.dimen.w }
     self:setContent(self.content or {})
 end
 
