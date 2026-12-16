@@ -110,8 +110,8 @@ describe("Library book list sources: History and a collection's books", function
     it("calls Home's file browser row Files", function()
         local ids, texts = {}, {}
         for i, row in ipairs(LibraryHomeScreen.ROWS) do ids[i], texts[i] = row.id, row.text end
-        assert.are.same({ "all_books", "collections", "folders", "history", "settings" }, ids)
-        assert.are.same({ "All books", "Collections", "Files", "History", "Settings" }, texts)
+        assert.are.same({ "all_books", "collections", "folders", "history", "tools", "settings" }, ids)
+        assert.are.same({ "All books", "Collections", "Files", "History", "Tools", "Settings" }, texts)
     end)
 
     describe("History", function()
