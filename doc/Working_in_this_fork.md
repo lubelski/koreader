@@ -465,6 +465,20 @@ empty collection, and eleven collections with the scroll control and the second 
 Collections are added in memory only. `30-` is the generic page beside the new one. The
 `lists` set's collections frames now show this page.
 
+A collection's strip is the funnel (`strip = "funnel"`, from the source): `funnelCell`,
+`funnelRect` (the band up to the thin line), `funnelWords`. Its menu is
+`FileManagerLibraryHome:showFilterMenu`; Clear filter is put into and taken out of the
+first layer's item table in place, so choosing a status from All (or All from a status)
+lays that layer out again and closes the Status layer, as the layered menu does for any
+menu whose rows come and go. A sort is the collection's stock `collate` (`SORTS`,
+`setCollectionSort`); the collection file now keeps each book's `order` under a sort too,
+so Arranged brings it back. A deeper layer that has no room to step left steps right by
+the menu's `sub_layer_step_right`. Specs: `spec/unit/collectionstrip_spec.lua`.
+`tools/library-render.sh collection-strip` (scenes in `tools/collectionstrip-render.lua`)
+draws Gothic's strip before and now, the menu, both layers, a status, Clear filter, each
+sort (last read and modified times set in memory so each gives its own order), the grid
+and the View menu, with pixel checks.
+
 `tools/library-render.sh reader-taps` opens the "reading now" book, finds its page of
 contents links, draws the rails over it as a diagram (`02-the-rails-...`, made for the
 pull request, not a screen), follows a link and checks the way back. Specs with links
