@@ -50,10 +50,10 @@ local BOOK_MENU = { design_w = 290, anchor_gap = 16 }
 -- drawn (design units): its width, and the gap from the bottom of the dots' open control.
 local VIEW_MENU = { design_w = 250, anchor_gap = 10 }
 
--- The funnel's menu on a collection's strip, as drawn (design units): its width, the
--- gap from the bottom of the funnel's open control (the View menu's, as both hang from
--- the strip), and how far right of it a deeper layer steps, as there is no room to
--- step left at the screen's left edge.
+-- The funnel's menu on the strip of a collection or History, as drawn (design units):
+-- its width, the gap from the bottom of the funnel's open control (the View menu's, as
+-- both hang from the strip), and how far right of it a deeper layer steps, as there is
+-- no room to step left at the screen's left edge.
 local FILTER_MENU = { design_w = 230, anchor_gap = 10, sub_layer_step_right = 84 }
 
 -- The book list's filter when there is none saved yet, as drawn.
@@ -580,8 +580,8 @@ local function statusText(id)
 end
 
 --[[--
-The funnel's menu's rows (a collection's strip): Status and Sort, each showing what is
-chosen and opening a layer to choose one; and, while a status other than All is on,
+The funnel's menu's rows (the strip of a collection or History): Status and Sort, each
+showing what is chosen and opening a layer to choose one; and, while a status other than All is on,
 Clear filter after a thick rule. The table changes in place as that status comes and
 goes, so the open menu lays itself out again, as a menu whose rows came or went does
 (the layer above it closes).
@@ -635,7 +635,7 @@ function FileManagerLibraryHome:chooseSort(id)
 end
 
 --- The funnel's menu ("Filter and sort"), hung from the funnel at the left of a
--- collection's strip. A choice applies at once, behind the menu.
+-- collection's or History's strip. A choice applies at once, behind the menu.
 function FileManagerLibraryHome:showFilterMenu(anchor)
     local list = self.list
     if not list or self.layered_menu or not self.list_source then return end

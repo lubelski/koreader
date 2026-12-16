@@ -11,9 +11,9 @@ moves only the bar. After them, a small chevron opens the collections
 name stands on the strip, with the chevron after it. The dots on each row open the book's actions; a tap on the row
 opens the book. Rows keep their places from page to page.
 
-A collection's books (`strip = "funnel"`) have another strip: in place of the words, a
-funnel at the left, then what the list holds ("3 books"; with a status on, the status
-and then how many it shows: "Reading  1 book"). The funnel opens the menu of filters and
+A collection's books and History (`strip = "funnel"`) have another strip: in place of
+the words, a funnel at the left, then what the list holds ("3 books"; with a status on,
+the status and then how many it shows: "Reading  1 book"). The funnel opens the menu of filters and
 sorts (`actions.filterMenu`), is drawn open while it is up (`setFunnelActive`), and is
 filled while a status other than All is on. The strip's right end is the same.
 
@@ -130,7 +130,7 @@ local LibraryBookListScreen = InputContainer:extend{
     filter = "all",   -- a status (FILTERS), or a collection's (collectionFilter)
     collections = nil, -- every collection, in the order the menu lists them: { { id, text }, ... }
     layout = "list",  -- or "grid"
-    strip = nil,      -- "funnel": the funnel and the count in place of the words (a collection's books)
+    strip = nil,      -- "funnel": the funnel and the count in place of the words (a collection's books, History)
     -- What a tap does: `open(book, row_rect)`, `actions(book, dots_rect)`, `back()`,
     -- `menu(dots_rect)`, `view(dots_cell)`, `search()`, `filterChanged(filter)`, `cover(file)`,
     -- `filterMenu(funnel_cell)`.

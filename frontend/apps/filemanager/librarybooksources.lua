@@ -9,7 +9,9 @@ Where the book list's books come from. The book list
   though it leaves the home's recent books: History is the record of what was
   opened. A book whose file is gone stays too, marked `missing`: it cannot be
   opened, and its one action is "Remove from history". The strip's dots add "Clear
-  history…".
+  history…". Its strip has the funnel, as a collection's does: its menu chooses the
+  status, and the sort (`HISTORY_SORTS`: its own order first, then by title and by
+  author), kept in the house's own setting, `library_history_sort`.
 * `LibraryBookSources.collection(name)`: the books of one collection, titled with
   the collection's name, in the collection's own order (its arranged order, or the
   sort it was given in the stock screen). Its strip has the funnel in place of the
@@ -58,6 +60,8 @@ LibraryBookSources.COLLECTIONS_TITLE = _("Collections")
 -- All books: the list's filter is saved here, and Reading is the first it opens on.
 local ALL_FILTER_SETTING = "library_book_list_filter"
 local HISTORY_FILTER_SETTING = "library_history_filter"
+-- History's sort: one of HISTORY_SORTS' ids (its own order when unset).
+local HISTORY_SORT_SETTING = "library_history_sort"
 -- A collection's filter, by collection name.
 local COLLECTION_FILTERS_SETTING = "library_collection_filters"
 
@@ -129,6 +133,60 @@ local function removeFromHistoryItem(book, hooks)
     }
 end
 
+--[[--
+The sorts History's funnel offers: its own order, most recently opened first, named as
+a collection's menu names its sort by last read date, then by title and by author, as
+each book's row shows them (the title, then its place in the history, breaks a tie). A
+book with no author comes after those with one.
+]]
+LibraryBookSources.HISTORY_SORTS = {
+    { id = "recent", text = _("Recently read") },
+    { id = "title", text = _("Title") },
+    { id = "authors", text = _("Author") },
+}
+
+--- History's sort, as one of `HISTORY_SORTS`' ids: the saved one, else "recent".
+function LibraryBookSources.historySort()
+    local saved = G_reader_settings:readSetting(HISTORY_SORT_SETTING)
+    for _, sort in ipairs(LibraryBookSources.HISTORY_SORTS) do
+        if sort.id == saved then return saved end
+    end
+    return "recent"
+end
+
+-- Whether `a` comes before `b` by strcoll, or nil when the two are the same to it.
+local function collated(a, b)
+    if BookList.strcoll(a, b) then return true end
+    if BookList.strcoll(b, a) then return false end
+end
+
+--- `books` (described, in the history's order) in the order of History's sort `sort`.
+function LibraryBookSources.historyOrder(books, sort)
+    if sort == "recent" then return books end
+    local ordered, place = {}, {}
+    for i, book in ipairs(books) do ordered[i], place[book] = book, i end
+    local function authorsOf(book)
+        return book.authors ~= nil and book.authors ~= "" and book.authors or nil
+    end
+    table.sort(ordered, function(a, b)
+        if sort == "authors" then
+            local x, y = authorsOf(a), authorsOf(b)
+            if x and y then
+                local first = collated(x, y)
+                if first ~= nil then return first end
+            elseif x or y then
+                return x ~= nil
+            end
+        end
+        local x, y = a.title or "", b.title or ""
+        local first = collated(BookList.getSortText(x) or x, BookList.getSortText(y) or y)
+        if first == nil then first = collated(x, y) end
+        if first ~= nil then return first end
+        return place[a] < place[b]
+    end)
+    return ordered
+end
+
 --- The reading history.
 function LibraryBookSources.history()
     return {
@@ -137,6 +195,22 @@ function LibraryBookSources.history()
         back_home = true,
         default_filter = "all",
         files = function() return LibraryBookSources.historyFiles() end,
+        -- The funnel's strip: no status words, and no collections as filters.
+        strip = "funnel",
+        collections = false,
+        order = function(books) return LibraryBookSources.historyOrder(books, LibraryBookSources.historySort()) end,
+        sorts = LibraryBookSources.HISTORY_SORTS,
+        readSort = function() return LibraryBookSources.historySort() end,
+        sortText = function()
+            local id = LibraryBookSources.historySort()
+            for _, sort in ipairs(LibraryBookSources.HISTORY_SORTS) do
+                if sort.id == id then return sort.text end
+            end
+        end,
+        saveSort = function(id)
+            G_reader_settings:saveSetting(HISTORY_SORT_SETTING, id)
+            return true
+        end,
         readFilter = function() return G_reader_settings:readSetting(HISTORY_FILTER_SETTING) end,
         saveFilter = function(filter) G_reader_settings:saveSetting(HISTORY_FILTER_SETTING, filter) end,
         -- A book that is here gains "Remove from history" before "Remove from device";

@@ -223,6 +223,9 @@ local steps = {
         say("History is the book list (want true):", list() ~= nil and topWidget() == list())
         say("...titled (want History):", list().top_bar.title, "; on the filter (want all):", list().filter)
         say("...in the order last opened:", shownTitles())
+        local _, count = list():funnelWords()
+        say("...the funnel's strip (want funnel):", list().strip, "; it says (the gone book counted):", count,
+            "of", #list().shown, "shown")
         tapIn(list():viewDotsRect())
     end,
     function()
