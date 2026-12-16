@@ -305,12 +305,12 @@ local steps = {
         say("Gothic is the book list (want true):", list() ~= nil and topWidget() == list())
         say("...titled (want Gothic):", list().top_bar.title, "; no chevron (want true):", list().chevron == nil)
         say("...in the collection's order:", shownTitles())
-        tapIn(list():filterRect(1)) -- Reading
+        tapIn(list():filterRect(2)) -- Reading
     end,
     function()
         shoot("14-collection-gothic-reading")
         say("Reading in Gothic:", shownTitles())
-        tapIn(list():filterRect(5)) -- All
+        tapIn(list():filterRect(1)) -- All
     end,
     function() tapIn(list():dotsRect(1)) end,
     function() tapIn(menuRow("Collections")) end,
