@@ -381,7 +381,13 @@ function ModalBox:onTap(_, ges)
     end
     if not self:box():contains(pos) then
         -- A tap on the shade: the same as the close mark, if the box may be dismissed.
-        if self.dismissable ~= false then return self:onClose() end
+        -- Whoever opened the box may set `pass_outside_tap(pos)` to be handed that tap
+        -- once the box is closed, as a layered menu's opener may (the reading bars do).
+        if self.dismissable ~= false then
+            local pass = self.pass_outside_tap
+            self:onClose()
+            if pass then pass(pos) end
+        end
         return true
     end
     for _, button in ipairs(self.buttons) do

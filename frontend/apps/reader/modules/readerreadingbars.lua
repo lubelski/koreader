@@ -15,6 +15,10 @@ tapped in the middle; in a rail a tap always turns the page, even on a link.
 After a jump to a link, the bars come up and their chapter line offers the way back
 ("Back to page N"), through KOReader's own location history, for a few page turns.
 
+While a book is being laid out again after a change to its text settings, the top bar
+shows the step's mark, and a tap on it opens a box that says what is happening
+(@{ui.layoutmark}); the page's corner then shows nothing for it.
+
 When the new interface is off, nothing changes.
 
 @module apps.reader.modules.readerreadingbars
@@ -23,6 +27,7 @@ When the new interface is off, nothing changes.
 local BD = require("ui/bidi")
 local Device = require("device")
 local LayeredMenu = require("ui/widget/layeredmenu")
+local LayoutMark = require("ui/layoutmark")
 local ReadingBarsWidget = require("ui/widget/readingbarswidget")
 local UIManager = require("ui/uimanager")
 local UnifiedInterface = require("ui/unifiedinterface")
@@ -243,6 +248,7 @@ function ReadingBars:show()
             menu = function(name) self:openOver(name, function() self:showLayeredMenu() end) end,
             contents = function(name) self:openOver(name, function() self:showContents() end) end,
             dev = function(name) self:openOver(name, function() self:showDeveloperMenu() end) end,
+            layout = function(name) self:openOver(name, function() self:showLayoutBox() end) end,
         },
     }
     UIManager:show(self.bars)
@@ -359,6 +365,30 @@ function ReadingBars:showDeveloperMenu()
         function() self.developer_menu = nil end)
 end
 
+-- The layout mark opens a box that says where the layout stands (ui/layoutmark), in the
+-- step it was tapped in. If the box fails, nothing opens and the mark goes out again.
+function ReadingBars:showLayoutBox()
+    local state = self.bars and self.bars:layoutState()
+    if not state then return end
+    UnifiedInterface.try("the layout box", function()
+        local box
+        box = LayoutMark.box(state, {
+            on_closed = function() if self.layout_box == box then self.layout_box = nil end end,
+        })
+        self.layout_box = box
+        UIManager:show(box)
+    end)
+end
+
+--[[--
+The book stepped on in being laid out again (sent by ReaderRolling with the new
+interface on): with the bars up, the mark changes in place. An open box keeps the step
+it was opened in.
+]]
+function ReadingBars:onRenderingStateChanged()
+    if self.bars then self.bars:refreshLayoutMark() end
+end
+
 local function tagRowKinds(item_table)
     for _, item in ipairs(item_table) do
         if item.id and EXAMPLE_ROW_KINDS[item.id] and not item.row_kind then
@@ -400,6 +430,7 @@ function ReadingBars:closeLayeredMenu()
     if self.light_popover then self.light_popover:closeAll() end
     if self.text_menu then self.text_menu:closeAll() end
     if self.developer_menu then self.developer_menu:closeAll() end
+    if self.layout_box then self.layout_box:close() end
 end
 
 -- The page to go back to for a saved location.

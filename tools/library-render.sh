@@ -5,12 +5,13 @@
 #   scene set: a set of scenes in tools/library-render.lua (home, list, opening, modals, messages,
 #     reader-taps, contents, text-menu or dates-and-choices), or developer-mode, lists,
 #     text-viewer, book-sources, collections-page, way-back-header, collection-strip,
-#     history-strip, foot-row, files-page, bar-right-end or settings-page, whose scenes are in
-#     tools/developermode-render.lua, tools/listpages-render.lua, tools/textviewer-render.lua,
-#     tools/booklistsources-render.lua, tools/collectionspage-render.lua,
-#     tools/waybackheader-render.lua, tools/collectionstrip-render.lua,
-#     tools/historystrip-render.lua, tools/footrow-render.lua, tools/filespage-render.lua
-#     tools/barrightend-render.lua and tools/settingspage-render.lua;
+#     history-strip, foot-row, files-page, bar-right-end, settings-page or layout-mark, whose
+#     scenes are in tools/developermode-render.lua, tools/listpages-render.lua,
+#     tools/textviewer-render.lua, tools/booklistsources-render.lua,
+#     tools/collectionspage-render.lua, tools/waybackheader-render.lua,
+#     tools/collectionstrip-render.lua, tools/historystrip-render.lua, tools/footrow-render.lua,
+#     tools/filespage-render.lua, tools/barrightend-render.lua, tools/settingspage-render.lua
+#     and tools/layoutmark-render.lua;
 #     or keyboard (tools/keyboard-render.lua), the house keyboard.
 #   library template: a folder holding `Books/` (public-domain books) and `home/` (a
 #     KOReader home with history, collections and the cover cache). It is copied, and
@@ -97,6 +98,9 @@ if [ "${set_name}" = "bar-right-end" ]; then
 fi
 if [ "${set_name}" = "settings-page" ]; then
     patch="${root}/tools/settingspage-render.lua"
+fi
+if [ "${set_name}" = "layout-mark" ]; then
+    patch="${root}/tools/layoutmark-render.lua"
 fi
 master_keyboard=""
 if [ "${set_name}" = "keyboard" ]; then
