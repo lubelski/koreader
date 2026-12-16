@@ -85,5 +85,66 @@ describe("Design tokens", function()
                 bb:free()
             end
         end)
+
+        describe("with developer mode's Black shadows", function()
+            local DeveloperMode
+            setup(function() DeveloperMode = require("ui/developermode") end)
+            before_each(function()
+                Screen.night_mode = false
+                G_reader_settings:makeTrue("developer_mode")
+            end)
+            after_each(function()
+                DeveloperMode.setBlackShadows(true)
+                G_reader_settings:delSetting("developer_mode")
+                Screen.night_mode = false
+            end)
+
+            it("is on unless switched off, and off while developer mode is off", function()
+                assert.is_true(DeveloperMode.blackShadows())
+                DeveloperMode.setBlackShadows(false)
+                assert.is_false(DeveloperMode.blackShadows())
+                DeveloperMode.setBlackShadows(true)
+                G_reader_settings:delSetting("developer_mode")
+                assert.is_false(DeveloperMode.blackShadows())
+            end)
+
+            it("paints a box's shadow solid, 2 units deep, down and to the right", function()
+                local bb = page(48, 40)
+                local depth = DesignTokens.paintBoxShadow(bb, 0, 0, 48 - 8, 8)
+                assert.are.equal(DesignTokens.px(2), depth)
+                -- Down the right side from `depth` below the box's top, and round the corner.
+                for row = depth, 8 + depth - 1 do
+                    for col = 40, 40 + depth - 1 do
+                        assert.are.equal(INK, bb:getPixel(col, row):getColor8().a)
+                    end
+                end
+                -- Along the bottom from `depth` in: paper, grey and ink alike are ink there.
+                for row = 8, 8 + depth - 1 do
+                    for col = depth, 40 - 1 do
+                        assert.are.equal(INK, bb:getPixel(col, row):getColor8().a)
+                    end
+                end
+                -- The two corners it leaves, and everything past its depth, are as they were.
+                assert.are.equal(PAPER, bb:getPixel(0, 8):getColor8().a)
+                assert.are.equal(INK, bb:getPixel(40, 0):getColor8().a) -- the page's ink band, untouched
+                assert.are.equal(PAPER, bb:getPixel(depth, 8 + depth):getColor8().a)
+                bb:free()
+            end)
+
+            it("paints it in paper in night mode", function()
+                Screen.night_mode = true
+                local bb = page(48, 40)
+                local depth = DesignTokens.paintBoxShadow(bb, 0, 0, 48 - 8, 8)
+                assert.are.equal(PAPER, bb:getPixel(depth + 20, 8):getColor8().a)
+                bb:free()
+            end)
+
+            it("goes back to the dots when switched off", function()
+                DeveloperMode.setBlackShadows(false)
+                local bb = page(48, 40)
+                assert.are.equal(DesignTokens.px(5), DesignTokens.paintBoxShadow(bb, 0, 0, 48 - 8, 8))
+                bb:free()
+            end)
+        end)
     end)
 end)

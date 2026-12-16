@@ -68,6 +68,7 @@ local SSH = "developer_mode_ssh"
 local MENU_DRAWING = "developer_menu_drawing"
 local MENU_DITHERING = "developer_menu_dithering"
 local HEADER_SMALL_LINE_CAPITALS = "developer_header_small_line_capitals"
+local BLACK_SHADOWS = "developer_black_shadows"
 
 local DeveloperMode = WidgetContainer:extend{
     name = "developermode",
@@ -211,6 +212,23 @@ end
 --- Save "Small line in capitals", now; it applies to the next page or list opened.
 function DeveloperMode.setHeaderSmallLineCapitals(on)
     G_reader_settings:saveSetting(HEADER_SMALL_LINE_CAPITALS, on and true or false)
+    G_reader_settings:flush()
+end
+
+-- The shadow of a menu or a box (DesignTokens.paintBoxShadow) in solid black, as the
+-- 1-bit menu draws its own, where the house's is dots: an experiment, to be judged on
+-- the panel.
+
+--- Whether menus and boxes cast a solid black shadow: on unless switched off, and off
+-- while developer mode is off.
+function DeveloperMode.blackShadows()
+    if not DeveloperMode.isEnabled() then return false end
+    return G_reader_settings:nilOrTrue(BLACK_SHADOWS)
+end
+
+--- Save "Black shadows", now; it applies to the next menu or box drawn.
+function DeveloperMode.setBlackShadows(on)
+    G_reader_settings:saveSetting(BLACK_SHADOWS, on and true or false)
     G_reader_settings:flush()
 end
 
