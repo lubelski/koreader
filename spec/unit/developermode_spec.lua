@@ -807,7 +807,8 @@ describe("Developer mode", function()
             -- ONE-BIT TRIAL: "1-bit menu:switch" is the trial's row (ui/onebit/onebitmenu).
             assert.are.same({ "Keep awake:switch", "Remote requests:switch", "SSH server:switch",
                               "Menu drawing:deeper", "Dither menus:switch",
-                              "Small line in capitals:switch", "Restart KOReader:action", "Take a screenshot:action",
+                              "Small line in capitals:switch", "Black shadows:switch",
+                              "Restart KOReader:action", "Take a screenshot:action",
                               "1-bit menu:switch", "Developer mode:switch" }, shape)
         end)
 

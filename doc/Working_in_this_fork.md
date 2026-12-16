@@ -233,6 +233,10 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   `LibraryHomeScreen.TITLE`, or `LibraryBookSources.COLLECTIONS_TITLE`); the
   Collections page is titled through the list style's `pageTitle`. Developer mode's
   "Small line in capitals" is read when a header is made. Specs: `spec/unit/waybackheader_spec.lua`.
+- A menu's or a box's shadow is `DesignTokens.paintBoxShadow`: 5 units of dots, or, with
+  developer mode's "Black shadows" on (it is on unless switched off), 2 units of solid
+  black as the 1-bit menu's. The layers still set aside 5 units for it, so nothing moves
+  between the two. Specs: `spec/unit/designtokens_spec.lua`.
 - Long values and long arrange lists: `frontend/ui/widget/pagetakeovers.lua` turns a
   stock `KeyValuePage` that the modal of values does not take (long, or with rows that
   can be tapped) into a `PageScreen` of values, and a `SortWidget` too long for the
