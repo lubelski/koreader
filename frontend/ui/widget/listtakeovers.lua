@@ -11,7 +11,8 @@ body is a @{ui.widget.scrolllist}. So none of its callers change.
   does what the stock close did, and goes up a level first where the menu has gone down
   one (`sub_item_table`, or a menu that keeps its own `paths` and `onReturn`), naming the
   level it goes back to; at the top it names what is under the menu: the book's title in
-  a book, "Home" over the library, the title of a list page under it, else "Back".
+  a book, the title of a list page under it, else "Back"; over the library it goes to
+  Home, a bare chevron.
 * A row is the item's text, its value (`mandatory`) at the right, and the states the stock
   menu draws, in house terms: a dimmed item in the disabled grey, a bold item in bold,
   the menu's current item (`item_table.current`) with the dotted fill. An item that goes
@@ -145,7 +146,7 @@ function ListPage:window()
     end
 end
 
--- What is under the menu, as the back control names it.
+-- What is under the menu, as the back control names it; true second when it is Home.
 function ListPage:placeBelow()
     local index = select(2, self:window())
     if not index then return nil end
@@ -159,7 +160,7 @@ function ListPage:placeBelow()
                 return widget.doc_props and widget.doc_props.display_title or nil
             end
             if widget.name == "libraryhome" or (FileManager and widget == FileManager.instance) then
-                return _("Home")
+                return _("Home"), true
             end
             if widget._list_page then return widget._list_page.title end
             if widget.name == "pagescreen" then return widget.title end
@@ -168,7 +169,7 @@ function ListPage:placeBelow()
     end
 end
 
---- Where back goes from here, and its name.
+--- Where back goes from here, its name, and whether that is Home.
 function ListPage:backTarget()
     local menu = self.menu
     local stack = menu.item_table_stack or {}
@@ -180,7 +181,7 @@ function ListPage:backTarget()
         local up = menu.paths[#menu.paths - 1]
         return function() menu:onReturn() end, up and up.title or self.root_title
     end
-    return function() menu:onClose() end, self.below
+    return function() menu:onClose() end, self.below, self.below_home
 end
 
 -- The lines a row is given: one, or as many as the menu asks for.
@@ -210,6 +211,7 @@ function ListPage.adopt(menu)
     o.title = menu.title or ""
     o.left_icon = menu.title_bar_left_icon
     o.below = old and old.below
+    o.below_home = old and old.below_home
     -- What Menu:init sets up, for the methods callers use.
     menu.show_parent = menu.show_parent or menu
     menu.item_table = menu.item_table or {}
@@ -279,10 +281,11 @@ function ListPage:build()
     end
     body.onHold = function(_, ges) return self:hold(ges) end
     self.body = body
-    local back_name = select(2, self:backTarget())
+    local back_name, back_home = select(2, self:backTarget())
     local page = PageScreen:new{
         title = self.title,
         back_text = back_name or _("Back"),
+        back_home = back_home or false,
         body = body,
     }
     -- The page is a child of the menu, not a window: it asks the menu's window to repaint,
@@ -334,7 +337,7 @@ function ListPage:refresh(rect)
 end
 
 function ListPage:onShown()
-    self.below = self:placeBelow()
+    self.below, self.below_home = self:placeBelow()
     self:updateBack()
     self:refreshAll()
 end
@@ -359,10 +362,12 @@ function ListPage:updateDots()
 end
 
 function ListPage:updateBack()
-    local name = select(2, self:backTarget())
+    local name, home = select(2, self:backTarget())
     name = name or _("Back")
-    if name ~= self.page.back_text then
+    home = home or false
+    if name ~= self.page.back_text or home ~= self.page.back_home then
         self.page.back_text = name
+        self.page.back_home = home
         self.relayout = true
     end
 end

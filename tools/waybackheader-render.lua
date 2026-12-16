@@ -144,13 +144,18 @@ local function describe(label)
         say(label, ": no way back")
         return
     end
-    say(label, ": small line", header.back_widget.text, "; title", header.title_widget.text,
-        "; both at x", header.x, "; way back x 0 to", back.w, "y 0 to", back.h)
+    say(label, ":", header.back_home and "a bare chevron (back goes Home), no small line" or
+        ("small line " .. header.back_widget.text), "; title", header.title_widget.text,
+        "; at x", header.x, "; way back x 0 to", back.w, "y 0 to", back.h)
 end
 -- The title's first letter on every page with a way back, from its top to the bar's line:
 -- its last row with ink is the title's baseline (the titles compared have no descenders).
 local TITLE_BAND = Geom:new{ x = px(44), y = px(27), w = px(10), h = px(64) - px(27) }
 local function baselineRow(name) return select(2, inkRows(grabs[name], TITLE_BAND)) end
+-- The title alone on a bar (Home's at x 20, or after a bare chevron at x 44): its first letter.
+local function aloneBaselineRow(name, x)
+    return select(2, inkRows(grabs[name], Geom:new{ x = px(x or 44), y = px(10), w = px(10), h = px(54) }))
+end
 
 local ReadCollection = require("readcollection")
 local LibraryBookSources = require("apps/filemanager/librarybooksources")
@@ -196,8 +201,10 @@ local steps = {
         describe("History")
         say("the chevron is All books' (pixels changed left of x 44 in the bar, want 0):",
             diff(grabs["02-all-books"], grabs["03-history"], Geom:new{ x = 0, y = 0, w = px(44), h = BAR }))
+        say("a bare chevron's title stands on Home's title's baseline (last ink rows, want the same):",
+            aloneBaselineRow("01-home", 20), aloneBaselineRow("02-all-books"), aloneBaselineRow("03-history"))
         local back = list().top_bar.cells.back
-        tap(back.x + back.w - 2, back.y + back.h - 2) -- the way back, under the name's end
+        tap(back.x + back.w - 2, back.y + back.h - 2) -- the way back, at its far bottom corner
     end,
     function()
         shoot("03b-back-from-history", false)
@@ -219,8 +226,10 @@ local steps = {
     function()
         shoot("05-a-collection")
         describe("Gothic")
-        say("the title stands on the Collections page's baseline (last ink rows of their first letters, want the same):",
-            baselineRow("04-collections-page"), baselineRow("05-a-collection"), baselineRow("02-all-books"))
+        say("the Collections page's title stands on Home's title's baseline (want the same):",
+            aloneBaselineRow("01-home", 20), aloneBaselineRow("04-collections-page"))
+        say("with a small line, the title stands on the two-line baseline, below (Gothic's, then the Collections page's):",
+            baselineRow("05-a-collection"), aloneBaselineRow("04-collections-page"))
         tapIn(list().top_bar.cells.back)
     end,
     function()
@@ -252,6 +261,46 @@ local steps = {
         shoot("08-a-long-text-page")
         describe("A long text page")
         closeTop()
+        -- A collection called Home: its books say Collections, and a page over them names it.
+        local b = books()
+        ReadCollection:addCollection("Home")
+        for _, file in ipairs({ b.treasure, b.alice }) do ReadCollection:addItem(file, "Home") end
+        home():showSource(LibraryBookSources.collection("Home"))
+    end,
+    function()
+        shoot("12-a-collection-called-home")
+        describe("A collection called Home")
+        local TextViewer = require("ui/widget/textviewer")
+        UIManager:show(TextViewer:new{ title = "Letter 1", text = LETTER })
+    end,
+    function()
+        shoot("13-a-page-over-a-collection-called-home")
+        describe("A page over the collection called Home (want the small line Home, not a bare chevron)")
+        closeTop()
+        closeTop()
+        ReadCollection:removeCollection("Home")
+        -- A list that goes a level deeper, over Home.
+        local Menu = require("ui/widget/menu")
+        local shelves = {}
+        for k, name in ipairs({ "Poetry", "Sea stories", "Gothic tales" }) do
+            local books_in = {}
+            for j = 1, 3 + k do books_in[j] = { text = name .. ", volume " .. j } end
+            shelves[k] = { text = name, sub_item_table = books_in }
+        end
+        UIManager:show(Menu:new{ title = "Shelves", item_table = shelves, is_borderless = true, is_popout = false,
+            covers_fullscreen = true })
+    end,
+    function()
+        shoot("14-a-list-over-home")
+        describe("A list over Home")
+        local menu = topWidget()
+        menu:onMenuSelect(menu.item_table[1])
+    end,
+    function()
+        shoot("15-a-level-deeper-names-the-level-above")
+        describe("A level deeper")
+        say("a level deeper keeps its title on the two-line baseline (want the Gothic row):", baselineRow("15-a-level-deeper-names-the-level-above"))
+        closeTop()
         require("apps/reader/readerui"):showReader(books().frankenstein)
     end,
     function() end,
@@ -262,9 +311,10 @@ local steps = {
     function()
         shoot("09-contents-of-a-book-with-a-long-title")
         describe("Contents")
-        say("the title stands on the Collections page's baseline (last ink rows of their first letters, want the same):",
-            baselineRow("04-collections-page"), baselineRow("09-contents-of-a-book-with-a-long-title"),
-            baselineRow("08-a-long-text-page"))
+        say("from a book, the title stands on the two-line baseline, as Gothic's (want the same):",
+            baselineRow("05-a-collection"), baselineRow("09-contents-of-a-book-with-a-long-title"))
+        say("over Home, the long text page's title stands on Home's title's baseline (want the same):",
+            aloneBaselineRow("01-home", 20), aloneBaselineRow("08-a-long-text-page"))
         closeTop()
         G_reader_settings:makeTrue("developer_mode")
         G_reader_settings:makeTrue("developer_header_small_line_capitals")

@@ -59,6 +59,7 @@ local PageScreen = InputContainer:extend{
     name = "pagescreen",
     title = "",
     back_text = "",
+    back_home = false, -- the way back goes to Home: a bare chevron, no small line
     body = nil,
     on_back = nil,  -- after the page closes from its way back
     on_dots = nil,  -- function(cell): the page's own dots, at the bar's right end
@@ -97,7 +98,8 @@ function PageScreen:layout()
         stop = self.dots_cell.x
         right = stop - px(WayBackHeader.D.gap)
     end
-    self.header = WayBackHeader.new{ title = self.title, back_text = self.back_text, right = right, stop = stop }
+    self.header = WayBackHeader.new{ title = self.title, back_text = self.back_text, back_home = self.back_home,
+        right = right, stop = stop }
     -- Kept under their names: the title, the name and where they start.
     self.chevron, self.title_widget, self.back_widget = self.header.chevron, self.header.title_widget, self.header.back_widget
     self.title_x, self.back_x = self.header.x, self.header.x

@@ -1,5 +1,6 @@
 -- The header of every bar with a way back (ui/widget/waybackheader): the name of the
--- place the way back goes to small above the title, on a page and on a book list.
+-- place the way back goes to small above the title, on a page and on a book list, or a
+-- bare chevron where the way back goes to Home.
 describe("The way back header", function()
     local Blitbuffer, DesignTokens, FileManager, Geom, LibraryBookListScreen, LibraryBookSources
     local LibraryPieces, LibraryTopBar, PageScreen, ReadCollection, ScrollList, UIManager, UnifiedInterface
@@ -258,11 +259,14 @@ describe("The way back header", function()
     end)
 
     describe("the names", function()
-        it("names Home for All books and History, and Collections for a collection", function()
-            assert.are.equal("Home", LibraryBookSources.all().back_text)
-            assert.are.equal("Home", LibraryBookSources.history().back_text)
+        it("goes Home from All books and History, a bare chevron, and names Collections for a collection", function()
+            assert.is_true(LibraryBookSources.all().back_home)
+            assert.is_true(LibraryBookSources.history().back_home)
+            assert.is_nil(LibraryBookSources.collection("Gothic").back_home)
             assert.are.equal("Collections", LibraryBookSources.collection("Gothic").back_text)
-            assert.are.equal(require("ui/widget/libraryhomescreen").TITLE, LibraryBookSources.all().back_text)
+            -- A collection called Home still goes back to Collections, and says so.
+            assert.is_nil(LibraryBookSources.collection("Home").back_home)
+            assert.are.equal("Collections", LibraryBookSources.collection("Home").back_text)
         end)
 
         describe("in the file browser", function()
@@ -290,15 +294,53 @@ describe("The way back header", function()
                 ReadCollection:write()
             end)
 
-            it("says Home above History, and a tap on it goes back to Home", function()
+            it("has a bare chevron on History, and a tap on it goes back to Home", function()
                 fm.libraryhome:openRow("history")
                 local list = fm.libraryhome.list
-                assert.are.equal("Home", list.top_bar.header.back_widget.text)
+                assert.is_true(list.top_bar.header.back_home)
+                assert.are.equal("", list.top_bar.header.back_widget.text)
                 assert.are.equal("History", list.top_bar.header.title_widget.text)
                 local back = list.top_bar.cells.back
-                assert.are.same(Geom:new{ x = 0, y = 0, w = math.max(px(40), back.w), h = px(64) }, back)
+                assert.are.same(Geom:new{ x = 0, y = 0, w = px(40), h = px(64) }, back)
                 list:onTap(nil, { pos = at(back.w - 1, px(60)) })
                 assert.is_nil(fm.libraryhome.list)
+            end)
+
+            it("keeps the small line for a page over a collection called Home, and drops it over Home", function()
+                local TextViewer = require("ui/widget/textviewer")
+                local viewer = TextViewer:new{ title = "Letter 1", text = "To Mrs. Saville, England." }
+                assert.is_true(viewer.back_home)
+                UIManager:close(viewer)
+                ReadCollection:addCollection("Home")
+                ReadCollection:addItem(realpath(home_dir .. "/juliet.epub"), "Home")
+                fm.libraryhome:showSource(LibraryBookSources.collection("Home"))
+                local list = fm.libraryhome.list
+                assert.is_falsy(list.top_bar.header.back_home)
+                assert.are.equal("Collections", list.top_bar.header.back_widget.text)
+                assert.are.equal("Home", list.top_bar.header.title_widget.text)
+                viewer = TextViewer:new{ title = "Letter 1", text = "To Mrs. Saville, England." }
+                assert.is_false(viewer.back_home)
+                assert.are.equal("Home", viewer.back_text)
+                UIManager:close(viewer)
+                UIManager:close(list)
+                ReadCollection:removeCollection("Home")
+            end)
+
+            it("drops the small line on a list over Home, and names the level above one level down", function()
+                local Menu = require("ui/widget/menu")
+                local menu = Menu:new{ title = "Shelves", is_borderless = true, is_popout = false, covers_fullscreen = true,
+                    item_table = { { text = "Poetry", sub_item_table = { { text = "Leaves of Grass" } } } } }
+                UIManager:show(menu)
+                fastforward_ui_events()
+                local p = menu._list_page.page
+                assert.is_true(p.back_home)
+                assert.are.same(Geom:new{ x = 0, y = 0, w = px(40), h = px(64) }, p.back_cell)
+                menu:onMenuSelect(menu.item_table[1])
+                p = menu._list_page.page
+                assert.is_false(p.back_home)
+                assert.are.equal("Shelves", p.back_text)
+                assert.are.equal("Shelves", p.back_widget.text)
+                UIManager:close(menu)
             end)
 
             it("titles the Collections page Collections, under Home, and a collection's books name it", function()
@@ -306,7 +348,8 @@ describe("The way back header", function()
                 local menu = fm.collections.coll_list
                 local p = menu._list_page.page
                 assert.are.equal("Collections", p.title)
-                assert.are.equal("Home", p.back_text)
+                assert.is_true(p.back_home)
+                assert.are.equal("", p.back_widget.text)
                 assert.are.equal("Collections", p.title_widget.text)
                 -- A collection's books.
                 local list_page = menu._list_page
@@ -326,6 +369,55 @@ describe("The way back header", function()
                 assert.is_not_nil(fm.collections.coll_list)
                 assert.is_true(back.h == px(64))
             end)
+        end)
+    end)
+
+    describe("a bare chevron, where the way back goes to Home", function()
+        it("has no small line, and the title stands alone at x 44 on Home's title's baseline", function()
+            local bare = page{ back_text = "Home", back_home = true, title = "Contents" }
+            local named = page{ back_text = "Frankenstein", title = "Contents" }
+            assert.are.equal(px(44), bare.title_x)
+            local a = paint(bare)
+            -- Nothing above the title: the band where the small line was is empty after the chevron.
+            assert.is_nil(inkRows(a, Geom:new{ x = px(44), y = 0, w = px(200), h = px(18) }))
+            -- The title's last ink row (no descenders) is Home's title's baseline.
+            local _, last = inkRows(a, Geom:new{ x = px(44), y = 0, w = px(10), h = px(64) })
+            assert.are.equal(px(DesignTokens.baselineOf(21, 18)) - 1, last)
+            -- With a small line, the title stands lower, on its two-line baseline.
+            local _, named_last = inkRows(paint(named), Geom:new{ x = px(44), y = px(27), w = px(10), h = px(37) })
+            assert.are.equal(px(DesignTokens.baselineOf(27, 18)) - 1, named_last)
+            assert.is_true(named_last > last)
+            bare:onCloseWidget()
+            named:onCloseWidget()
+        end)
+
+        it("draws a book list's bare bar the same as a page's, to the pixel", function()
+            local p = page{ title = "History", back_home = true }
+            local list = bookList{ title = "History", back_home = true }
+            local a = paint(p)
+            local b = Blitbuffer.new(Screen:getWidth(), Screen:getHeight())
+            b:fill(Blitbuffer.COLOR_WHITE)
+            list.top_bar:paintTo(b)
+            assert.is_true(sameIn(a, b, Geom:new{ x = 0, y = 0, w = px(270), h = px(64) + 1 }))
+            p:onCloseWidget()
+            list:onCloseWidget()
+        end)
+
+        it("makes the way back the chevron's cell, to x 40, the bar's full height, and it goes back", function()
+            local back = 0
+            local p = page{ back_text = "Home", back_home = true, on_back = function() back = back + 1 end }
+            assert.are.same(Geom:new{ x = 0, y = 0, w = px(40), h = px(64) }, p.back_cell)
+            UIManager:show(p)
+            p:onTap(nil, { pos = at(px(40) - 1, px(63)) })
+            assert.are.equal(1, back)
+        end)
+
+        it("stays bare with capitals on", function()
+            G_reader_settings:makeTrue("developer_mode")
+            G_reader_settings:makeTrue("developer_header_small_line_capitals")
+            local p = page{ back_text = "Home", back_home = true }
+            assert.is_nil(inkRows(paint(p), Geom:new{ x = px(44), y = 0, w = px(200), h = px(18) }))
+            p:onCloseWidget()
         end)
     end)
 

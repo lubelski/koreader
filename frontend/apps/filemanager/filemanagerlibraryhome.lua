@@ -533,6 +533,7 @@ function FileManagerLibraryHome:showSource(source)
     local list = LibraryBookListScreen:new{
         title = source.title,
         back_text = source.back_text,
+        back_home = source.back_home,
         books = orderFor(source, books, filter),
         filter = filter,
         collections = collections,
