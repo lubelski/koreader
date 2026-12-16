@@ -233,6 +233,10 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   `LibraryHomeScreen.TITLE`, or `LibraryBookSources.COLLECTIONS_TITLE`); the
   Collections page is titled through the list style's `pageTitle`. Developer mode's
   "Small line in capitals" is read when a header is made. Specs: `spec/unit/waybackheader_spec.lua`.
+- A menu's or a box's shadow is `DesignTokens.paintBoxShadow`: 5 units of dots, or, with
+  developer mode's "Black shadows" on (it is on unless switched off), 2 units of solid
+  black as the 1-bit menu's. The layers still set aside 5 units for it, so nothing moves
+  between the two. Specs: `spec/unit/designtokens_spec.lua`.
 - Long values and long arrange lists: `frontend/ui/widget/pagetakeovers.lua` turns a
   stock `KeyValuePage` that the modal of values does not take (long, or with rows that
   can be tapped) into a `PageScreen` of values, and a `SortWidget` too long for the
@@ -484,6 +488,20 @@ two bars one under the other). Its checks: each way back lands where it says, th
 title's baseline is the same on every page, and capitals change nothing under the small
 line. `renders/` is ignored by git: to see what a change does to the
 other sets, run them on `master` in a detached worktree too and compare the PNGs.
+
+A collection's strip is the funnel (`strip = "funnel"`, from the source): `funnelCell`,
+`funnelRect` (the band up to the thin line), `funnelWords`. Its menu is
+`FileManagerLibraryHome:showFilterMenu`; Clear filter is put into and taken out of the
+first layer's item table in place, so choosing a status from All (or All from a status)
+lays that layer out again and closes the Status layer, as the layered menu does for any
+menu whose rows come and go. A sort is the collection's stock `collate` (`SORTS`,
+`setCollectionSort`); the collection file now keeps each book's `order` under a sort too,
+so Arranged brings it back. A deeper layer that has no room to step left steps right by
+the menu's `sub_layer_step_right`. Specs: `spec/unit/collectionstrip_spec.lua`.
+`tools/library-render.sh collection-strip` (scenes in `tools/collectionstrip-render.lua`)
+draws Gothic's strip before and now, the menu, both layers, a status, Clear filter, each
+sort (last read and modified times set in memory so each gives its own order), the grid
+and the View menu, with pixel checks.
 
 `tools/library-render.sh foot-row` (scenes in `tools/footrow-render.lua`) draws All books,
 the grid, the Collections page and a made-up long list with Scroll bar, then opens Display

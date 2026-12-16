@@ -66,7 +66,7 @@ DesignTokens.colour = {
 -- The shadow under popovers and layers: the layer's own shape, drawn `passes` times
 -- at offsets from `near` to `far` (design units, down and right), each pass darkening
 -- by `step`. The passes overlap, so the shadow is darkest by the box and fades out.
-DesignTokens.layer_shadow = { depth = 5 } -- a box's drop shadow: see paintBoxShadow
+DesignTokens.layer_shadow = { depth = 5, black_depth = 2 } -- a box's drop shadow: see paintBoxShadow
 
 --[[--
 The clock as the bars show it: "2:23pm" on a 12-hour clock, "14:23" on a 24-hour one.
@@ -149,6 +149,12 @@ function DesignTokens.paintBarShadow(bb, x, y, w, h, line_below)
     end
 end
 
+--- Whether a box's shadow is solid black (an experiment: see paintBoxShadow). The
+-- developer module is asked late: it loads modules that load this one.
+function DesignTokens.blackShadows()
+    return require("ui/developermode").blackShadows()
+end
+
 --[[--
 A box's drop shadow, down and to the right: the bars' shadow, bent round a corner.
 
@@ -157,9 +163,21 @@ the lightest row against the box, no grey levels. It is `layer_shadow.depth` dee
 and starts that far along each side, so the box reads as lifted off the page.
 Square corners only.
 
+An experiment (developer mode's "Black shadows", `DeveloperMode.blackShadows`): the
+shadow in solid black, as the 1-bit menu draws its own. It is `layer_shadow.black_depth`
+deep, starts that far along each side, and has no dots: nothing under it keeps its
+tone. In night mode it is solid paper, by the same rule as the dots.
+
 @return the shadow's depth in screen px
 ]]
 function DesignTokens.paintBoxShadow(bb, x, y, w, h)
+    if DesignTokens.blackShadows() then
+        local depth = DesignTokens.px(DesignTokens.layer_shadow.black_depth)
+        local dark = DesignTokens.darkening()
+        bb:paintRect(x + w, y + depth, depth, h, dark)     -- down the right side, and the corner
+        bb:paintRect(x + depth, y + h, w - depth, depth, dark) -- along the bottom
+        return depth
+    end
     local ink, night = DesignTokens.darkening()
     local depth = DesignTokens.px(DesignTokens.layer_shadow.depth)
     -- Down the right side, and round the corner.

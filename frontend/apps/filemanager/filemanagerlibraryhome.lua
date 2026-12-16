@@ -51,6 +51,12 @@ local BOOK_MENU = { design_w = 290, anchor_gap = 16 }
 -- drawn (design units): its width, and the gap from the bottom of the dots' open control.
 local VIEW_MENU = { design_w = 250, anchor_gap = 10 }
 
+-- The funnel's menu on a collection's strip, as drawn (design units): its width, the
+-- gap from the bottom of the funnel's open control (the View menu's, as both hang from
+-- the strip), and how far right of it a deeper layer steps, as there is no room to
+-- step left at the screen's left edge.
+local FILTER_MENU = { design_w = 230, anchor_gap = 10, sub_layer_step_right = 84 }
+
 -- Display's Lists row: each of its two cells wide enough for "Scroll bar" (design units).
 local LISTS_CELL_W = 76
 
@@ -488,6 +494,7 @@ function FileManagerLibraryHome:showSource(source)
         books = orderFor(source, books, filter),
         filter = filter,
         collections = collections,
+        strip = source.strip,
         layout = G_reader_settings:readSetting(LAYOUT_SETTING) == "grid" and "grid" or "list",
         actions = self:listActions(),
     }
@@ -540,6 +547,7 @@ function FileManagerLibraryHome:listActions()
         light = function(anchor) self:showLightPopover(anchor, self.list) end,
         menu = function(anchor) self:showMenu(anchor, self.list) end,
         view = function(anchor) self:showViewMenu(anchor) end,
+        filterMenu = function(anchor) self:showFilterMenu(anchor) end,
         developer = function(anchor) self:showDeveloperMenu(anchor, self.list) end,
         filterChanged = function(filter)
             self.list_source.saveFilter(filter)
@@ -604,6 +612,93 @@ function FileManagerLibraryHome:showViewMenu(anchor)
         end,
     }
     list:setViewActive(true)
+    UIManager:show(self.layered_menu)
+end
+
+-- A status's word, as the list's filters name it.
+local function statusText(id)
+    for _, filter in ipairs(LibraryBookListScreen.FILTERS) do
+        if filter.id == id then return filter.text end
+    end
+    return id
+end
+
+--[[--
+The funnel's menu's rows (a collection's strip): Status and Sort, each showing what is
+chosen and opening a layer to choose one; and, while a status other than All is on,
+Clear filter after a thick rule. The table changes in place as that status comes and
+goes, so the open menu lays itself out again, as a menu whose rows came or went does
+(the layer above it closes).
+]]
+function FileManagerLibraryHome:filterItems(list)
+    local source = self.list_source
+    local items
+    local clear = {
+        text = _("Clear filter"),
+        callback = function() list:chooseFilter("all") end,
+    }
+    local function placeClear() items[3] = list.filter ~= "all" and clear or nil end
+    local statuses = {}
+    for _, id in ipairs({ "all", "reading", "new", "abandoned", "complete" }) do
+        table.insert(statuses, {
+            text = statusText(id),
+            radio = true,
+            checked_func = function() return list.filter == id end,
+            callback = function()
+                list:chooseFilter(id)
+                placeClear()
+            end,
+        })
+    end
+    local sorts = {}
+    for _, sort in ipairs(source.sorts or {}) do
+        table.insert(sorts, {
+            text = sort.text,
+            radio = true,
+            checked_func = function() return source.readSort() == sort.id end,
+            callback = function() self:chooseSort(sort.id) end,
+        })
+    end
+    items = {
+        { text = _("Status"), value_func = function() return statusText(list.filter) end, sub_item_table = statuses },
+        { text = _("Sort"), value_func = function() return source.sortText() end, sub_item_table = sorts,
+          separator = true },
+    }
+    placeClear()
+    return items
+end
+
+--- Sort the list's books by `id`, one of its source's sorts: saved where the source
+-- keeps it, and the list shows the new order from its first page.
+function FileManagerLibraryHome:chooseSort(id)
+    local list, source = self.list, self.list_source
+    if not (list and source and source.saveSort) or source.readSort() == id then return end
+    if not source.saveSort(id, self.ui) then return end
+    self.list_books = self:sourceBooks(source)
+    list:setOrder(orderFor(source, self.list_books, list.filter))
+end
+
+--- The funnel's menu ("Filter and sort"), hung from the funnel at the left of a
+-- collection's strip. A choice applies at once, behind the menu.
+function FileManagerLibraryHome:showFilterMenu(anchor)
+    local list = self.list
+    if not list or self.layered_menu or not self.list_source then return end
+    local margin = px(MENU.edge)
+    local top = LibraryTopBar.height() + margin
+    self.layered_menu = LayeredMenu:new{
+        title = _("Filter and sort"),
+        item_table = self:filterItems(list),
+        design_w = FILTER_MENU.design_w,
+        anchor = anchor,
+        anchor_gap = FILTER_MENU.anchor_gap,
+        sub_layer_step_right = FILTER_MENU.sub_layer_step_right,
+        bounds = Geom:new{ x = margin, y = top, w = list.dimen.w - 2 * margin, h = list.dimen.h - margin - top },
+        close_callback = function()
+            self.layered_menu = nil
+            if UIManager:isWidgetShown(list) then list:setFunnelActive(false) end
+        end,
+    }
+    list:setFunnelActive(true)
     UIManager:show(self.layered_menu)
 end
 

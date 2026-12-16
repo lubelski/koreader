@@ -4,10 +4,11 @@
 # Usage: tools/library-render.sh <scene set> <library template>
 #   scene set: a set of scenes in tools/library-render.lua (home, list, opening, modals, messages,
 #     reader-taps, contents, text-menu or dates-and-choices), or developer-mode, lists,
-#     text-viewer, book-sources, collections-page, way-back-header or foot-row, whose
-#     scenes are in tools/developermode-render.lua, tools/listpages-render.lua,
-#     tools/textviewer-render.lua, tools/booklistsources-render.lua,
-#     tools/collectionspage-render.lua, tools/waybackheader-render.lua and
+#     text-viewer, book-sources, collections-page, way-back-header, collection-strip or
+#     foot-row, whose scenes are in tools/developermode-render.lua,
+#     tools/listpages-render.lua, tools/textviewer-render.lua,
+#     tools/booklistsources-render.lua, tools/collectionspage-render.lua,
+#     tools/waybackheader-render.lua, tools/collectionstrip-render.lua and
 #     tools/footrow-render.lua.
 #   library template: a folder holding `Books/` (public-domain books) and `home/` (a
 #     KOReader home with history, collections and the cover cache). It is copied, and
@@ -76,6 +77,9 @@ if [ "${set_name}" = "collections-page" ]; then
 fi
 if [ "${set_name}" = "way-back-header" ]; then
     patch="${root}/tools/waybackheader-render.lua"
+fi
+if [ "${set_name}" = "collection-strip" ]; then
+    patch="${root}/tools/collectionstrip-render.lua"
 fi
 if [ "${set_name}" = "foot-row" ]; then
     patch="${root}/tools/footrow-render.lua"

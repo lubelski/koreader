@@ -11,6 +11,12 @@ moves only the bar. After them, a small chevron opens the collections
 name stands on the strip, with the chevron after it. The dots on each row open the book's actions; a tap on the row
 opens the book. Rows keep their places from page to page.
 
+A collection's books (`strip = "funnel"`) have another strip: in place of the words, a
+funnel at the left, then what the list holds ("3 books"; with a status on, the status
+and then how many it shows: "Reading  1 book"). The funnel opens the menu of filters and
+sorts (`actions.filterMenu`), is drawn open while it is up (`setFunnelActive`), and is
+filled while a status other than All is on. The strip's right end is the same.
+
 It has a second layout, a grid of covers, four across and two rows a page: each cover
 with its title under it, then a line with the meter (or "New") and the book's dots.
 The dots at the right end of the filter strip open the View menu, whose Layout row
@@ -49,6 +55,8 @@ local ScrollList = require("ui/widget/scrolllist")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local UIManager = require("ui/uimanager")
 local _ = require("gettext")
+local N_ = _.ngettext
+local T = require("ffi/util").template
 local Screen = Device.screen
 
 local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
@@ -86,6 +94,12 @@ local D = {
     -- The right end of the filter strip: a thin line, then the View menu's dots. Their
     -- tap target runs from the line to the screen's right edge, the strip's full height.
     strip = { line_x = 484, line_top = 78, line_bottom = 106, dots_cx = 508, dots_cy = 92.5 },
+    -- A collection's strip: the funnel's cell (its mark centred in it, the open control
+    -- centred on it) at `cell_x`, level with the strip's dots; then what the list holds,
+    -- from `count_x`, in the words' type, or, with a status on, the status in the
+    -- semibold face and `count_gap` after it the count in the secondary type.
+    funnel = { cell_x = 10, cell_w = 44, cell_h = 40, icon_w = 18, icon_h = 16,
+               count_x = 62, count_gap = 10, secondary_size = 12 },
     -- The grid: four covers across, two rows a page. A place on the page (its tap
     -- target) runs from `cell_left` left of its cover and `cell_top` above it, one step
     -- wide and one step high, so a book's dots never reach into the next book's place.
@@ -121,8 +135,10 @@ local LibraryBookListScreen = InputContainer:extend{
     filter = "all",   -- a status (FILTERS), or a collection's (collectionFilter)
     collections = nil, -- every collection, in the order the menu lists them: { { id, text }, ... }
     layout = "list",  -- or "grid"
+    strip = nil,      -- "funnel": the funnel and the count in place of the words (a collection's books)
     -- What a tap does: `open(book, row_rect)`, `actions(book, dots_rect)`, `back()`,
-    -- `menu(dots_rect)`, `view(dots_cell)`, `search()`, `filterChanged(filter)`, `cover(file)`.
+    -- `menu(dots_rect)`, `view(dots_cell)`, `search()`, `filterChanged(filter)`, `cover(file)`,
+    -- `filterMenu(funnel_cell)`.
     actions = nil,
 }
 LibraryBookListScreen.FILTERS = FILTERS
@@ -171,6 +187,14 @@ function LibraryBookListScreen:init()
     end
     self.dots_icon = dots("resources/icons/library/dots-grey.svg")
     self.dots_open_icon = dots("resources/icons/library/dots.svg") -- also the strip's dots, in ink
+    if self.strip == "funnel" then
+        local f = D.funnel
+        local function funnel(file)
+            return IconWidget:new{ file = file, width = px(f.icon_w), height = px(f.icon_h), alpha = true }
+        end
+        self.funnel_icon = funnel("resources/icons/library/funnel.svg")
+        self.funnel_filled_icon = funnel("resources/icons/library/funnel-filled.svg")
+    end
     if self.layout ~= "grid" then self.layout = "list" end
     self:buildList(1)
     self:setBooks(self.books or {})
@@ -271,6 +295,15 @@ function LibraryBookListScreen:setFilter(filter)
     self.list.first = 1
     self.list.control_shown = false
     self:setBooks(self.books)
+end
+
+--- Show `books` in a new order (a new sort): the filter stays, the list goes back to its
+-- first page with its bar at rest, and only the list is repainted.
+function LibraryBookListScreen:setOrder(books)
+    self.list.first = 1
+    self.list.control_shown = false
+    self:setBooks(books)
+    UIManager:setDirty(self, "ui", self.list.rect)
 end
 
 --- The books on the page on screen, in slot order.
@@ -398,6 +431,10 @@ end
 -- `filter_words` (cut with "…" to the room before the strip's thin line), and the chevron
 -- (`self.chevron`, `{ x, w }`), when a collection is left to offer.
 function LibraryBookListScreen:layoutMore()
+    if self.strip == "funnel" then
+        self.chevron = nil -- no words, no names and no chevron: the funnel's menu has the filters
+        return
+    end
     local f = D.filters
     local last = self.filter_words[#FILTERS]
     local x = last.x + last.w + px(f.gap)
@@ -433,6 +470,75 @@ function LibraryBookListScreen:viewDotsRect()
     return Geom:new{ x = x, y = px(D.filters.top), w = self.dimen.w - x, h = px(D.filters.bottom) - px(D.filters.top) }
 end
 
+--- A collection's strip: the funnel's cell, level with the strip's dots. Its mark is
+-- centred in it, and its open control centred on it.
+function LibraryBookListScreen:funnelCell()
+    local f = D.funnel
+    return LibraryBookListScreen.span(f.cell_x, D.strip.dots_cy - f.cell_h / 2, f.cell_w, f.cell_h)
+end
+
+--- The funnel's tap target: the strip's full band, from the screen's left edge to the
+-- strip's thin line, as the collections' chevron's reached to it. What the list holds
+-- is part of it; the strip's dots start past the line.
+function LibraryBookListScreen:funnelRect()
+    if self.strip ~= "funnel" then return nil end
+    local f = D.filters
+    return Geom:new{ x = 0, y = px(f.top), w = px(D.strip.line_x), h = px(f.bottom) - px(f.top) }
+end
+
+--- What a count of books is worded as, as the Collections page words it: "1 book",
+-- "N books", or "No books".
+function LibraryBookListScreen.countText(n)
+    if n == 0 then return _("No books") end
+    return T(N_("1 book", "%1 books", n), n)
+end
+
+--- What a collection's strip says after the funnel: `status` (the status's word while
+-- one other than All is on, else nil) and `count` (how many books the list shows).
+function LibraryBookListScreen:funnelWords()
+    local status
+    for _, filter in ipairs(FILTERS) do
+        if filter.id == self.filter and filter.id ~= "all" then status = filter.text end
+    end
+    return status, LibraryBookListScreen.countText(#(self.shown or {}))
+end
+
+-- A collection's strip: the funnel (open while its menu is up, filled while a status is
+-- on), then the count, or the status and the count. Cut to the room before the line.
+function LibraryBookListScreen:paintFunnelStrip(bb)
+    local f = D.funnel
+    local cell = self:funnelCell()
+    if self.funnel_open then DesignTokens.paintOpenControl(bb, cell) end
+    local icon = self.filter ~= "all" and self.funnel_filled_icon or self.funnel_icon
+    local size = icon:getSize()
+    icon:paintTo(bb, cell.x + math.floor((cell.w - size.w) / 2), cell.y + math.floor((cell.h - size.h) / 2))
+    local status, count = self:funnelWords()
+    local x = px(f.count_x)
+    local stop = px(D.strip.line_x) - math.floor(px(D.filters.gap) / 2)
+    local baseline = px(D.filters.baseline)
+    if status then
+        local word = LibraryPieces.text(status, face(font.semibold, D.filters.size), colour.ink, stop - x)
+        LibraryPieces.paintAtBaseline(bb, word, x, baseline)
+        x = x + word:getWidth() + px(f.count_gap)
+        word:free()
+        if x < stop then
+            local secondary = LibraryPieces.text(count, face(font.regular, f.secondary_size), colour.value, stop - x)
+            LibraryPieces.paintAtBaseline(bb, secondary, x, baseline)
+            secondary:free()
+        end
+    else
+        local word = LibraryPieces.text(count, face(font.regular, D.filters.size), colour.ink, stop - x)
+        LibraryPieces.paintAtBaseline(bb, word, x, baseline)
+        word:free()
+    end
+end
+
+--- Mark the funnel as open while its menu is up, repainting only its open control.
+function LibraryBookListScreen:setFunnelActive(on)
+    self.funnel_open = on or nil
+    UIManager:setDirty(self, "ui", DesignTokens.openControlRect(self:funnelCell()))
+end
+
 -- Where each filter's word goes, set by its own width: `self.filter_words[i]` is
 -- `{ x, w }` in pixels.
 function LibraryBookListScreen:layoutFilters()
@@ -440,6 +546,7 @@ function LibraryBookListScreen:layoutFilters()
     local word_face = face(font.regular, f.size)
     local x = px(f.first_x)
     self.filter_words = {}
+    if self.strip == "funnel" then return self:layoutMore() end
     for i, filter in ipairs(FILTERS) do
         local w = LibraryPieces.widthOf(filter.text, word_face)
         self.filter_words[i] = { x = x, w = w }
@@ -518,6 +625,7 @@ end
 -- The words, and the bar under the chosen one. No fill, corner or border: only the
 -- bar says which is chosen, so a change of filter moves nothing else.
 function LibraryBookListScreen:paintFilters(bb)
+    if self.strip == "funnel" then return self:paintFunnelStrip(bb) end
     local f = D.filters
     local word_face = face(font.regular, f.size)
     for i, place in ipairs(self.filter_words) do
@@ -718,6 +826,11 @@ function LibraryBookListScreen:onTap(_, ges)
         if self.actions.view then self.actions.view(self:viewDotsCell()) end
         return true
     end
+    local funnel = self:funnelRect()
+    if funnel and funnel:contains(pos) then
+        if self.actions.filterMenu then self.actions.filterMenu(self:funnelCell()) end
+        return true
+    end
     for i in ipairs(self.filter_words) do
         if self:filterRect(i):contains(pos) then
             if FILTERS[i] then
@@ -816,6 +929,8 @@ function LibraryBookListScreen:onCloseWidget()
     self.top_bar:free()
     self.dots_icon:free()
     self.dots_open_icon:free()
+    if self.funnel_icon then self.funnel_icon:free() end
+    if self.funnel_filled_icon then self.funnel_filled_icon:free() end
     self.list:free()
     if self.on_close then self.on_close() end
 end

@@ -16,6 +16,10 @@ A layered menu (@{ui.widget.layeredmenu}) with:
 * Small line in capitals: a switch, off unless set: the name above a page's title
   upper-cased (`DeveloperMode.headerSmallLineCapitals`). For the next page or list
   opened (@{ui.widget.waybackheader}).
+* Black shadows: a switch, on unless switched off: a menu's or a box's shadow in solid
+  black, 2 units deep, as the 1-bit menu's is, where the house's is 5 units of dots
+  (`DeveloperMode.blackShadows`, `DesignTokens.paintBoxShadow`). For the next menu or
+  box drawn.
 * Restart KOReader, at once.
 * Take a screenshot: once the menu is gone, the screen goes to KOReader's screenshot
   folder.
@@ -112,6 +116,12 @@ function DeveloperMenu.items(ui, holder)
             callback = function()
                 DeveloperMode.setHeaderSmallLineCapitals(not DeveloperMode.headerSmallLineCapitals())
             end,
+        },
+        {
+            -- A menu's or a box's shadow in solid black, as the 1-bit menu's is.
+            text = _("Black shadows"),
+            checked_func = function() return DeveloperMode.blackShadows() end,
+            callback = function() DeveloperMode.setBlackShadows(not DeveloperMode.blackShadows()) end,
             separator = true,
         },
         {
