@@ -329,6 +329,27 @@ describe("The house keyboard", function()
         end)
     end)
 
+    describe("every layout", function()
+        it("builds in the house look on every layer, and paints", function()
+            local Blitbuffer = require("ffi/blitbuffer")
+            local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight(), Blitbuffer.TYPE_BB8)
+            for lang in pairs(VirtualKeyboard.lang_to_keyboard_layout) do
+                G_reader_settings:saveSetting("keyboard_layout", lang)
+                local box = InputText:new{ text = "", parent = {} }
+                local kb = box.keyboard
+                assert.is_not_nil(kb.house, lang)
+                for layer = kb.min_layer, kb.max_layer do
+                    kb:initLayer(layer)
+                    assert.is_not_nil(kb.house, lang .. " layer " .. layer)
+                    assert.is_true(#keys(kb) > 0, lang .. " layer " .. layer)
+                    kb:paintTo(bb, 0, 0)
+                end
+                box:onCloseWidget()
+            end
+            bb:free()
+        end)
+    end)
+
     describe("another layout", function()
         it("gets the house look on its own rows, number row and all", function()
             G_reader_settings:saveSetting("keyboard_layout", "ru")
