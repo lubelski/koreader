@@ -2,10 +2,10 @@
 -- battery, the same on Home, a book list and every page; and what the dots open
 -- (ui/widget/bardotsmenu): Light and Search at the head, then the page's own rows.
 describe("The bar's right end", function()
-    local BarDotsMenu, BarRightEnd, Blitbuffer, CollectionsPage, ContentsPage, DesignTokens, Device
+    local BarDotsMenu, BarRightEnd, Blitbuffer, ContentsPage, DesignTokens, Device
     local DocumentRegistry, FileManager, Geom, LayeredMenu, LibraryPieces, LibraryTopBar, MenuLayer
     local PageScreen, ReaderUI, ReadCollection, ScrollList, TextViewer, UIManager, UnifiedInterface, Screen
-    local px, line, realpath
+    local px, line
     local home_dir = "spec/front/unit/data"
     local sample_epub = "spec/front/unit/data/juliet.epub"
     local PLAYS = "Plays for a right end spec"
@@ -17,7 +17,6 @@ describe("The bar's right end", function()
         BarDotsMenu = require("ui/widget/bardotsmenu")
         BarRightEnd = require("ui/widget/barrightend")
         Blitbuffer = require("ffi/blitbuffer")
-        CollectionsPage = require("apps/filemanager/collectionspage")
         ContentsPage = require("ui/contentspage")
         DesignTokens = require("ui/designtokens")
         Device = require("device")
@@ -37,7 +36,6 @@ describe("The bar's right end", function()
         UnifiedInterface = require("ui/unifiedinterface")
         Screen = Device.screen
         px, line = DesignTokens.px, DesignTokens.line
-        realpath = require("ffi/util").realpath
         G_reader_settings:saveSetting("home_dir", home_dir)
     end)
 
@@ -314,6 +312,20 @@ describe("The bar's right end", function()
             assert.are.equal(px(56) + line(1), layer.h)
             assert.is_true(list.top_bar.active.dots)
             menu:closeAll()
+            assert.is_nil(list.top_bar.active.dots)
+        end)
+
+        it("opens the light popover from Light on a book list, the list's dots open while it is up", function()
+            fm.libraryhome:showBookList()
+            local list = fm.libraryhome.list
+            list:onTap(nil, { pos = middle(list.top_bar.cells.dots) })
+            local menu = fm.libraryhome.layered_menu
+            menu:onTap(nil, { pos = middle(menu.layers[1]:headCellRect(1)) })
+            local popover = fm.libraryhome.light_popover
+            assert.is_not_nil(popover)
+            assert.are.equal(popover, topWidget())
+            assert.is_true(list.top_bar.active.dots)
+            popover:closeAll()
             assert.is_nil(list.top_bar.active.dots)
         end)
 

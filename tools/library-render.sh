@@ -5,11 +5,11 @@
 #   scene set: a set of scenes in tools/library-render.lua (home, list, opening, modals, messages,
 #     reader-taps, contents, text-menu or dates-and-choices), or developer-mode, lists,
 #     text-viewer, book-sources, collections-page, way-back-header, collection-strip,
-#     history-strip or foot-row, whose scenes are in tools/developermode-render.lua,
-#     tools/listpages-render.lua, tools/textviewer-render.lua,
+#     history-strip, foot-row or bar-right-end, whose scenes are in
+#     tools/developermode-render.lua, tools/listpages-render.lua, tools/textviewer-render.lua,
 #     tools/booklistsources-render.lua, tools/collectionspage-render.lua,
 #     tools/waybackheader-render.lua, tools/collectionstrip-render.lua,
-#     tools/historystrip-render.lua and tools/footrow-render.lua.
+#     tools/historystrip-render.lua, tools/footrow-render.lua and tools/barrightend-render.lua.
 #   library template: a folder holding `Books/` (public-domain books) and `home/` (a
 #     KOReader home with history, collections and the cover cache). It is copied, and
 #     the paths inside the copy are rewritten, so the template is never written to.
@@ -86,6 +86,9 @@ if [ "${set_name}" = "history-strip" ]; then
 fi
 if [ "${set_name}" = "foot-row" ]; then
     patch="${root}/tools/footrow-render.lua"
+fi
+if [ "${set_name}" = "bar-right-end" ]; then
+    patch="${root}/tools/barrightend-render.lua"
 fi
 cp "${patch}" "${work}/home/patches/2-library-render.lua"
 
