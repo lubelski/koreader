@@ -413,11 +413,11 @@ describe("The foot row for turning pages", function()
             for _, t in ipairs(fm.menu.tab_item_table) do
                 if t.id == "filemanager_settings" then tab = t end
             end
-            local rows = {}
+            local lists = {}
             for _, node in ipairs(model:section("general").rows) do
-                if node.address == "house > lists" then table.insert(rows, 1, node.item) end
+                if node.address == "house > lists" then table.insert(lists, 1, node.item) end
             end
-            return rows, tab
+            return lists, tab
         end
 
         it("is a row of two cells, Scroll bar and Foot row, Scroll bar in force", function()
