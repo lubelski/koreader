@@ -65,8 +65,8 @@ local LayeredMenu = InputContainer:extend{
     bounds = nil,         -- Geom, screen px
     close_callback = nil,
     sub_layer_step_right = nil, -- design units: see placeSubLayer (nil: a deeper layer only steps left)
+    below_if_room = nil, -- the first layer goes under the control wherever it fits there: see placeFirstLayer
     head = nil,           -- the first layer's head, in place of its title: { { icon, text, enabled, callback }, ... }
-    untitled = nil,       -- true: the first layer has no title, its rows start under its top edge
 }
 
 -- Open choice ("Grey and shadow on the device"): the refresh mode for opening and
@@ -148,15 +148,19 @@ end
 
 --[[--
 Where the first layer goes: under the control if the control is in the top half
-of the screen, over it otherwise, centred on it and kept inside `bounds`.
+of the screen, over it otherwise, centred on it and kept inside `bounds`. With
+`below_if_room`, under the control wherever the whole layer fits there, and over it
+only when it does not (a select's list, hung from its value).
 Returns the box's x and y (its bottom edge, when it opens upward), the most
 height it may take, and the caret.
 ]]
-function LayeredMenu.placeFirstLayer(anchor, width, height, bounds, gap)
+function LayeredMenu.placeFirstLayer(anchor, width, height, bounds, gap, below_if_room)
     gap = px(gap or ANCHOR_GAP)
     local cx = anchor.x + math.floor(anchor.w / 2)
     local x = math.max(bounds.x, math.min(cx - math.floor(width / 2), bounds.x + bounds.w - width))
-    if anchor.y + anchor.h / 2 < Screen:getHeight() / 2 then
+    local below = anchor.y + anchor.h / 2 < Screen:getHeight() / 2
+    if below_if_room then below = anchor.y + anchor.h + gap + height <= bounds.y + bounds.h end
+    if below then
         local y = anchor.y + anchor.h + gap
         return x, y, bounds.y + bounds.h - y, { x = cx, direction = "up" }
     end
@@ -207,10 +211,11 @@ end
 function LayeredMenu:openFirstLayer()
     local layer = MenuLayer.new{
         menu = self, item_table = self.item_table, title = self.title,
-        width = px(self.design_w), item_table_stack = {}, head = self.head, untitled = self.untitled,
+        width = px(self.design_w), item_table_stack = {}, head = self.head,
     }
     local anchor = self.anchor or Geom:new{ x = self.dimen.w / 2, y = 0, w = 0, h = 0 }
-    local x, y, max_h, caret = LayeredMenu.placeFirstLayer(anchor, layer.w, layer:naturalHeight(), self.bounds, self.anchor_gap)
+    local x, y, max_h, caret = LayeredMenu.placeFirstLayer(anchor, layer.w, layer:naturalHeight(), self.bounds, self.anchor_gap,
+        self.below_if_room)
     layer:fitTo(max_h)
     layer.x, layer.y = x, caret.direction == "down" and y - layer.h or y
     layer.caret = caret

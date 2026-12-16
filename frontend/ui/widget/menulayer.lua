@@ -5,7 +5,7 @@ The first layer of a bar's dots menu has a head in place of its title (`head`): 
 56 tall of cells side by side, each an icon with a word under it, then a 1 unit ink
 line the layer's full width, then the rows as usual. With no rows the layer ends under
 the head, its own border taking the line's place. Home's dots' menu has neither title nor
-head (`untitled`): its rows start under the layer's top border.
+head (`untitled`): its rows start at the box's top.
 
 A layer never navigates in place: going deeper opens another layer over it
 (see @{ui.widget.layeredmenu}). It holds still while it is open, except that a
@@ -58,17 +58,21 @@ A layer.
   `item_table_stack` (the item tables of the layers under it), `opener` (the row
   index in the parent layer that opened it, if any), `head` (optional: the head's
   cells, `{ { icon, text, enabled }, ... }`, drawn in place of the title), `untitled`
-  (optional: no title and no head, the rows from the top border).
+  (optional: no title bar, the rows start at the box's top; a first layer is untitled
+  when its menu is).
 ]]
 function MenuLayer.new(o)
     local layer = setmetatable(o, MenuLayer)
     layer.page = layer.page or 1
     layer.w = o.width
-    -- Where the rows start, under the title or the head and its line.
+    if layer.untitled == nil then
+        layer.untitled = (o.menu and o.menu.untitled and not o.opener and not layer.head) and true or false
+    end
+    -- Where the rows start, under the title or the head and its line, or at the top.
     if layer.head then
         layer.rows_top = px(D.head.h) + line(D.head.rule)
     elseif layer.untitled then
-        layer.rows_top = line(D.border)
+        layer.rows_top = 0
     else
         layer.rows_top = px(D.rows_top)
     end
@@ -170,7 +174,6 @@ function MenuLayer:buildRows()
         self:buildHead()
         return
     end
-    if self.untitled then return end
     self.title_widget = self.title_widget or TextWidget:new{
         text = (self.title or ""):upper(), face = face(font.bold, D.title_size), fgcolor = colour.ink,
         max_width = self.w - 2 * px(D.inset), padding = 0,

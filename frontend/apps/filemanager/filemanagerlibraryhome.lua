@@ -20,6 +20,7 @@ local LibraryBooks = require("apps/filemanager/librarybooks")
 local LibraryHomeScreen = require("ui/widget/libraryhomescreen")
 local LibraryTopBar = require("ui/widget/librarytopbar")
 local ScrollList = require("ui/widget/scrolllist")
+local SettingsPage = require("ui/settingspage")
 local BookWait = require("ui/bookwait")
 local DesignTokens = require("ui/designtokens")
 local FilesPage = require("apps/filemanager/filespage")
@@ -289,8 +290,25 @@ local FILE_BROWSER_TABS = {
     reader = _("Last book"),
 }
 
---- The menu tree behind the dots: the file browser menu's tabs, then the ways out.
--- Display opens with Lists, how the house lists turn their pages (`listsRow`).
+-- The file browser menu's tabs whose rows the Settings page holds (@{ui.settingspage}).
+local SETTINGS_TABS = { filemanager_settings = true, setting = true }
+-- The row of Search's tab that the Settings page holds (its Lookup section).
+local SEARCH_SETTINGS = "search_settings"
+
+--- The new interface's own rows that the Settings page places among stock's (@{ui.settingssort}).
+function FileManagerLibraryHome:houseRows()
+    return { lists = self:listsRow() }
+end
+
+--[[--
+The menu tree behind the dots: Tools, Search, Last book, More, a thick line, Settings
+(which opens the Settings page, @{ui.settingspage}), then the ways out. The file browser
+menu's Display and Settings tabs, and Search's own Settings, are on the Settings page.
+
+Once the Settings page has failed to show (`settings_failed`), or while
+`SettingsPage.fail_for_test` is set, the tree is as it was before the page: the file
+browser menu's tabs, Display opening with Lists (`listsRow`), then the ways out.
+]]
 function FileManagerLibraryHome:menuItems()
     local menu = self.ui.menu
     if not menu.tab_item_table then menu:setUpdateItemTable() end
@@ -298,6 +316,11 @@ function FileManagerLibraryHome:menuItems()
     for k, v in pairs(LayeredMenu.TAB_TITLES) do titles[k] = v end
     for k, v in pairs(FILE_BROWSER_TABS) do titles[k] = v end
     local items = LayeredMenu.itemsFromTabs(menu.tab_item_table, titles)
+    local page_ok = not self.settings_failed and UnifiedInterface.try("the Settings page", function()
+        SettingsPage.check()
+        return true
+    end)
+    if page_ok then return self:settingsMenuItems(items) end
     for _, tab in ipairs(menu.tab_item_table) do
         if tab.id == "filemanager_settings" then
             for _, item in ipairs(items) do
@@ -311,6 +334,67 @@ function FileManagerLibraryHome:menuItems()
         end
     end
     return WaysOut.appendTo(items)
+end
+
+-- The dots' rows with the Settings page: `items` (the tabs' rows) less Display and
+-- Settings, Search less its Settings, then a thick line, Settings, and the ways out.
+function FileManagerLibraryHome:settingsMenuItems(items)
+    local kept = {}
+    for _, item in ipairs(items) do
+        local tab = item.sub_item_table
+        if not (tab and SETTINGS_TABS[tab.id]) then
+            if tab and tab.id == "search" then
+                -- A copy: the file browser's own menu keeps its Search tab as it was.
+                local search = {}
+                for k, v in pairs(tab) do
+                    if type(k) ~= "number" then search[k] = v end
+                end
+                for _, entry in ipairs(tab) do
+                    if entry.id ~= SEARCH_SETTINGS then table.insert(search, entry) end
+                end
+                local row = {}
+                for k, v in pairs(item) do row[k] = v end
+                row.sub_item_table = search
+                item = row
+            end
+            table.insert(kept, item)
+        end
+    end
+    local all = WaysOut.appendTo(kept)
+    table.insert(all, #kept + 1, {
+        text = _("Settings"),
+        chevron = true,
+        callback = function() self:showSettingsPage() end,
+    })
+    return all
+end
+
+--[[--
+The Settings page (@{ui.settingspage}), over the screen the dots were opened on: Home,
+or a book list (its way back then names the list). The dots' menu closes first. If the
+page cannot be built, the dots' menu opens again as it was before the page: with its
+Display and Settings layers.
+]]
+function FileManagerLibraryHome:showSettingsPage()
+    local screen, anchor = self.menu_screen or self.screen, self.menu_anchor
+    if self.layered_menu then self.layered_menu:closeAll() end
+    if self.settings_page then return end
+    local from_list = screen ~= nil and screen == self.list
+    UnifiedInterface.try("showing the Settings page", function()
+        self.settings_page = SettingsPage.show{
+            ui = self.ui,
+            house = self:houseRows(),
+            back_text = from_list and self.list.title or nil,
+            on_close = function()
+                self.settings_page = nil
+                self.stale = true
+            end,
+        }
+    end, function()
+        self.settings_page = nil
+        self.settings_failed = true
+        if screen and UIManager:isWidgetShown(screen) then self:showMenu(anchor, screen) end
+    end)
 end
 
 --[[--
@@ -350,6 +434,7 @@ function FileManagerLibraryHome:showMenu(anchor, screen)
     screen = screen or self.screen
     local on_home = screen ~= nil and screen == self.screen
     if not screen or self.layered_menu then return end
+    self.menu_screen, self.menu_anchor = screen, anchor
     local function setOpen(open)
         if UIManager:isWidgetShown(screen) then screen:setBarActive("dots", open) end
     end

@@ -330,10 +330,10 @@ describe("The bar's right end", function()
             assert.is_nil(menu.title)
             assert.is_nil(head(menu))
             assert.is_true(layer.untitled)
-            -- The rows start under the box's top border.
-            assert.are.equal(line(1), layer.rows_top)
+            -- The rows start at the box's top.
+            assert.are.equal(0, layer.rows_top)
             local first = layer:rowRect(1)
-            assert.are.equal(layer.y + line(1), first.y)
+            assert.are.equal(layer.y, first.y)
             -- The notch under the dots, the box 22 below the dots' cell.
             local dots = screen.top_bar.cells.dots
             assert.are.equal(dots.x + math.floor(dots.w / 2), layer.caret.x)
