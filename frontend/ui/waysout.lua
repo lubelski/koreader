@@ -2,7 +2,7 @@
 Ways out: the last group of rows in the first layer of the new interface's dots
 menu in a book. Sleep and Exit act at once; Restart and USB storage ask first, and
 their rows end in "…". Home's dots' menu takes the same rows (`rows`) and places them
-itself: Sleep last, the rest in its System layer.
+itself, in its System layer.
 
 @module ui.waysout
 ]]

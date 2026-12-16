@@ -1,5 +1,5 @@
 describe("Settings page", function()
-    local FileManager, UIManager, UnifiedInterface, WaysOut
+    local FileManager, UIManager, UnifiedInterface
     local SettingsPage, SettingsModel, SettingsSort, SettingsRow, Geom, Device, px
     local home_dir = "spec/front/unit/data"
     -- The plug-ins add rows to the menus, so this spec loads them; it puts back what they
@@ -15,7 +15,6 @@ describe("Settings page", function()
         FileManager = require("apps/filemanager/filemanager")
         UIManager = require("ui/uimanager")
         UnifiedInterface = require("ui/unifiedinterface")
-        WaysOut = require("ui/waysout")
         SettingsPage = require("ui/settingspage")
         SettingsModel = require("ui/settingsmodel")
         SettingsSort = require("ui/settingssort")
@@ -130,14 +129,11 @@ describe("Settings page", function()
     end)
 
     describe("Home's menu", function()
-        it("is Search, Bookmark browser, Tools, a thick line, System, then Sleep: Settings is on Home", function()
+        it("is Search, Bookmark browser, Tools, Help, System, with no thick line: Settings is on Home", function()
             local fm = startHome()
             local items = fm.libraryhome:menuItems()
-            local names = texts(items)
-            local want = { "Search", "Bookmark browser", "Tools", "System" }
-            if WaysOut.rows().sleep then table.insert(want, "Sleep") end
-            assert.are.same(want, names)
-            assert.is_true(items[3].separator)
+            assert.are.same({ "Search", "Bookmark browser", "Tools", "Help", "System" }, texts(items))
+            for _, item in ipairs(items) do assert.is_falsy(item.separator) end
             assert.is_nil(itemNamed(items, "Settings"))
         end)
 

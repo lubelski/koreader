@@ -125,7 +125,7 @@ describe("Library home", function()
         assert.is_nil(screen.top_bar.active.light)
     end)
 
-    it("puts the ways out in System's layer, Sleep last, with no Settings row", function()
+    it("puts the ways out in System's layer, with no Settings row", function()
         UnifiedInterface.setEnabled(true)
         local fm = startFileBrowser()
         local items = fm.libraryhome:menuItems()
@@ -138,6 +138,6 @@ describe("Library home", function()
         local texts = {}
         for _, row in ipairs(system) do texts[row.text] = true end
         assert.is_true(texts["Exit KOReader"])
-        if WaysOut.rows().sleep then assert.are.equal("Sleep", items[#items].text) end
+        if WaysOut.rows().sleep then assert.is_true(texts["Sleep"]) end
     end)
 end)

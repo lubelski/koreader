@@ -1,5 +1,5 @@
 -- Home's dots' menu, put in order (FileManagerLibraryHome:menuItems): Search, Bookmark
--- browser, Tools, a thick line, System, Sleep. Every row the menu and More held before
+-- browser, Tools, Help, System, with no thick line anywhere. Every row the menu and More held before
 -- is accounted for here: where it is now, or why it is gone.
 describe("Home's dots' menu", function()
     local FileManager, FileManagerLibraryHome, SettingsPage, UIManager, UnifiedInterface, WaysOut
@@ -67,31 +67,24 @@ describe("Home's dots' menu", function()
 
     local function system(items) return named(items, "System").sub_item_table end
 
-    it("is Search, Bookmark browser, Tools, a thick line, System, then Sleep where the device sleeps", function()
+    it("is Search, Bookmark browser, Tools, Help, System, with no thick line", function()
         local items = fm.libraryhome:menuItems()
-        local want = { "Search", "Bookmark browser", "Tools", "System" }
-        if WaysOut.rows().sleep then table.insert(want, "Sleep") end
-        assert.are.same(want, texts(items))
-        assert.is_falsy(items[1].separator)
-        assert.is_falsy(items[2].separator)
-        assert.is_true(items[3].separator)
-        assert.is_falsy(items[4].separator)
-        -- Search, Tools and System go deeper; Bookmark browser and Sleep act.
-        assert.is_not_nil(items[1].sub_item_table)
-        assert.is_not_nil(items[3].sub_item_table)
-        assert.is_not_nil(items[4].sub_item_table)
+        assert.are.same({ "Search", "Bookmark browser", "Tools", "Help", "System" }, texts(items))
+        for _, item in ipairs(items) do assert.is_falsy(item.separator, item.text) end
+        -- Search, Tools, Help and System go deeper; Bookmark browser acts.
+        for _, k in ipairs({ 1, 3, 4, 5 }) do assert.is_not_nil(items[k].sub_item_table, items[k].text) end
+        assert.is_nil(named(items, "Sleep"))
     end)
 
-    it("holds System's rows in order: USB storage, Update, Help, a thick line, Restart, Exit, Power off, Reboot", function()
+    it("holds System's rows in order, with no thick line: Sleep, USB storage, Update, Restart, Exit, Power off, Reboot", function()
         local rows = system(fm.libraryhome:menuItems())
         local ways = WaysOut.rows()
         local more = tab("main")
         local exit_menu = entry(more, "exit_menu")
         local want = {}
+        if ways.sleep then table.insert(want, ways.sleep.text) end
         if ways.usb then table.insert(want, ways.usb.text) end
         if entry(more, "ota_update") then table.insert(want, entry(more, "ota_update").text) end
-        if entry(more, "help") then table.insert(want, entry(more, "help").text) end
-        local before_line = #want
         if ways.restart then table.insert(want, ways.restart.text) end
         table.insert(want, ways.exit.text)
         for _, id in ipairs({ "poweroff", "reboot", "start_bq" }) do
@@ -99,9 +92,7 @@ describe("Home's dots' menu", function()
             if e then table.insert(want, e.text) end
         end
         assert.are.same(want, texts(rows))
-        for i, row in ipairs(rows) do
-            assert.are.equal(i == before_line and true or nil, row.separator or nil, row.text)
-        end
+        for _, row in ipairs(rows) do assert.is_falsy(row.separator, row.text) end
     end)
 
     it("moves stock's own rows, not rewritten: the same callbacks and layers", function()
@@ -116,7 +107,7 @@ describe("Home's dots' menu", function()
         for _, id in ipairs({ "ota_update", "help" }) do
             local stock = entry(more, id)
             if stock then
-                local row = named(rows, stock.text)
+                local row = named(rows, stock.text) or named(items, stock.text)
                 assert.is_not_nil(row, id)
                 assert.are.equal(stock.sub_item_table, row.sub_item_table)
                 assert.are.equal(stock.callback, row.callback)
@@ -151,10 +142,9 @@ describe("Home's dots' menu", function()
         assert.is_nil(named(items, "More"))
         assert.is_nil(named(items, "Display"))
         assert.is_nil(named(items, "Settings"))
-        -- The ways out: Sleep last, the rest in System.
+        -- The ways out: all in System.
         local ways = WaysOut.rows()
-        if ways.sleep then assert.are.equal(ways.sleep.text, items[#items].text) end
-        for _, name in ipairs({ "usb", "restart", "exit" }) do
+        for _, name in ipairs({ "sleep", "usb", "restart", "exit" }) do
             if ways[name] then assert.is_not_nil(named(rows, ways[name].text), name) end
         end
         -- More's rows: each is named in MORE_ROWS, and those kept are where it says.
@@ -164,18 +154,20 @@ describe("Home's dots' menu", function()
             if where:find("^dropped") then
                 assert.is_nil(named(items, e.text), e.id)
                 assert.is_nil(named(rows, e.text), e.id)
-            elseif where == "System" then
+            elseif where == "System" and e.id ~= "exit_menu" then
                 assert.is_not_nil(named(rows, e.text), e.id)
             elseif e.id == "bookmark_browser" then
                 assert.are.equal(2, select(2, named(items, e.text)))
+            elseif e.id == "help" then
+                assert.are.equal(4, select(2, named(items, e.text)))
             end
         end
-        -- More > Exit: Restart and Exit are the ways out's; Sleep is Home's last row;
-        -- Power off, Reboot and start_bq are in System as stock has them.
+        -- More > Exit: Sleep, Restart and Exit are the ways out's, in System; Power off,
+        -- Reboot and start_bq are in System as stock has them.
         local exit_menu = entry(tab("main"), "exit_menu")
         for _, e in ipairs(exit_menu and exit_menu.sub_item_table or {}) do
             if e.id == "sleep" then
-                assert.is_not_nil(named(items, "Sleep"))
+                assert.is_not_nil(named(rows, ways.sleep.text))
             elseif e.id == "restart_koreader" then
                 assert.is_not_nil(named(rows, ways.restart.text))
             elseif e.id == "exit" then
@@ -186,7 +178,7 @@ describe("Home's dots' menu", function()
         end
     end)
 
-    it("puts a row a plug-in adds to More in System, after Help", function()
+    it("puts a row a plug-in adds to More in System, after Update", function()
         local more = tab("main")
         local plugin = { id = "a_plugins_row", text = "A plug-in's row", callback = function() end }
         table.insert(more, plugin)
@@ -195,9 +187,12 @@ describe("Home's dots' menu", function()
             local row, i = named(rows, "A plug-in's row")
             assert.is_not_nil(row)
             assert.are.equal(plugin.callback, row.callback)
-            local _, help_i = named(rows, entry(more, "help").text)
-            assert.are.equal(help_i + 1, i)
-            assert.is_true(row.separator) -- the thick line now comes after it
+            -- After Update where there is one, else after USB storage or Sleep.
+            local before = entry(more, "ota_update") and entry(more, "ota_update").text
+                or (WaysOut.rows().usb or WaysOut.rows().sleep or {}).text
+            local _, before_i = named(rows, before)
+            assert.are.equal((before_i or 0) + 1, i)
+            assert.is_falsy(row.separator)
         end)
         table.remove(more)
         if not ok then error(err, 0) end
@@ -214,9 +209,7 @@ describe("Home's dots' menu", function()
     it("puts Display and the stock Settings first again when the Settings page cannot be built", function()
         SettingsPage.fail_for_test = true
         local items = fm.libraryhome:menuItems()
-        local want = { "Display", "Settings", "Search", "Bookmark browser", "Tools", "System" }
-        if WaysOut.rows().sleep then table.insert(want, "Sleep") end
-        assert.are.same(want, texts(items))
+        assert.are.same({ "Display", "Settings", "Search", "Bookmark browser", "Tools", "Help", "System" }, texts(items))
         assert.are.equal("Lists", items[1].sub_item_table[1].text)
     end)
 

@@ -311,7 +311,7 @@ end
 
 -- More's own rows (the file browser menu's `main` tab), and where each is now in Home's
 -- dots' menu (@{homeMenuItems}). A row More gains that is not here (a plug-in's) goes to
--- System, after Help.
+-- System, after Update.
 FileManagerLibraryHome.MORE_ROWS = {
     history = "dropped: Home's History row",
     open_last_document = "dropped: the book at the top of Home",
@@ -320,20 +320,20 @@ FileManagerLibraryHome.MORE_ROWS = {
     bookmark_browser = "Bookmark browser, after Search",
     mass_storage_actions = "dropped: the same action as System's USB storage",
     ota_update = "System",
-    help = "System",
-    exit_menu = "System, and Sleep",
+    help = "Help, after Tools",
+    exit_menu = "System",
 }
 
 --[[--
-The menu tree behind Home's dots, in this order:
+The menu tree behind Home's dots, in this order, with no thick line anywhere in it:
 
 1. Search (less its Settings, which are on the Settings page).
 2. Bookmark browser: More's row, moved up as it is.
-3. Tools, then a thick line.
-4. System, a layer: USB storage, Update, Help (and any row a plug-in adds to More), a
-   thick line, Restart KOReader, Exit KOReader, then Power off and Reboot the device
-   (and Cervantes' start_bq) as More > Exit has them, each where the device has it.
-5. Sleep, where the device can sleep.
+3. Tools.
+4. Help: More's row, moved up as it is.
+5. System, a layer: Sleep, USB storage, Update (and any row a plug-in adds to More),
+   Restart KOReader, Exit KOReader, then Power off and Reboot the device (and
+   Cervantes' start_bq) as More > Exit has them, each where the device has it.
 
 Every row is stock's own item, moved (a copy where its `separator` must change), or one
 of the ways out (@{ui.waysout}). Gone: Last book (the book at the top of Home), More
@@ -414,26 +414,28 @@ function FileManagerLibraryHome:homeMenuItems(with_settings)
     if bookmarks then add(moved(bookmarks)) end
     local tools = tabRow("tools")
     if tools then
-        tools.separator = true
+        tools.separator = nil
         add(tools)
     end
+    local help = moreRow("help")
+    if help then add(moved(help)) end
     add(self:systemRow(more))
-    add(WaysOut.rows().sleep)
     return items
 end
 
 --[[--
-The System row: a layer of USB storage, Update, Help (and More's rows that
-`MORE_ROWS` does not name, a plug-in's), a thick line, Restart KOReader, Exit
-KOReader, then More > Exit's Power off and Reboot the device (and start_bq).
+The System row: a layer of Sleep, USB storage, Update (and More's rows that
+`MORE_ROWS` does not name, a plug-in's), Restart KOReader, Exit KOReader, then More >
+Exit's Power off and Reboot the device (and start_bq). No thick line in it.
 ]]
 function FileManagerLibraryHome:systemRow(more)
     local ways = WaysOut.rows()
     local rows = {}
+    if ways.sleep then table.insert(rows, ways.sleep) end
     if ways.usb then table.insert(rows, ways.usb) end
     local exit_menu
     for _, entry in ipairs(more) do
-        if entry.id == "ota_update" or entry.id == "help" then
+        if entry.id == "ota_update" then
             table.insert(rows, moved(entry))
         elseif entry.id == "exit_menu" then
             exit_menu = entry.sub_item_table
@@ -442,7 +444,6 @@ function FileManagerLibraryHome:systemRow(more)
     for _, entry in ipairs(more) do
         if not FileManagerLibraryHome.MORE_ROWS[entry.id] then table.insert(rows, moved(entry)) end
     end
-    if #rows > 0 then rows[#rows] = moved(rows[#rows], true) end
     if ways.restart then table.insert(rows, ways.restart) end
     table.insert(rows, ways.exit)
     for _, entry in ipairs(exit_menu or {}) do

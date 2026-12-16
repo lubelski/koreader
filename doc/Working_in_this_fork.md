@@ -136,12 +136,12 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
 - Ways out (Sleep, USB storage, Restart, Exit): `frontend/ui/waysout.lua`. `rows()` gives
   each by name, for Home's dots' menu to place them; `items()` and `appendTo` (the
   reader's dots) keep them as one group.
-- Home's dots' menu (`FileManagerLibraryHome:menuItems`): Search (less its Settings),
-  Bookmark browser (More's own row, a copy without its separator), Tools, a thick line,
-  System, then Sleep. System (`systemRow`) holds USB storage, Update and Help (More's
-  `ota_update` and `help`, and any row of More that `MORE_ROWS` does not name, a
-  plug-in's), a thick line, Restart KOReader, Exit KOReader, then More > Exit's Power off
-  and Reboot the device (and Cervantes' `start_bq`), each only where stock builds it.
+- Home's dots' menu (`FileManagerLibraryHome:menuItems`), with no thick line anywhere:
+  Search (less its Settings), Bookmark browser and Help (More's own rows, copies without
+  their separators), Tools, then System. System (`systemRow`) holds Sleep, USB storage,
+  Update (More's `ota_update`, then any row of More that `MORE_ROWS` does not name, a
+  plug-in's), Restart KOReader, Exit KOReader, then More > Exit's Power off and Reboot
+  the device (and Cervantes' `start_bq`), each only where stock builds it.
   `FileManagerLibraryHome.MORE_ROWS` says where each of More's rows went or why it was
   dropped (History, Open previous document, Favorites and Collections are Home's own;
   Start USB storage is USB storage). A row moved is stock's item, or a copy where its
