@@ -1,10 +1,10 @@
 --[[--
 The library home: the one place the new interface starts, and where leaving a book
-goes. A top bar ("Home", dots, clock, battery); the book being read, which
+goes. A top bar ("Home", search, the sun, dots, battery, clock); the book being read, which
 one tap continues; the next four recent books; then four rows that go deeper: All
 books, Collections, Files (the file browser), History. The bar's right end is every
-bar's: the dots, whose menu holds the main menu's rows (and Light and Search at its
-head), a small clock and a small battery.
+bar's: the dots, whose menu holds the main menu's rows, a small battery and a small
+clock; and, on Home's bar alone, search and the sun left of the dots.
 
 The screen draws what it is given and says what was tapped; the file browser module
 (@{apps.filemanager.filemanagerlibraryhome}) fills it in and acts.
@@ -68,7 +68,8 @@ local LibraryHomeScreen = InputContainer:extend{
     covers_fullscreen = true,
     -- The content: see `setContent`.
     content = nil,
-    -- What a tap does: `open(file)`, `menu(anchor_rect)`, `developer(anchor_rect)`, `row(id)`.
+    -- What a tap does: `open(file)`, `search(cell)`, `light(cell)`, `menu(anchor_rect)`,
+    -- `developer(anchor_rect)`, `row(id)`.
     actions = nil,
 }
 
@@ -87,7 +88,7 @@ function LibraryHomeScreen:init()
     if Device:isTouchDevice() then
         self.ges_events.Tap = { GestureRange:new{ ges = "tap", range = self.dimen } }
     end
-    self.top_bar = LibraryTopBar.new{ title = LibraryHomeScreen.TITLE, width = self.dimen.w }
+    self.top_bar = LibraryTopBar.new{ title = LibraryHomeScreen.TITLE, width = self.dimen.w, home_controls = true }
     self:setContent(self.content or {})
 end
 
@@ -252,6 +253,15 @@ end
 function LibraryHomeScreen:onTap(_, ges)
     local pos = ges.pos
     local bar = self.top_bar.cells
+    if bar.search:contains(pos) then
+        self.actions.search(bar.search)
+        return true
+    end
+    if bar.light:contains(pos) then
+        -- As in the reading bars: without a light the sun is dim and does nothing.
+        if self.actions.light and Device:hasFrontlight() then self.actions.light(bar.light) end
+        return true
+    end
     if bar.dots:contains(pos) then
         self.actions.menu(bar.dots)
         return true

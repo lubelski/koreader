@@ -3,17 +3,17 @@
 -- template>` as a user patch; do not load it on a device.
 --
 -- Home, All books, a collection (Gothic), the Collections page, a list page (Advanced
--- settings) and a book's contents page, each at rest and with its dots open; the light
--- popover opened from the dots' Light; a long title beside the dots (a collection added in
+-- settings) and a book's contents page, each at rest and with its dots open; Home's sun and
+-- search, each lit at the tap and open; a long title beside the dots (a collection added in
 -- memory only); developer mode's mark; a 24-hour clock. Saves PNGs in 16 greys like the
 -- Clara BW's screen and writes checks to checks.txt: the right end is the same pixels on
 -- every bar, a menu changes nothing outside itself and the open dots, and closing restores
 -- the screen exactly.
 --
--- Before and after: if renders/bar-right-end-before-this-change/ holds master's
--- `01-home.png`, `02-all-books.png` and `04-collections-page.png` from the way-back-header
--- set (copy them there by hand), it writes `pair-1-home.png`, `pair-2-all-books.png` and
--- `pair-3-collections-page.png`, master at the left.
+-- Before and after: if renders/bar-right-end-before-this-change/ holds this set's
+-- `01-home.png`, `04-all-books.png` and `16-contents-from-a-book.png` from a run on master
+-- (copy them there by hand), it writes `pair-1-home.png`, `pair-2-all-books.png` and
+-- `pair-3-contents-from-a-book.png`, master at the left.
 local Blitbuffer = require("ffi/blitbuffer")
 local DesignTokens = require("ui/designtokens")
 local Device = require("device")
@@ -197,8 +197,9 @@ local steps = {
         local dots = homeScreen().top_bar.cells.dots
         twelve_hour_dots_x = dots.x
         right_end_box = Geom:new{ x = DesignTokens.openControlRect(dots).x, y = 0, w = W - DesignTokens.openControlRect(dots).x, h = BAR }
-        say("Home's dots' cell (screen px):", dots.x, dots.y, dots.w, dots.h, "; clock and battery:",
-            homeScreen().top_bar:statusRegion().x, "to", px(516))
+        local cells = homeScreen().top_bar.cells
+        say("Home's cells (screen px x): search", cells.search.x, "light", cells.light.x, "dots", dots.x,
+            "; battery", homeScreen().top_bar.right_end.battery.x, "; the clock ends at", px(516))
         tapIn(dots)
     end,
     function()
@@ -211,33 +212,48 @@ local steps = {
     function()
         shoot("02b-home-dots-closed", false)
         say("closing it restores Home (pixels changed, want 0):", diff(grabs["01-home"], grabs["02b-home-dots-closed"]))
-        tapIn(homeScreen().top_bar.cells.dots)
-    end,
-    function()
-        -- Light, lit at the tap: grabbed as the screen is sent, before the menu closes.
+        -- The sun, lit at the tap: grabbed as the screen is sent, before the popover is built.
         local forceRePaint = UIManager.forceRePaint
         UIManager.forceRePaint = function(this, ...)
             forceRePaint(this, ...)
             UIManager.forceRePaint = forceRePaint
-            shoot("02c-light-lit-at-the-tap")
+            shoot("02c-home-sun-lit-at-the-tap")
         end
-        tapIn(select(2, topMenu()):headCellRect(1))
+        tapIn(homeScreen().top_bar.cells.light)
     end,
     function()
-        shoot("03-light-from-the-dots")
+        shoot("03-home-sun-opens-the-light-popover")
         local popover = topWidget()
-        say("Light opens the light popover (want Screen appearance):", popover.title)
-        say("...hung from the dots, which stay open (want true):", homeScreen().top_bar.active.dots == true)
+        say("the sun opens the light popover (want Screen appearance):", popover.title)
+        say("...hung from the sun, which stays open (want true):", homeScreen().top_bar.active.light == true)
         tapOutside()
     end,
     function()
         shoot("03b-light-closed", false)
         say("closing it restores Home (pixels changed, want 0):", diff(grabs["01-home"], grabs["03b-light-closed"]))
+        local forceRePaint = UIManager.forceRePaint
+        UIManager.forceRePaint = function(this, ...)
+            forceRePaint(this, ...)
+            UIManager.forceRePaint = forceRePaint
+            shoot("03c-home-search-lit-at-the-tap")
+        end
+        tapIn(homeScreen().top_bar.cells.search)
+    end,
+    function()
+        shoot("03d-home-search-opens-the-book-search")
+        closeTop()
+    end,
+    function()
+        shoot("03e-search-closed", false)
+        say("closing the search restores Home (pixels changed, want 0):", diff(grabs["01-home"], grabs["03e-search-closed"]))
         tapIn(homeScreen():rowRect(1)) -- All books
     end,
     -- All books.
     function()
         shoot("04-all-books")
+        local re = list().top_bar.right_end
+        say("All books: the dots, then the battery, then the clock (want true):",
+            re.cells.dots.x + re.cells.dots.w <= re.battery.x and re.battery.x < re.clock_right - re.clock_room)
         say("All books' right end is Home's (pixels changed, want 0):", sameRightEnd("01-home", "04-all-books"))
         tapIn(list().top_bar.cells.dots)
     end,
@@ -386,8 +402,8 @@ local steps = {
         -- Before and after, if master's frames are there.
         local before_dir = out:gsub("/library%-bar%-right%-end$", "") .. "/bar-right-end-before-this-change/"
         local pairs_made = 0
-        for k, p in ipairs({ { "home", "01-home.png", "01-home" }, { "all-books", "02-all-books.png", "04-all-books" },
-                             { "collections-page", "04-collections-page.png", "06-collections-page" } }) do
+        for k, p in ipairs({ { "home", "01-home.png", "01-home" }, { "all-books", "04-all-books.png", "04-all-books" },
+                             { "contents-from-a-book", "16-contents-from-a-book.png", "16-contents-from-a-book" } }) do
             local before = loadRender(before_dir .. p[2])
             if before then
                 pair("pair-" .. k .. "-" .. p[1], before, grabs[p[3]])

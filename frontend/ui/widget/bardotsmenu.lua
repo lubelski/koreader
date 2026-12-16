@@ -7,7 +7,9 @@ page with no rows of its own gets the head alone. There is no title.
 
 The head is the same on every page, so a page never builds it: a page gives its rows
 (@{ui.widget.pagescreen}'s `dots_items`), and Home and a book list give theirs
-(@{apps.filemanager.filemanagerlibraryhome}). On Home the rows are the main menu's.
+(@{apps.filemanager.filemanagerlibraryhome}). Home's bar is the one exception: it has
+search and the sun on the bar itself, so its dots' menu has no head (`head = false`)
+and no title, the main menu's rows alone.
 
 * Light opens the light popover (@{ui.lightpopover}) hung from the dots' cell, where the
   menu was; the dots stay drawn open while it is up. If it fails, the stock dialog. On a
@@ -99,7 +101,9 @@ Open the dots' menu. `o`:
 * `ui` (optional): the app, for the light and the search; default the one running;
 * `light(anchor)`, `search()` (optional): in place of the head's own;
 * `on_close` (optional): after the menu closes;
-* `on_menu` (optional): given the menu, before it is shown.
+* `on_menu` (optional): given the menu, before it is shown;
+* `head` (optional): false for a bar that has search and the light on it already (Home's):
+  then the menu has no head and no title, the rows alone.
 
 The dots light at the tap, before the menu is built (lean 7). Returns the menu.
 ]]
@@ -132,10 +136,12 @@ function BarDotsMenu.show(o)
             end,
         },
     }
+    if o.head == false then head = nil end
     local menu
     menu = LayeredMenu:new{
         item_table = o.items or {},
         head = head,
+        untitled = head == nil,
         design_w = D.design_w,
         anchor = o.anchor,
         anchor_gap = D.anchor_gap,
