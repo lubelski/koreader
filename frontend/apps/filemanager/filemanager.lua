@@ -179,6 +179,20 @@ function FileManager:setupLayout()
     end
 
     function file_chooser:showFileDialog(item)
+        local buttons, title = self:fileDialogButtons(item)
+        self.file_dialog = ButtonDialog:new{
+            title = title,
+            title_align = "center",
+            buttons = buttons,
+        }
+        UIManager:show(self.file_dialog)
+        return true
+    end
+
+    -- The long-press sheet's rows of buttons, and its title. The new interface's Files
+    -- page lists the same buttons as menu rows; `house_role` marks the ones a book's
+    -- house actions already hold (status, collections, information, delete) and Select.
+    function file_chooser:fileDialogButtons(item)
         local file = item.path
         local is_file = item.is_file
         local is_not_parent_folder = not item.is_go_up
@@ -206,6 +220,7 @@ function FileManager:setupLayout()
                 },
                 {
                     text = _("Select"),
+                    house_role = "select",
                     callback = function()
                         UIManager:close(self.file_dialog)
                         file_manager:onToggleSelectMode()
@@ -228,6 +243,7 @@ function FileManager:setupLayout()
             {
                 {
                     text = _("Delete"),
+                    house_role = "delete",
                     enabled = is_not_parent_folder,
                     callback = function()
                         UIManager:close(self.file_dialog)
@@ -269,11 +285,15 @@ function FileManager:setupLayout()
                         book_props.has_cover = true -- to enable "Book cover" button, we do not know if cover exists
                     end
                 end
-                table.insert(buttons, filemanagerutil.genStatusButtonsRow(doc_settings_or_file, close_dialog_refresh_callback))
+                local status_row = filemanagerutil.genStatusButtonsRow(doc_settings_or_file, close_dialog_refresh_callback)
+                for _, button in ipairs(status_row) do button.house_role = "status" end
+                table.insert(buttons, status_row)
                 table.insert(buttons, {}) -- separator
+                local add_to_collection = file_manager.collections:genAddToCollectionButton(file, close_dialog_callback, refresh_callback)
+                add_to_collection.house_role = "collections"
                 table.insert(buttons, {
                     filemanagerutil.genResetSettingsButton(doc_settings_or_file, close_dialog_refresh_callback),
-                    file_manager.collections:genAddToCollectionButton(file, close_dialog_callback, refresh_callback),
+                    add_to_collection,
                 })
             end
             if Device:canExecuteScript(file) then
@@ -295,6 +315,8 @@ function FileManager:setupLayout()
                     })
                 end
             end
+            local information = filemanagerutil.genBookInformationButton(doc_settings_or_file, book_props, close_dialog_callback)
+            information.house_role = "information"
             table.insert(buttons, {
                 {
                     text = _("Open with…"),
@@ -303,7 +325,7 @@ function FileManager:setupLayout()
                         file_manager:showOpenWithDialog(file)
                     end,
                 },
-                filemanagerutil.genBookInformationButton(doc_settings_or_file, book_props, close_dialog_callback),
+                information,
             })
             if has_provider then
                 table.insert(buttons, {
@@ -336,13 +358,7 @@ function FileManager:setupLayout()
             end
         end
 
-        self.file_dialog = ButtonDialog:new{
-            title = is_file and BD.filename(file:match("([^/]+)$")) or BD.directory(file:match("([^/]+)$")),
-            title_align = "center",
-            buttons = buttons,
-        }
-        UIManager:show(self.file_dialog)
-        return true
+        return buttons, is_file and BD.filename(file:match("([^/]+)$")) or BD.directory(file:match("([^/]+)$"))
     end
 
     local fm_ui = FrameContainer:new{
