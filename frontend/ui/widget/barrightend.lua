@@ -15,6 +15,10 @@ the light (the sun), in cells the dots' size at one even pitch with them, as Hom
 had them before the dots' menu took them. A bar without them has Light and Search at
 the head of its dots' menu instead.
 
+A page's bar may have one control of its own left of the dots (`page_control`: `{ id,
+icon, icon_w, icon_h }`, the Search page's options), in a cell the dots' size at the same
+pitch; the title stops short of it. Without it, nothing changes.
+
 Developer mode's mark ("DEV"), where a bar shows it (`developer_mark`): small, on Home's
 title's baseline, left of the first control (search on Home, else the dots), with a
 control cell of its own centred on it. It is always in the same place, so nothing moves
@@ -93,7 +97,8 @@ end
 --[[--
 A right end. `o.developer_mark`: show developer mode's mark while developer mode is on
 (the library's bar does; a page's does not). `o.home_controls`: search and the light on
-the bar, left of the dots (Home's bar alone).
+the bar, left of the dots (Home's bar alone). `o.page_control`: one control of the page's
+own left of the dots (`{ id, icon, icon_w, icon_h }`, design units), at `cells[id]`.
 ]]
 function BarRightEnd.new(o)
     local re = setmetatable(o or {}, BarRightEnd)
@@ -117,13 +122,19 @@ function BarRightEnd.new(o)
         re.light_icon = IconWidget:new{ file = "resources/icons/readingbars/sun.svg",
             width = px(h.light_icon), height = px(h.light_icon), alpha = true }
     end
+    local pc = re.page_control
+    if pc and not re.home_controls then
+        re.cells[pc.id] = Geom:new{ x = dots_x - px(D.home.pitch), y = cy, w = cw, h = ch }
+        re.page_icon = IconWidget:new{ file = pc.icon, width = px(pc.icon_w), height = px(pc.icon_h), alpha = true }
+        re.first_id = pc.id
+    end
     re:placeMark()
     return re
 end
 
 --- The cell of the right end's first control: search on Home's bar, else the dots.
 function BarRightEnd:firstCell()
-    return self.cells.search or self.cells.dots
+    return self.cells.search or (self.first_id and self.cells[self.first_id]) or self.cells.dots
 end
 
 --- Whether developer mode's mark shows on this right end now.
@@ -191,6 +202,7 @@ function BarRightEnd:paintTo(bb, active)
         self.light_icon.dim = not Device:hasFrontlight() or nil
         centred(self.light_icon, self.cells.light)
     end
+    if self.page_icon then centred(self.page_icon, self.cells[self.first_id]) end
     centred(self.dots_icon, self.cells.dots)
     local clock = LibraryPieces.text(DesignTokens.clockText(), self.clock_face)
     LibraryPieces.paintAtBaseline(bb, clock, self.clock_right - clock:getWidth(), px(D.clock.baseline))
@@ -242,7 +254,7 @@ end
 
 function BarRightEnd:free()
     self:stopClock()
-    for _, field in ipairs({ "dots_icon", "search_icon", "light_icon", "dev_widget" }) do
+    for _, field in ipairs({ "dots_icon", "search_icon", "light_icon", "page_icon", "dev_widget" }) do
         if self[field] then self[field]:free() end
         self[field] = nil
     end
