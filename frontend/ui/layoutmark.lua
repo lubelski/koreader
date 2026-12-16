@@ -46,9 +46,9 @@ LayoutMark.TITLE = _("Laying out the book")
 
 -- The box's first paragraph: where the layout stands.
 LayoutMark.WORDS = {
-    PARTIALLY_RERENDERED = _("Only this chapter is laid out with the new text settings. The rest of the book starts a few seconds after the menus are closed."),
+    PARTIALLY_RERENDERED = _("Only this chapter is laid out with the new text settings. The rest of the book follows a few seconds after the bars are closed."),
     FULL_RENDERING_IN_BACKGROUND = _("The rest of the book is being laid out in the background."),
-    FULL_RENDERING_READY = _("The whole book is laid out. It reloads after a few seconds without a touch."),
+    FULL_RENDERING_READY = _("The whole book is laid out. It reloads after a few seconds without a touch, with the bars closed."),
     RELOADING_DOCUMENT = _("Reloading the book."),
 }
 
