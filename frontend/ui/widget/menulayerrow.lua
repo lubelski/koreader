@@ -47,7 +47,8 @@ Fields a row reads from an item, besides the usual menu ones (`text`, `text_func
 * `cells`: for a `cells` row, `{ choices = { { value = v, mark = name } or { value = v,
   text = word }, ... }, get = function() return value end, set = function(value) end }`.
   A mark is one of `MenuLayerRow.MARKS` (`list`: three short lines; `grid`: four small
-  squares), drawn in ink.
+  squares), drawn in ink. Optionally `cell_w`, each cell's width in design units, for
+  words longer than a cell's usual 55 holds.
 
 @module ui.widget.menulayerrow
 ]]
@@ -265,16 +266,21 @@ function Row:layoutCells(ink)
     local c = D.cells
     local choices = self.item.cells and self.item.cells.choices or {}
     self.cells_n = #choices
-    self.cells_x = self.w - px(D.right) - self.cells_n * px(c.cell_w)
+    self.cells_x = self.w - px(D.right) - self.cells_n * self:cellW()
     -- A row taller than the usual: the label sits in its middle.
     self.label_dy = math.floor((px(c.h) - px(D.h)) / 2)
     self.cell_words = {}
     for k, choice in ipairs(choices) do
         if choice.text and not choice.mark then
-            self.cell_words[k] = text(choice.text, face(font.regular, c.word_size), ink, px(c.cell_w) - 2 * px(4))
+            self.cell_words[k] = text(choice.text, face(font.regular, c.word_size), ink, self:cellW() - 2 * px(4))
         end
     end
     return self.cells_x
+end
+
+-- A cell's width in a `cells` row: the row's own `cell_w`, else the usual.
+function Row:cellW()
+    return px(self.item.cells and self.item.cells.cell_w or D.cells.cell_w)
 end
 
 --- Cell `k` of a `cells` row's box, relative to the row.
@@ -282,8 +288,8 @@ function Row:cellRect(k)
     if not self.cells_x or k < 1 or k > self.cells_n then return nil end
     local c = D.cells
     local box_h = px(c.box_h)
-    return Geom:new{ x = self.cells_x + (k - 1) * px(c.cell_w), y = math.floor((self.h - box_h) / 2),
-        w = px(c.cell_w), h = box_h }
+    return Geom:new{ x = self.cells_x + (k - 1) * self:cellW(), y = math.floor((self.h - box_h) / 2),
+        w = self:cellW(), h = box_h }
 end
 
 -- The marks a cell can hold, each painted in ink, centred on (cx, cy), with no grey.
@@ -444,7 +450,7 @@ function Row:partAt(x, y)
     if self.kind == "cells" then
         -- A cell takes the row's whole height; left of the box is the label.
         if self.cells_x and x >= self.cells_x then
-            local k = math.floor((x - self.cells_x) / px(D.cells.cell_w)) + 1
+            local k = math.floor((x - self.cells_x) / self:cellW()) + 1
             if k <= self.cells_n then return "cell", k end
         end
         return "row"

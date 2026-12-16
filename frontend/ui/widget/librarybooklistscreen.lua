@@ -18,7 +18,9 @@ switches between the two (`setLayout`). Both layouts page on the same scroll lis
 
 The rows scroll a page at a time with the house scroll bar: the list is a
 @{ui.widget.scrolllist} with this screen's row painter, so the paging, the thin bar at
-rest and the wider control in use are the contents page's own. While a book's actions
+rest and the wider control in use are the contents page's own; with the foot row chosen
+instead (the setting "Lists"), the list's rows are 80 tall, so seven still fit above it.
+While a book's actions
 are open, only its dots are marked, as an open control in a bar is
 (`DesignTokens.paintOpenControl`).
 
@@ -67,6 +69,7 @@ local D = {
     rule_y = 116,
     rows = {
         top = 122, h = 82, per_page = 7,
+        foot_row_h = 80,                         -- with the foot row (a setting): seven still fit above it
         cover = { x = 20, dy = 6, w = 46, h = 68 },
         text_x = 82,
         title = { size = 16, dy = baselineOf(12, 16) },
@@ -185,14 +188,20 @@ function LibraryBookListScreen:buildList(first)
         on_scroll = function() self:loadCovers() end,
         -- A book's dots win over the bar's strip where the two overlap.
         row_keeps = function(pos) return self:dotsSlotAt(pos) ~= nil end,
+        foot_row = ScrollList.footRowChosen(),
     }
     if self.layout == "grid" then
         options.per_page = D.grid.per_page
         options.slot_rect = function(slot) return self:cellRect(slot) end
     else
-        options.row_h = px(D.rows.h)
+        options.row_h = px(options.foot_row and D.rows.foot_row_h or D.rows.h)
         options.top_pad = px(D.rows.top) - rect.y
         options.per_page = D.rows.per_page
+        if options.foot_row then
+            -- Seven as drawn; fewer on a screen shorter than the design, so none reaches under the foot row.
+            local room = rect.y + rect.h - px(ScrollList.D.foot.h) - px(D.rows.top)
+            options.per_page = math.max(1, math.min(D.rows.per_page, math.floor(room / options.row_h)))
+        end
     end
     self.list = ScrollList.new(self.shown or {}, function(i, pos) self:tapRow(i, pos) end, options)
     self.list.first = first or 1
@@ -209,6 +218,15 @@ function LibraryBookListScreen:setLayout(layout)
     if layout ~= "grid" then layout = "list" end
     if layout == self.layout then return end
     self.layout = layout
+    self:buildList(self.list.first)
+    self:loadCovers()
+    UIManager:setDirty(self, "ui", self.list.rect)
+end
+
+--- The setting "Lists" may have changed: turn pages with the scroll bar or the foot row,
+-- as it now says, keeping the first book that was on screen.
+function LibraryBookListScreen:pagingChanged()
+    if (self.list.foot ~= nil) == ScrollList.footRowChosen() then return end
     self:buildList(self.list.first)
     self:loadCovers()
     UIManager:setDirty(self, "ui", self.list.rect)

@@ -27,7 +27,9 @@ body is a @{ui.widget.scrolllist}. So none of its callers change.
   own dots, at the bar's right end: a layered menu of them, or, where the caller's own
   menu is the only one, that menu itself, hung from the dots.
 * Paging is the scroll list's: no page numbers, no chevrons, no wrap at the ends. A menu
-  that loads more as it pages (the OPDS browser's `onNextPage`) still does.
+  that loads more as it pages (the OPDS browser's `onNextPage`) still does. With the
+  setting "Lists" on "Foot row", the page has the scroll list's foot row in place of the
+  bar, and as many rows as fit above it.
 * A caller may give the menu a style of its own (`list_page_style`), as the Collections
   page does (@{apps.filemanager.collectionspage}): `adopt(page)` (it may throw: the stock
   menu is built), `rowHeight()`, `paintRow(page, bb, row, rect, i)` (with
@@ -245,6 +247,7 @@ function ListPage:build()
             self:syncPage()
         end,
         row_keeps = function(pos) return self:dotsAt(pos) ~= nil end,
+        foot_row = ScrollList.footRowChosen(),
     })
     -- A menu that loads more as it pages: a page forward goes through it.
     local Menu = stockMenu()
