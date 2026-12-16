@@ -11,6 +11,7 @@ before.
 @module apps.filemanager.filemanagerlibraryhome
 ]]
 
+local BarDotsMenu = require("ui/widget/bardotsmenu")
 local LayeredMenu = require("ui/widget/layeredmenu")
 local LibraryBookActions = require("apps/filemanager/librarybookactions")
 local LibraryBookSources = require("apps/filemanager/librarybooksources")
@@ -21,7 +22,6 @@ local LibraryTopBar = require("ui/widget/librarytopbar")
 local ScrollList = require("ui/widget/scrolllist")
 local BookWait = require("ui/bookwait")
 local DesignTokens = require("ui/designtokens")
-local Device = require("device")
 local FilesPage = require("apps/filemanager/filespage")
 local Geom = require("ui/geometry")
 local UIManager = require("ui/uimanager")
@@ -40,9 +40,10 @@ local px = DesignTokens.px
 -- How many recent books the home shows after the one being read.
 local RECENT_COUNT = 4
 
--- The dots menu, as drawn (design units): the popover's width, the gap from the
--- bottom of the dots' cell to the popover, and the margin it keeps from the edges.
-local MENU = { design_w = 280, anchor_gap = 22, edge = 12 }
+-- The menus hung from the bars, as drawn (design units): the gap from the bottom of the
+-- control's cell to the popover, and the margin it keeps from the edges. The dots'
+-- menu is @{ui.widget.bardotsmenu}'s.
+local MENU = { anchor_gap = 22, edge = 12 }
 
 -- A book's actions popover, as drawn (design units): its width, and the gap from the
 -- bottom of the row's dots to the popover.
@@ -226,8 +227,6 @@ end
 function FileManagerLibraryHome:actions()
     return {
         open = function(file, which) self:openBook(file, which) end,
-        search = function() self:openOver(function() self:showSearch() end) end,
-        light = function(anchor) self:showLightPopover(anchor) end,
         menu = function(anchor) self:showMenu(anchor) end,
         developer = function(anchor) self:showDeveloperMenu(anchor) end,
         row = function(id) self:openRow(id) end,
@@ -339,25 +338,32 @@ function FileManagerLibraryHome:listsRow()
     }
 end
 
+--[[--
+The bar's dots' menu (@{ui.widget.bardotsmenu}): Light and Search at its head, then, on
+Home, the main menu's rows (`menuItems`). A book list's dots (`screen` given) open the
+head alone: the main menu is on Home, one tap back.
+]]
 function FileManagerLibraryHome:showMenu(anchor, screen)
     screen = screen or self.screen
+    local on_home = screen ~= nil and screen == self.screen
     if not screen or self.layered_menu then return end
-    local top = LibraryTopBar.height() + px(MENU.edge)
-    local margin = px(MENU.edge)
-    self.layered_menu = LayeredMenu:new{
-        title = _("Menu"),
-        item_table = self:menuItems(),
-        design_w = MENU.design_w,
+    local function setOpen(open)
+        if UIManager:isWidgetShown(screen) then screen:setBarActive("dots", open) end
+    end
+    BarDotsMenu.show{
         anchor = anchor,
-        anchor_gap = MENU.anchor_gap,
-        bounds = Geom:new{ x = margin, y = top, w = screen.dimen.w - 2 * margin, h = screen.dimen.h - margin - top },
-        close_callback = function()
-            self.layered_menu = nil
-            if UIManager:isWidgetShown(screen) then screen:setBarActive("dots", false) end
+        items = on_home and self:menuItems() or {},
+        bar_bottom = LibraryTopBar.height(),
+        set_open = setOpen,
+        ui = self.ui,
+        light = function(cell) self:showLightPopover(cell, screen) end,
+        search = function()
+            if on_home then return self:openOver(function() self:showSearch() end) end
+            self:showSearch()
         end,
+        on_menu = function(menu) self.layered_menu = menu end,
+        on_close = function() self.layered_menu = nil end,
     }
-    screen:setBarActive("dots", true)
-    UIManager:show(self.layered_menu)
     -- Menu items written for the old menu close it through FileManagerMenu; close ours too.
     local file_menu = self.ui.menu
     if not file_menu._libraryhome_close_hooked then
@@ -370,28 +376,23 @@ function FileManagerLibraryHome:showMenu(anchor, screen)
     end
 end
 
--- The sun opens the light popover (ui/lightpopover), the one the reading bars' sun
--- opens, lit at the tap; if that fails, the stock dialog.
+-- Light, at the head of the dots' menu: the light popover (ui/lightpopover), the one
+-- the reading bars' sun opens, hung from the dots' cell, with the dots drawn open while
+-- it is up; if that fails, the stock dialog.
 function FileManagerLibraryHome:showLightPopover(anchor, screen)
     screen = screen or self.screen
     if not screen or self.light_popover then return end
-    screen:setBarActive("light", true)
-    -- MENU DRAWING TRIAL: under "Trigger with the menu", lit with the menu, not ahead of it.
-    if require("ui/menudrawingtrial").sendsTriggerAhead() then UIManager:forceRePaint() end
-    local top = LibraryTopBar.height() + px(MENU.edge)
     local margin = px(MENU.edge)
-    local function closed()
-        self.light_popover = nil
-        if UIManager:isWidgetShown(screen) then screen:setBarActive("light", false) end
-    end
-    UnifiedInterface.try("the light popover", function()
-        self.light_popover = require("ui/lightpopover").show(self.ui, anchor,
-            Geom:new{ x = margin, y = top, w = screen.dimen.w - 2 * margin, h = screen.dimen.h - margin - top },
-            closed, MENU.anchor_gap)
-    end, function()
-        closed()
-        Device:showLightDialog()
-    end)
+    local top = LibraryTopBar.height() + margin
+    self.light_popover = BarDotsMenu.showLight{
+        anchor = anchor,
+        bounds = Geom:new{ x = margin, y = top, w = screen.dimen.w - 2 * margin, h = screen.dimen.h - margin - top },
+        ui = self.ui,
+        set_open = function(open)
+            if UIManager:isWidgetShown(screen) then screen:setBarActive("dots", open) end
+        end,
+        on_close = function() self.light_popover = nil end,
+    }
 end
 
 -- Developer mode's mark opens the developer menu (ui/developermenu), lit at the tap.
@@ -586,8 +587,6 @@ function FileManagerLibraryHome:listActions()
             if self.list then UIManager:close(self.list) end
             if source and source.back then source.back(self.ui) end
         end,
-        search = function() self:showSearch() end,
-        light = function(anchor) self:showLightPopover(anchor, self.list) end,
         menu = function(anchor) self:showMenu(anchor, self.list) end,
         view = function(anchor) self:showViewMenu(anchor) end,
         filterMenu = function(anchor) self:showFilterMenu(anchor) end,

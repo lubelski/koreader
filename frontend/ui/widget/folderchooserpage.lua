@@ -10,9 +10,10 @@ in place of the stock title that explains the long press.
 `PathChooser:init` asks here first (`adopt`), so its callers do not change: they `new`
 it and `show` it, and `onConfirm(path)` gets the folder as before. The chooser keeps
 its class; its one child is the page, and its `changeToPath` and `refreshPath` move the
-page (the stock New folder and Folder shortcuts call them). The page's dots hold what
-the stock title bar's home button held: the Home folder (a tap) and Folder shortcuts
-and New folder (a long press).
+page (the stock New folder and Folder shortcuts call them). The page's dots open the
+bars' dots' menu (@{ui.widget.bardotsmenu}): Light and Search, then what the stock title
+bar's home button held: the Home folder (a tap) and Folder shortcuts and New folder (a
+long press).
 
 What keeps the stock chooser, and why:
 
@@ -92,14 +93,18 @@ function FolderChooserPage:build(title)
         title = title or FolderChooserPage.TITLE,
         back_text = _("Back"),
         body = self.listing,
-        on_dots = function(cell) self:showActions(cell) end,
+        dots_items = function() return self:actions() end,
     }
     -- The page is the chooser's child, not a window: it repaints through the chooser,
     -- and its way back closes the chooser.
     page.refresh = function(_, rect) this:refresh(rect) end
     page.goBack = function() this:cancel() end
     page.close = function() end
-    page.onShow = function() this:refresh(page.dimen) end
+    page.isOnScreen = function() return UIManager:isWidgetShown(chooser) end
+    page.onShow = function()
+        this:refresh(page.dimen)
+        page:startClock()
+    end
     self.page = page
     chooser[1] = page
     -- What callers and the stock buttons call to move the chooser.
@@ -200,29 +205,15 @@ function FolderChooserPage:actions()
     }
 end
 
-function FolderChooserPage:showActions(cell)
-    if self.menu then return end
-    local LayeredMenu = require("ui/widget/layeredmenu")
-    local px = require("ui/designtokens").px
-    local edge = px(FilesListing.D.dots.gap)
-    local top = self.page.bar_bottom + edge
-    self.page:setDotsOpen(true)
-    self.menu = LayeredMenu:new{
-        title = self.page.title,
-        item_table = self:actions(),
-        design_w = 220,
-        anchor = cell,
-        bounds = Geom:new{ x = edge, y = top, w = Screen:getWidth() - 2 * edge, h = Screen:getHeight() - edge - top },
-        close_callback = function()
-            self.menu = nil
-            self.page:setDotsOpen(false)
-        end,
-    }
-    UIManager:show(self.menu)
+--- The page's dots' menu: Light and Search, then `actions` (PageScreen's `dots_items`).
+function FolderChooserPage:showActions()
+    self.page:openDotsMenu()
+    self.menu = self.page.dots_menu
+    return self.menu
 end
 
 function FolderChooserPage:free()
-    if self.menu then self.menu:closeAll() end
+    if self.page.dots_menu then self.page.dots_menu:closeAll() end
     self.listing:free()
     self.page:freeBar()
 end

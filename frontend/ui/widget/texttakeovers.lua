@@ -11,7 +11,8 @@ so none of its callers change: they `new` it, `show` it, and close it with
   "Back".
 * The text is set in the house's running type and turns by whole pages with the house
   scroll bar.
-* The stock foot's buttons move behind the page's dots, in a layered menu: the
+* The stock foot's buttons move behind the page's dots, as rows of the dots' menu under
+  its head of Light and Search (@{ui.widget.bardotsmenu}), as on every page: the
   caller's buttons first (a caller's "Close" is the page's way back, so it is left
   out), then the viewer's own (Find, and a file's pinned page) where the stock viewer
   would have shown them, then the text's type (size, fixed width, justify) unless the
@@ -35,9 +36,7 @@ would have been.
 ]]
 
 local BD = require("ui/bidi")
-local DesignTokens = require("ui/designtokens")
 local Device = require("device")
-local Geom = require("ui/geometry")
 local PageScreen = require("ui/widget/pagescreen")
 local TextPage = require("ui/widget/textpage")
 local UIManager = require("ui/uimanager")
@@ -45,14 +44,8 @@ local UnifiedInterface = require("ui/unifiedinterface")
 local util = require("util")
 local _ = require("gettext")
 
-local px = DesignTokens.px
-
--- The dots' menu, as the home's: its width, its gap under the dots, its margin.
-local MENU = { design_w = 280, anchor_gap = 22, edge = 12 }
-
 local TextTakeovers = {
     fail_for_test = nil,
-    MENU = MENU,
 }
 
 -- The page a viewer becomes.
@@ -240,7 +233,7 @@ function TextTakeovers.adoptTextViewer(viewer)
         viewer.on_back = function()
             if viewer.close_callback then viewer.close_callback() end
         end
-        viewer.on_dots = function(cell) viewer:showDotsMenu(cell) end
+        viewer.dots_items = function() return viewer:menuItems() end
         setmetatable(viewer, TextViewerPage)
         viewer:init()
         return true
@@ -419,28 +412,9 @@ function TextViewerPage:textItems()
     }
 end
 
-function TextViewerPage:showDotsMenu(anchor)
-    if self.dots_menu then return end
-    -- Lit at the tap, before the menu is built (lean 7). PageScreen leaves that to the
-    -- page's owner: the list pages light theirs their own way.
-    self:setDotsOpen(true)
-    UIManager:forceRePaint()
-    local LayeredMenu = require("ui/widget/layeredmenu")
-    local margin = px(MENU.edge)
-    local top = self.bar_bottom + margin
-    self.dots_menu = LayeredMenu:new{
-        title = _("Menu"),
-        item_table = self:menuItems(),
-        design_w = MENU.design_w,
-        anchor = anchor,
-        anchor_gap = MENU.anchor_gap,
-        bounds = Geom:new{ x = margin, y = top, w = self.dimen.w - 2 * margin, h = self.dimen.h - margin - top },
-        close_callback = function()
-            self.dots_menu = nil
-            if UIManager:isWidgetShown(self) then self:setDotsOpen(false) end
-        end,
-    }
-    UIManager:show(self.dots_menu)
+--- Open the dots' menu: the head, then `menuItems` (PageScreen's `openDotsMenu`).
+function TextViewerPage:showDotsMenu()
+    self:openDotsMenu()
 end
 
 -- Find ---------------------------------------------------------------------------------------

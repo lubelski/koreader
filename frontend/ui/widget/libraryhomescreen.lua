@@ -1,8 +1,10 @@
 --[[--
 The library home: the one place the new interface starts, and where leaving a book
-goes. A top bar ("Home", search, sun, dots, battery, clock); the book being read, which
+goes. A top bar ("Home", dots, clock, battery); the book being read, which
 one tap continues; the next four recent books; then four rows that go deeper: All
-books, Collections, Files (the file browser), History.
+books, Collections, Files (the file browser), History. The bar's right end is every
+bar's: the dots, whose menu holds the main menu's rows (and Light and Search at its
+head), a small clock and a small battery.
 
 The screen draws what it is given and says what was tapped; the file browser module
 (@{apps.filemanager.filemanagerlibraryhome}) fills it in and acts.
@@ -66,7 +68,7 @@ local LibraryHomeScreen = InputContainer:extend{
     covers_fullscreen = true,
     -- The content: see `setContent`.
     content = nil,
-    -- What a tap does: `open(file)`, `search()`, `menu(anchor_rect)`, `row(id)`.
+    -- What a tap does: `open(file)`, `menu(anchor_rect)`, `developer(anchor_rect)`, `row(id)`.
     actions = nil,
 }
 
@@ -250,15 +252,6 @@ end
 function LibraryHomeScreen:onTap(_, ges)
     local pos = ges.pos
     local bar = self.top_bar.cells
-    if bar.search and bar.search:contains(pos) then
-        self.actions.search()
-        return true
-    end
-    if bar.light:contains(pos) then
-        -- As in the reading bars: without a light the sun is dim and does nothing.
-        if self.actions.light and Device:hasFrontlight() then self.actions.light(bar.light) end
-        return true
-    end
     if bar.dots:contains(pos) then
         self.actions.menu(bar.dots)
         return true
@@ -304,16 +297,8 @@ end
 
 function LibraryHomeScreen:onShow()
     UIManager:setDirty(self, "ui")
-    self:scheduleClock()
-end
-
-function LibraryHomeScreen:scheduleClock()
-    UIManager:unschedule(self.clock_tick)
-    self.clock_tick = self.clock_tick or function()
-        UIManager:setDirty(self, "ui", self.top_bar:statusRegion())
-        self:scheduleClock()
-    end
-    UIManager:scheduleIn(61 - tonumber(os.date("%S")), self.clock_tick)
+    self.top_bar:startClock(function() return UIManager:isWidgetShown(self) end,
+        function(rect) UIManager:setDirty(self, "ui", rect) end)
 end
 
 function LibraryHomeScreen:freeContent()
@@ -324,7 +309,7 @@ function LibraryHomeScreen:freeContent()
 end
 
 function LibraryHomeScreen:onCloseWidget()
-    UIManager:unschedule(self.clock_tick)
+    self.top_bar:stopClock()
     self:freeContent()
     self.top_bar:free()
     if self.on_close then self.on_close() end

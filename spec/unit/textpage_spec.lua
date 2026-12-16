@@ -303,9 +303,10 @@ describe("Long text as a page", function()
             assert.is_true(viewer.body.options.justified)
         end)
 
-        it("are not on a page that has none", function()
+        it("are on every page, a page with no rows holding the head alone", function()
             local page = PageScreen:new{ title = "Contents", back_text = "A book" }
-            assert.is_nil(page.dots_cell)
+            assert.is_not_nil(page.dots_cell)
+            assert.are.same({}, page:dotsRows())
         end)
     end)
 end)

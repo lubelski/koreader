@@ -288,13 +288,20 @@ describe("List pages", function()
             assert.is_not_nil(menu[1].dots_cell)
         end)
 
-        it("open the caller's own menu straight from the dots when it is the only action", function()
+        it("open the caller's own menu from its row in the dots' menu, hung from the dots", function()
             local opened = false
             local menu = menuWith{ title = "Results", item_table = items(3), title_bar_left_icon = "appbar.menu",
                 onLeftButtonTap = function() opened = true end }
             UIManager:show(menu)
             local cell = menu[1].dots_cell
             menu[1]:onTap(nil, { pos = at(cell.x + 2, cell.y + 2) })
+            local dots_menu = menu[1].dots_menu
+            assert.is_not_nil(dots_menu)
+            local layer = dots_menu.layers[1]
+            assert.are.equal(2, #layer.head)
+            assert.are.equal("Actions…", layer.item_table[1].text)
+            local row = layer:rowRect(1)
+            dots_menu:onTap(nil, { pos = at(row.x + math.floor(row.w / 3), row.y + math.floor(row.h / 2)) })
             assert.is_true(opened)
             -- A caller hangs its menu from the old left button: it is the dots now.
             assert.are.equal(cell, menu.title_bar.left_button.image.dimen)
@@ -306,9 +313,10 @@ describe("List pages", function()
             assert.are.equal(0, #menu._list_page:actions())
         end)
 
-        it("leave a page made without them as it was", function()
+        it("are on a page made without rows of its own too, holding the head alone", function()
             local page = PageScreen:new{ title = "Contents", back_text = "A book" }
-            assert.is_nil(page.dots_cell)
+            assert.is_not_nil(page.dots_cell)
+            assert.are.same({}, page:dotsRows())
             page:onCloseWidget()
         end)
     end)

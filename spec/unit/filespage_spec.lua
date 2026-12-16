@@ -367,10 +367,12 @@ describe("Files, the house page for folders and files", function()
     end)
 
     describe("the page's dots", function()
-        it("hold the stock plus button's actions", function()
+        it("hold Light and Search, then the stock plus button's actions", function()
             local p = openFiles()
             p.screen:onTap(nil, { pos = centre(p.screen.dots_cell) })
-            local menu = p.menu
+            local menu = p.screen.dots_menu
+            assert.are.equal("light", menu.layers[1].head[1].id)
+            assert.are.equal("search", menu.layers[1].head[2].id)
             assert.is_true(p.screen.dots_open)
             local texts = rowTexts(menu)
             for _, text in ipairs({ "Select files", "New folder", "Paste", "Set as HOME folder", "Go to HOME folder",
@@ -386,10 +388,10 @@ describe("Files, the house page for folders and files", function()
             local p = openFiles()
             tapEntry("Dickens, Charles/")
             p.screen:onTap(nil, { pos = centre(p.screen.dots_cell) })
-            itemNamed(p.menu, "Go to HOME folder").callback()
+            itemNamed(p.screen.dots_menu, "Go to HOME folder").callback()
             assert.are.equal(home_dir, fm.file_chooser.path)
             assert.is_true(p:isShown())
-            p.menu:closeAll()
+            p.screen.dots_menu:closeAll()
         end)
 
         it("show what a stock action changed: a new folder", function()

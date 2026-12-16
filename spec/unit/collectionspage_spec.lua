@@ -59,8 +59,8 @@ describe("The Collections page", function()
         if lh.layered_menu then lh.layered_menu:closeAll() end
         if lh.list then UIManager:close(lh.list) end
         local coll_list = fm.collections.coll_list
-        if coll_list and coll_list._list_page and coll_list._list_page.actions_menu then
-            coll_list._list_page.actions_menu:closeAll()
+        if coll_list and coll_list._list_page and coll_list._list_page.page.dots_menu then
+            coll_list._list_page.page.dots_menu:closeAll()
         end
         while topWidget() ~= fm and topWidget() ~= lh.screen and topWidget() do UIManager:close(topWidget()) end
         fm.collections.coll_list = nil
@@ -238,12 +238,15 @@ describe("The Collections page", function()
                 texts(p:actions()))
         end)
 
-        it("open a layered menu of them from the page's dots", function()
+        it("open the dots' menu from the page's dots: Light and Search, then them", function()
             local p = openFromHome()
-            p:openActions(p.dots_cell)
-            assert.is_not_nil(p.actions_menu)
-            assert.are.equal(p.actions_menu, topWidget())
-            assert.are.equal("New collection…", p.actions_menu.layers[1].item_table[1].text)
+            local menu = p:openActions()
+            assert.is_not_nil(menu)
+            assert.are.equal(menu, p.page.dots_menu)
+            assert.are.equal(menu, topWidget())
+            assert.are.equal("light", menu.layers[1].head[1].id)
+            assert.are.equal("search", menu.layers[1].head[2].id)
+            assert.are.equal("New collection…", menu.layers[1].item_table[1].text)
         end)
 
         it("make a new collection with New collection…, which appears as a row in view, not marked", function()
