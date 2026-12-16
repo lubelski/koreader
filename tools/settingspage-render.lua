@@ -198,7 +198,8 @@ local steps = {
         local names = {}
         for i, item in ipairs(items) do names[i] = item.text .. (item.separator and " (thick line)" or "") end
         say("Home's menu:", table.concat(names, ", "))
-        tapIn(menuRow("Settings"))
+        -- Settings is a row on Home itself: it opens the page (and closes the menu).
+        home():openRow("settings")
     end,
     function()
         shoot("02-settings-page")
@@ -304,7 +305,7 @@ for _, step in ipairs({
         settings().page:goBack()
         tapIn(homeScreen().top_bar.cells.dots)
     end,
-    function() tapIn(menuRow("Settings")) end,
+    function() home():openRow("settings") end,
     function() settings():openSection(4) end,
     function()
         shoot("19-section-with-the-foot-row")
@@ -319,7 +320,7 @@ for _, step in ipairs({
     function()
         tapIn(homeScreen().top_bar.cells.dots)
     end,
-    function() tapIn(menuRow("Settings")) end,
+    function() home():openRow("settings") end,
     function()
         local s = settings()
         local long = {
@@ -383,8 +384,8 @@ local function toolsRow(page, label)
     error("no Tools row " .. label)
 end
 for _, step in ipairs({
-    function() tapIn(homeScreen().top_bar.cells.dots) end,
-    function() tapIn(menuRow("Tools")) end,
+    -- Home's Tools row opens the page.
+    function() home():openRow("tools") end,
     function()
         shoot("40-tools-page")
         local page = toolsPage()
@@ -449,9 +450,8 @@ for _, step in ipairs({
             if t.id == "tools" then tab = t end
         end
         table.insert(tab, 1, { text = "A plug-in's own tool", callback = function() end })
-        tapIn(homeScreen().top_bar.cells.dots)
+        home():openRow("tools")
     end,
-    function() tapIn(menuRow("Tools")) end,
     function()
         shoot("48-tools-a-tool-with-no-line")
         toolsPage().page:goBack()
@@ -459,7 +459,7 @@ for _, step in ipairs({
             if t.id == "tools" then table.remove(t, 1) end
         end
     end,
-    -- The stock nested Tools layer: Home's dots as they were before the page.
+    -- The stock nested Tools layer: Home's dots as they are when the page cannot be built.
     function()
         require("ui/settingspage").fail_place_for_test = true
         tapIn(homeScreen().top_bar.cells.dots)

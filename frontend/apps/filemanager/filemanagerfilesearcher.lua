@@ -66,7 +66,13 @@ Tap a book in the search results to open it.]]),
     }
 end
 
+-- The new interface's Search page (apps/filemanager/searchpage), when it is on.
+local function searchPage()
+    return require("apps/filemanager/searchpage")
+end
+
 function FileSearcher:onShowFileSearch(search_string)
+    if searchPage().show(self, search_string) then return true end
     local search_dialog
     local check_button_case, check_button_patterns, check_button_metadata, check_button_content, check_button_subfolders
     local function _doSearch()
@@ -170,7 +176,7 @@ function FileSearcher:doSearch()
         if not completed then return end
         UIManager:close(info)
         if invalid_pattern then
-            self:onShowFileSearch()
+            self:onShowFileSearch() -- the Search page, when it is up, keeps the words
             UIManager:show(InfoMessage:new{ text = _("Incorrect pattern") })
             return
         end
@@ -189,6 +195,9 @@ function FileSearcher:doSearch()
             files[i].found_pos = type(found_pos) ~= "boolean" and found_pos or nil
         end
         FileSearcher.search_results = fc:genItemTable(dirs, files)
+    end
+    if self.search_page and self.search_page:isShown() then
+        return self.search_page:searched(not_cached)
     end
     if #FileSearcher.search_results > 0 then
         self:onShowSearchResults(not_cached)
@@ -321,7 +330,7 @@ function FileSearcher:showSearchResultsMessage(no_results)
             text = text,
             ok_text = _("Extract"),
             ok_callback = function()
-                if not no_results then
+                if not no_results and self.booklist_menu then
                     self.booklist_menu.close_callback()
                 end
                 self.ui.coverbrowser:extractBooksInDirectory(FileSearcher.search_path)
@@ -340,6 +349,7 @@ function FileSearcher:refreshFileManager()
 end
 
 function FileSearcher:onShowSearchResults(not_cached)
+    if searchPage().show(self, nil, { results = true }) then return true end
     if not not_cached and FileSearcher.search_results == nil then
         self:onShowFileSearch()
         return true
@@ -634,6 +644,11 @@ function FileSearcher:showSelectModeDialog()
         buttons = buttons,
     }
     UIManager:show(select_dialog)
+end
+
+-- The file browser has just shown: back from a book opened from the Search page, Search.
+function FileSearcher:onShow()
+    if not self.ui.document then searchPage().onFileBrowserShown(self) end
 end
 
 function FileSearcher:onBookMetadataChanged()

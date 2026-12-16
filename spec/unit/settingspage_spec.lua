@@ -1,5 +1,5 @@
 describe("Settings page", function()
-    local FileManager, UIManager, UnifiedInterface, WaysOut
+    local FileManager, UIManager, UnifiedInterface
     local SettingsPage, SettingsModel, SettingsSort, SettingsRow, Geom, Device, px
     local home_dir = "spec/front/unit/data"
     -- The plug-ins add rows to the menus, so this spec loads them; it puts back what they
@@ -15,7 +15,6 @@ describe("Settings page", function()
         FileManager = require("apps/filemanager/filemanager")
         UIManager = require("ui/uimanager")
         UnifiedInterface = require("ui/unifiedinterface")
-        WaysOut = require("ui/waysout")
         SettingsPage = require("ui/settingspage")
         SettingsModel = require("ui/settingsmodel")
         SettingsSort = require("ui/settingssort")
@@ -86,8 +85,9 @@ describe("Settings page", function()
         end
     end
 
+    -- The Settings page, from Home's Settings row.
     local function openPage(fm)
-        itemNamed(fm.libraryhome:menuItems(), "Settings").callback()
+        fm.libraryhome:openRow("settings")
         return fm.libraryhome.settings_page
     end
 
@@ -130,17 +130,13 @@ describe("Settings page", function()
     end)
 
     describe("Home's menu", function()
-        it("is Tools, Search, Last book, More, a thick line, Settings, then the ways out", function()
+        it("is Search, Bookmark browser, Help, System, with no thick line: Tools and Settings are on Home", function()
             local fm = startHome()
             local items = fm.libraryhome:menuItems()
-            local ways = WaysOut.items()
-            local names = texts(items)
-            assert.are.same({ "Tools", "Search", "Last book", "More", "Settings" }, { unpack(names, 1, #names - #ways) })
-            assert.is_true(items[4].separator)
-            assert.is_falsy(items[5].separator)
-            assert.is_true(items[5].chevron)
-            assert.are.equal("action", require("ui/widget/menulayerrow").kindOf(items[5]))
-            for k, way in ipairs(ways) do assert.are.equal(way.text, items[5 + k].text) end
+            assert.are.same({ "Search", "Bookmark browser", "Help", "System" }, texts(items))
+            for _, item in ipairs(items) do assert.is_falsy(item.separator) end
+            assert.is_nil(itemNamed(items, "Settings"))
+            assert.is_nil(itemNamed(items, "Tools"))
         end)
 
         it("leaves Search all its rows but its Settings, and the stock Search tab as it was", function()
@@ -159,7 +155,7 @@ describe("Settings page", function()
             assert.is_true(found)
         end)
 
-        it("opens the Settings page from its Settings row, over Home, with a bare chevron", function()
+        it("leaves the Settings page to Home's Settings row, which opens it over Home, with a bare chevron", function()
             local fm = startHome()
             local settings = openPage(fm)
             assert.is_not_nil(settings)
@@ -580,17 +576,19 @@ describe("Settings page", function()
             assert.are.equal("Lists", items[1].sub_item_table[1].text)
         end)
 
-        it("a tap on Settings that fails opens the menu again, with those layers", function()
+        it("a tap on Home's Settings row that fails opens Home's dots' menu, with those layers", function()
             local fm = startHome()
             local screen = fm.libraryhome.screen
-            fm.libraryhome:showMenu(screen.top_bar.cells.dots, screen)
-            local settings_row = itemNamed(fm.libraryhome.layered_menu.layers[1].item_table, "Settings")
             SettingsPage.fail_for_test = true
-            settings_row.callback()
+            fm.libraryhome:openRow("settings")
             assert.is_nil(fm.libraryhome.settings_page)
             local again = fm.libraryhome.layered_menu
             assert.is_not_nil(again)
             assert.are.equal("Display", again.layers[1].item_table[1].text)
+            -- Hung from Home's dots, drawn open.
+            local dots = screen.top_bar.cells.dots
+            assert.are.equal(dots.x + math.floor(dots.w / 2), again.layers[1].caret.x)
+            assert.is_true(screen.top_bar.active.dots)
             again:closeAll()
         end)
     end)
@@ -604,18 +602,16 @@ describe("Settings page", function()
         end
 
         local function openTools(fm)
-            itemNamed(fm.libraryhome:menuItems(), "Tools").callback()
+            fm.libraryhome:openRow("tools")
             return fm.libraryhome.tools_page
         end
 
-        it("is a row of Home's menu with a chevron, in the Tools layer's place", function()
+        it("is a row of Home, after History and before Settings, and not in Home's dots' menu", function()
             local fm = startHome()
-            local items = fm.libraryhome:menuItems()
-            local tools = items[1]
-            assert.are.equal("Tools", tools.text)
-            assert.is_true(tools.chevron)
-            assert.is_nil(tools.sub_item_table)
-            assert.are.equal("action", require("ui/widget/menulayerrow").kindOf(tools))
+            local ids = {}
+            for i, row in ipairs(require("ui/widget/libraryhomescreen").ROWS) do ids[i] = row.id end
+            assert.are.same({ "all_books", "collections", "folders", "history", "tools", "settings" }, ids)
+            assert.is_nil(itemNamed(fm.libraryhome:menuItems(), "Tools"))
             -- The stock tab is as it was.
             assert.is_true(#toolsTab(fm) > 0)
         end)
@@ -796,28 +792,29 @@ describe("Settings page", function()
             assert.are.equal(page.page, topWidget())
         end)
 
-        it("falls back to the Tools layer when the page cannot be built", function()
+        it("puts the stock Tools layer back in Home's dots' menu when the page cannot be built", function()
             local fm = startHome()
             SettingsPage.fail_place_for_test = true
-            local tools = fm.libraryhome:menuItems()[1]
-            assert.are.equal("Tools", tools.text)
-            assert.are.equal(toolsTab(fm), tools.sub_item_table)
-            -- The Settings row is not affected.
-            assert.is_true(itemNamed(fm.libraryhome:menuItems(), "Settings").chevron)
+            local items = fm.libraryhome:menuItems()
+            assert.are.same({ "Search", "Bookmark browser", "Tools", "Help", "System" }, texts(items))
+            assert.are.equal(toolsTab(fm), itemNamed(items, "Tools").sub_item_table)
         end)
 
-        it("a tap on Tools that fails opens the menu again, with the Tools layer", function()
+        it("a tap on Home's Tools row that fails opens Home's dots' menu, with the Tools layer", function()
             local fm = startHome()
             local screen = fm.libraryhome.screen
-            fm.libraryhome:showMenu(screen.top_bar.cells.dots, screen)
-            local row = itemNamed(fm.libraryhome.layered_menu.layers[1].item_table, "Tools")
             SettingsPage.fail_place_for_test = true
-            row.callback()
+            fm.libraryhome:openRow("tools")
             assert.is_nil(fm.libraryhome.tools_page)
             local again = fm.libraryhome.layered_menu
             assert.is_not_nil(again)
-            assert.are.equal(toolsTab(fm), again.layers[1].item_table[1].sub_item_table)
+            assert.are.equal(toolsTab(fm), itemNamed(again.layers[1].item_table, "Tools").sub_item_table)
+            -- Hung from Home's dots, drawn open; and it stays so once the test switch is off.
+            local dots = screen.top_bar.cells.dots
+            assert.are.equal(dots.x + math.floor(dots.w / 2), again.layers[1].caret.x)
             again:closeAll()
+            SettingsPage.fail_place_for_test = nil
+            assert.is_not_nil(itemNamed(fm.libraryhome:menuItems(), "Tools"))
         end)
     end)
 

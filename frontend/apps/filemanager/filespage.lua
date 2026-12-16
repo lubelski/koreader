@@ -347,18 +347,36 @@ end
 --- The rows a row's dots open for entry `i`.
 function FilesPage:rowItems(i, hooks)
     local entry = self.listing.entries[i]
-    local chooser = self:chooser()
-    local buttons = chooser.fileDialogButtons and chooser:fileDialogButtons(entry.item) or {}
-    local wrap = function(button)
-        if button.house_role == "select" then return self:toStockSelect(button) end
-        return self:stockCallback(button)
+    return FilesPage.actionItems(self.ui, entry.item, entry.kind == "book" and (entry.book or LibraryBooks.describe(entry.path, self.ui)),
+        hooks, function(button)
+            if button.house_role == "select" then return self:toStockSelect(button) end
+            return self:stockCallback(button)
+        end)
+end
+
+--[[--
+The rows a file's or folder's dots open, as on Files: for a book (`book`, what
+@{apps.filemanager.librarybooks} says of it), the book list's actions and More, holding
+the rest of the stock long-press sheet; for another file or a folder, the stock sheet's
+buttons. `item` is a stock file list's item; `ui` the file browser; `hooks` the book
+actions' (`open`, `changed`); `wrap(button)` gives a stock button's row its callback.
+`skip` (optional) names more `house_role`s to leave out. Search shows the same rows.
+]]
+function FilesPage.actionItems(ui, item, book, hooks, wrap, skip)
+    local chooser = ui.file_chooser
+    local buttons = chooser and chooser.fileDialogButtons and chooser:fileDialogButtons(item) or {}
+    local function skipping(roles)
+        local all = {}
+        for k, v in pairs(roles or {}) do all[k] = v end
+        for k, v in pairs(skip or {}) do all[k] = v end
+        return all
     end
-    if entry.kind ~= "book" then
-        return FilesPage.rowsFromButtons(buttons, nil, wrap)
+    if not book then
+        return FilesPage.rowsFromButtons(buttons, skipping(), wrap)
     end
-    local book = entry.book or LibraryBooks.describe(entry.path, self.ui)
-    local items = LibraryBookActions.items(self.ui, { file = entry.path, title = book.title, authors = book.authors }, hooks)
-    local more = FilesPage.rowsFromButtons(buttons, { status = true, collections = true, information = true, delete = true }, wrap)
+    local items = LibraryBookActions.items(ui, { file = item.path, title = book.title, authors = book.authors }, hooks)
+    local more = FilesPage.rowsFromButtons(buttons,
+        skipping({ status = true, collections = true, information = true, delete = true }), wrap)
     if #more > 0 then
         items[#items].separator = true
         table.insert(items, { text = _("More"), sub_item_table = more })

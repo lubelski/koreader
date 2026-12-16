@@ -29,6 +29,11 @@ screen rect the dots are drawn in, what a menu opened from them hangs from.
 A page that must open something else from its dots can still give `on_dots(cell)`, run
 in place of the menu; it then has no head. Prefer `dots_items`.
 
+A page may have one control of its own on the bar, left of the dots (`bar_control`: `{ id,
+icon, icon_w, icon_h, on_tap = function(cell) end }`, as @{ui.widget.barrightend}'s
+`page_control`); `setBarControlOpen(open)` draws it as an open control. A page whose
+dots' head would only open itself dims that icon (`dots_search = false`).
+
     UIManager:show(PageScreen:new{
         title = _("Contents"), back_text = "Frankenstein",
         body = some_body, on_back = function() end,
@@ -68,6 +73,9 @@ local PageScreen = InputContainer:extend{
     dots_items = nil, -- the rows of the dots' menu under its head: an item table, or a function returning one
     on_dots = nil,  -- function(cell): in place of the dots' menu (no head); prefer `dots_items`
     dots_open = false,
+    bar_control = nil, -- one control of the page's own on the bar, left of the dots
+    bar_control_open = false,
+    dots_search = true, -- false: the head's Search is dimmed (the Search page's own dots)
 }
 PageScreen.D = D
 
@@ -94,7 +102,7 @@ function PageScreen:layout()
     local mid = math.floor(px(D.bar_h) / 2)
     -- The name and the title run to the right end's first control, the dots, less the
     -- gap every bar keeps; the way back stops at the dots.
-    self.right_end = BarRightEnd.new{}
+    self.right_end = BarRightEnd.new{ page_control = self.bar_control }
     self.dots_cell = self.right_end.cells.dots
     local right, stop = self.right_end:titleRight(), self.right_end:stop()
     self.header = WayBackHeader.new{ title = self.title, back_text = self.back_text, back_home = self.back_home,
@@ -125,7 +133,9 @@ function PageScreen:paintTo(bb)
     -- The bar and its line, over the body.
     bb:paintRect(0, 0, w, px(D.bar_h), colour.paper)
     self.header:paintTo(bb)
-    self.right_end:paintTo(bb, { dots = self.dots_open })
+    local active = { dots = self.dots_open }
+    if self.bar_control then active[self.bar_control.id] = self.bar_control_open end
+    self.right_end:paintTo(bb, active)
     bb:paintRect(0, px(D.bar_h), w, line(1), colour.ink)
     if self.body and self.body.paintOver then self.body:paintOver(bb) end
 end
@@ -135,6 +145,19 @@ function PageScreen:setDotsOpen(open)
     if not self.dots_cell or self.dots_open == (open and true or false) then return end
     self.dots_open = open and true or false
     self:refresh(DesignTokens.openControlRect(self.dots_cell))
+end
+
+--- The page's own control on the bar (`bar_control`): its cell, or nil.
+function PageScreen:barControlCell()
+    return self.bar_control and self.right_end and self.right_end.cells[self.bar_control.id] or nil
+end
+
+--- Draw the page's own control open (what it opened is up) or at rest, repainting only it.
+function PageScreen:setBarControlOpen(open)
+    local cell = self:barControlCell()
+    if not cell or self.bar_control_open == (open and true or false) then return end
+    self.bar_control_open = open and true or false
+    self:refresh(DesignTokens.openControlRect(cell))
 end
 
 --- The rows the dots' menu holds under its head.
@@ -151,11 +174,14 @@ it, is up.
 ]]
 function PageScreen:openDotsMenu()
     if self.dots_menu then return end
+    local search -- nil: the head's own Search
+    if self.dots_search == false then search = false end
     self.dots_menu = require("ui/widget/bardotsmenu").show{
         anchor = self.dots_cell,
         items = self:dotsRows(),
         bar_bottom = self.bar_bottom,
         set_open = function(open) self:setDotsOpen(open) end,
+        search = search,
         on_menu = function(menu) self.dots_menu = menu end,
         on_close = function() self.dots_menu = nil end,
     }
@@ -201,6 +227,11 @@ end
 function PageScreen:onTap(_, ges)
     if self.back_cell:contains(ges.pos) then
         self:goBack()
+        return true
+    end
+    local control = self:barControlCell()
+    if control and control:contains(ges.pos) then
+        if self.bar_control.on_tap then self.bar_control.on_tap(control) end
         return true
     end
     if self.dots_cell and self.dots_cell:contains(ges.pos) then

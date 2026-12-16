@@ -125,13 +125,20 @@ describe("Library home", function()
         assert.is_nil(screen.top_bar.active.light)
     end)
 
-    it("puts Settings after the file browser menu's tabs and a thick line, then the ways out", function()
+    it("puts the ways out in System's layer, with no Settings or Tools row: both are Home's", function()
         UnifiedInterface.setEnabled(true)
         local fm = startFileBrowser()
         local items = fm.libraryhome:menuItems()
-        local ways = WaysOut.items()
-        assert.are.equal("Exit KOReader", items[#items].text)
-        assert.are.equal("Settings", items[#items - #ways].text)
-        assert.is_true(items[#items - #ways - 1].separator)
+        local system
+        for _, item in ipairs(items) do
+            assert.are_not.equal("Settings", item.text)
+            assert.are_not.equal("Tools", item.text)
+            if item.text == "System" then system = item.sub_item_table end
+        end
+        assert.is_not_nil(system)
+        local texts = {}
+        for _, row in ipairs(system) do texts[row.text] = true end
+        assert.is_true(texts["Exit KOReader"])
+        if WaysOut.rows().sleep then assert.is_true(texts["Sleep"]) end
     end)
 end)
