@@ -423,6 +423,28 @@ changes while the page re-renders under it), opens Size's door and steps it (che
 that outside the door's layer only the Size row changes in the menu), opens the
 other sliders' doors, and opens each of the two doors at the foot.
 
+- Files: `frontend/apps/filemanager/filespage.lua`, a `PageScreen` (`covers_fullscreen`)
+  over the stock file browser, opened by Home's Files row (`FileManagerLibraryHome:showFiles`).
+  The stock `file_chooser` stays the model: the page reads its `item_table`, moves with its
+  `changeToPath`, and runs its actions; `FileChooser:refreshPath` sends the file browser
+  `FileListRefreshed`, which the library home hands to the page. Rows and paging are
+  `frontend/ui/widget/fileslisting.lua` (rows 40 or 82 tall, a page of whole rows is one row
+  of a `ScrollList` with `per_page = 1`). The stock long-press sheet's buttons come from
+  `file_chooser:fileDialogButtons(item)` (`house_role` marks the ones a book's house actions
+  already hold) and the plus button's from `FileManager:getPlusDialogButtons()`; both become
+  layered-menu rows (`FilesPage.rowsFromButtons`). A book opened from Files sets
+  `FilesPage.return_to`; the library home's `onShow` and the bars' `leaveBook` read it.
+  Choosing a folder: `frontend/ui/widget/folderchooserpage.lua`, adopted from
+  `PathChooser:init` when the chooser cannot pick a file. Specs: `spec/unit/filespage_spec.lua`
+  (it builds its own folder tree in a temporary folder).
+
+`tools/library-render.sh files-page` (scenes in `tools/filespage-render.lua`) draws the stock
+browser (Files made to fail), then Files: the Home folder, its second page, the scroll control,
+a folder, a folder with a file KOReader cannot open, an empty folder, a long path, a book's
+and a folder's dots, the page's dots, and choosing a folder; `30-` is the stock browser beside
+Files. The script shows the copy's folder as `/mnt/onboard` (`FilesListing.pathText`), so no
+local path reaches a render. Folders and the plain file are made in the copy only.
+
 `tools/library-render.sh contents` opens the "reading now" book's contents page from
 the bars, scrolls it to the top, shows the scroll control, pages down, and taps an
 entry, with pixel checks for the control and the page turn. If

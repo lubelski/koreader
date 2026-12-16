@@ -21,6 +21,7 @@ local LibraryTopBar = require("ui/widget/librarytopbar")
 local BookWait = require("ui/bookwait")
 local DesignTokens = require("ui/designtokens")
 local Device = require("device")
+local FilesPage = require("apps/filemanager/filespage")
 local Geom = require("ui/geometry")
 local UIManager = require("ui/uimanager")
 local UnifiedInterface = require("ui/unifiedinterface")
@@ -76,16 +77,27 @@ function FileManagerLibraryHome:addToMainMenu(menu_items)
     menu_items.unified_interface = UnifiedInterface.menuItem()
 end
 
--- The file browser has just been shown: put the home over it.
+-- The file browser has just been shown: put the home over it; or, coming back from a
+-- book opened from Files, Files at that folder and page.
 function FileManagerLibraryHome:onShow()
     if UnifiedInterface.isEnabled() and not FileManagerLibraryHome.skip_next_show then
-        UIManager:nextTick(function() self:show() end)
+        local back = FilesPage.takeReturn()
+        UIManager:nextTick(function()
+            if back then
+                self:showFiles(back.path, { first = back.first })
+            else
+                self:show()
+            end
+        end)
     end
     FileManagerLibraryHome.skip_next_show = nil
 end
 
 --- Show the home over the file browser. Returns true if it is shown.
 function FileManagerLibraryHome:show()
+    -- At Home, a book opened from Files earlier no longer comes back to Files.
+    FilesPage.return_to = nil
+    if self.files then self.files:close() end
     if self.screen then return true end
     return UnifiedInterface.try("showing the library home", function()
         if FileManagerLibraryHome.fail_for_test then error("made to fail by a test") end
@@ -123,6 +135,32 @@ function FileManagerLibraryHome:close()
     end
 end
 
+--[[--
+Files (@{apps.filemanager.filespage}) at `path`, over the file browser; the home goes.
+`opts` are the page's (`first`, `focus`). If the page cannot be built, the stock file
+browser at `path`, as before. Returns true if Files is shown.
+]]
+function FileManagerLibraryHome:showFiles(path, opts)
+    return UnifiedInterface.try("showing Files", function()
+        self.files = self.files or FilesPage.new(self.ui)
+        self.files:show(path, opts)
+        self:close()
+        return true
+    end, function()
+        if self.files then self.files:close() end
+        -- The old way: the stock file browser at that folder.
+        if path then self.ui.file_chooser:changeToPath(path) end
+        self:close()
+        return false
+    end)
+end
+
+-- The stock browser read its folder again (a change of folder, or an action that
+-- changed what is in it): Files shows it.
+function FileManagerLibraryHome:onFileListRefreshed()
+    if self.files then self.files:refreshed() end
+end
+
 function FileManagerLibraryHome:onScreenClosed()
     self.screen = nil
     self:freeCovers()
@@ -131,10 +169,12 @@ end
 -- The file browser is going away (a book is opening, or KOReader is closing).
 function FileManagerLibraryHome:onCloseWidget()
     self:close()
+    if self.files then self.files:close() end
 end
 
 function FileManagerLibraryHome:onShowingReader()
     self:close()
+    if self.files then self.files:close() end
 end
 
 -- What the home shows, read afresh.
@@ -210,6 +250,9 @@ end
 -- Start the designed wait at the tap (ui/bookwait), then open the book once the
 -- tapped row has been drawn grey.
 function FileManagerLibraryHome:startOpening(book)
+    -- Coming back from this book goes where it was opened from: Files sets its place
+    -- again after this, when it opens one.
+    FilesPage.return_to = nil
     BookWait.begin("opening", { file = book.file, title = book.title, authors = book.authors })
     UIManager:nextTick(function()
         filemanagerutil.openFile(self.ui, book.file)
@@ -226,9 +269,8 @@ function FileManagerLibraryHome:openRow(id)
     if id == "all_books" then
         self:openOver(function() self:showBookList() end)
     elseif id == "folders" then
-        -- Files is the file browser, at the Home folder; its house icon comes back.
-        self.ui.file_chooser:changeToPath(LibraryBooks.homeDir())
-        self:close()
+        -- Files, at the Home folder (if it fails, the stock file browser there).
+        self:showFiles(LibraryBooks.homeDir())
     elseif id == "collections" then
         self:openOver(function() self.ui.collections:onShowCollList() end)
     elseif id == "history" then
