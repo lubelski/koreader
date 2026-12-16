@@ -66,6 +66,7 @@ local LayeredMenu = InputContainer:extend{
     close_callback = nil,
     sub_layer_step_right = nil, -- design units: see placeSubLayer (nil: a deeper layer only steps left)
     head = nil,           -- the first layer's head, in place of its title: { { icon, text, enabled, callback }, ... }
+    untitled = nil,       -- true: the first layer has no title, its rows start under its top edge
 }
 
 -- Open choice ("Grey and shadow on the device"): the refresh mode for opening and
@@ -206,7 +207,7 @@ end
 function LayeredMenu:openFirstLayer()
     local layer = MenuLayer.new{
         menu = self, item_table = self.item_table, title = self.title,
-        width = px(self.design_w), item_table_stack = {}, head = self.head,
+        width = px(self.design_w), item_table_stack = {}, head = self.head, untitled = self.untitled,
     }
     local anchor = self.anchor or Geom:new{ x = self.dimen.w / 2, y = 0, w = 0, h = 0 }
     local x, y, max_h, caret = LayeredMenu.placeFirstLayer(anchor, layer.w, layer:naturalHeight(), self.bounds, self.anchor_gap)

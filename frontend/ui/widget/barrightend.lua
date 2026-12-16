@@ -1,20 +1,24 @@
 --[[--
-The right end of the house's top bars: one set of dots, then a small clock and a small
-battery. The library's bar (@{ui.widget.librarytopbar}, on Home and a book list) and a
+The right end of the house's top bars: one set of dots, then a small battery and a small
+clock. The library's bar (@{ui.widget.librarytopbar}, on Home and a book list) and a
 page's bar (@{ui.widget.pagescreen}) both draw their right end with it, so the two
 cannot drift apart, as their left parts share @{ui.widget.waybackheader}.
 
-From the right: the battery, 20 by 10 with its nub, ending at the house's right margin
-(x 516); the clock, 11 units in the face the clock has always used, 6 units before the
-battery and right-aligned there; then the dots' cell, 44 by 40, 8 units before the
-clock's room. The clock's room is its widest text for the clock setting (12 or 24
-hours), so nothing to the left of it moves when the hour gains a digit. As drawn,
-"9:41pm" starts at x 448 and the dots' cell at x 396; the room for a wider time moves
-the dots left of that by the difference.
+From the right: the clock, 11 units in the face the clock has always used, right-aligned
+at the house's right margin (x 516), as the reading bars have it; the battery, 20 by 10
+with its nub, 6 units before the clock's room; then the dots' cell, 44 by 40, 8 units
+before the battery. The clock's room is its widest text for the clock setting (12 or 24
+hours), so the battery and the dots do not move when the hour gains a digit.
+
+Home's bar alone (`home_controls`) has two more controls left of the dots: search, then
+the light (the sun), in cells the dots' size at one even pitch with them, as Home's bar
+had them before the dots' menu took them. A bar without them has Light and Search at
+the head of its dots' menu instead.
 
 Developer mode's mark ("DEV"), where a bar shows it (`developer_mark`): small, on Home's
-title's baseline, left of the dots, with a control cell of its own centred on it. It is
-always in the same place, so nothing moves when it shows.
+title's baseline, left of the first control (search on Home, else the dots), with a
+control cell of its own centred on it. It is always in the same place, so nothing moves
+when it shows.
 
 The dots' menu is @{ui.widget.bardotsmenu}. A painting helper: it holds no input, but
 says where its controls are (`cells`) and how far the bar's title may run (`titleRight`,
@@ -40,13 +44,16 @@ local font = DesignTokens.font
 -- The right end, as drawn at 536 x 724 (design units).
 local D = {
     bar_h = 64,
-    right = 516,                                   -- the house's right margin: the battery's nub ends here
-    cell = { y = 12, w = 44, h = 40 },             -- the dots' cell
-    dots = { icon_w = 18, icon_h = 4, gap = 8 },   -- `gap`: from the dots' cell to the clock's room
-    clock = { size = 11, baseline = 36, gap = 6 }, -- `gap`: from the clock to the battery
+    right = 516,                                   -- the house's right margin: the clock ends here
+    cell = { y = 12, w = 44, h = 40 },             -- the dots' cell, and Home's search and light cells
+    dots = { icon_w = 18, icon_h = 4, gap = 8 },   -- `gap`: from the dots' cell to the battery
+    clock = { size = 11, baseline = 36, gap = 6 }, -- `gap`: from the battery's nub to the clock's room
     battery = { w = 20, h = 10, y = 27, border = 1, corner = 2, inset = 2, fill_h = 6, nub_w = 1.5, nub_h = 4 },
+    -- Home's search and light, left of the dots: cells the dots' size, one `pitch` apart,
+    -- and the icons at the sizes Home's bar had them.
+    home = { pitch = 47, search_icon = 18, light_icon = 24 },
     -- Developer mode's mark: on Home's title's baseline, its right end `right_gap` before
-    -- the dots' cell; its cell is a control cell (46 wide) centred on it, and the title
+    -- the first control's cell; its cell is a control cell (46 wide) centred on it, and the title
     -- stops `gap_before` short of that cell.
     dev = { size = 11, baseline = baselineOf(21, 18), right_gap = 16, cell_w = 46, gap_before = 4 },
     title_gap = 8,                                 -- what the title keeps before the first control
@@ -85,21 +92,38 @@ end
 
 --[[--
 A right end. `o.developer_mark`: show developer mode's mark while developer mode is on
-(the library's bar does; a page's does not).
+(the library's bar does; a page's does not). `o.home_controls`: search and the light on
+the bar, left of the dots (Home's bar alone).
 ]]
 function BarRightEnd.new(o)
     local re = setmetatable(o or {}, BarRightEnd)
     local b = D.battery
-    re.battery = Geom:new{ x = px(D.right - b.nub_w - b.w), y = px(b.y), w = px(b.w), h = px(b.h) }
     re.clock_face = face(font.semibold, D.clock.size)
-    re.clock_right = re.battery.x - px(D.clock.gap)
+    re.clock_right = px(D.right)
     re.clock_room = BarRightEnd.clockRoom(re.clock_face)
-    local dots_x = re.clock_right - re.clock_room - px(D.dots.gap) - px(D.cell.w)
-    re.cells = { dots = Geom:new{ x = dots_x, y = px(D.cell.y), w = px(D.cell.w), h = px(D.cell.h) } }
+    local battery_right = re.clock_right - re.clock_room - px(D.clock.gap) -- the nub's right end
+    re.battery = Geom:new{ x = battery_right - px(b.nub_w + b.w), y = px(b.y), w = px(b.w), h = px(b.h) }
+    local cy, cw, ch = px(D.cell.y), px(D.cell.w), px(D.cell.h)
+    local dots_x = re.battery.x - px(D.dots.gap) - cw
+    re.cells = { dots = Geom:new{ x = dots_x, y = cy, w = cw, h = ch } }
     re.dots_icon = IconWidget:new{ file = "resources/icons/library/dots.svg",
         width = px(D.dots.icon_w), height = px(D.dots.icon_h), alpha = true }
+    if re.home_controls then
+        local h = D.home
+        re.cells.light = Geom:new{ x = dots_x - px(h.pitch), y = cy, w = cw, h = ch }
+        re.cells.search = Geom:new{ x = dots_x - 2 * px(h.pitch), y = cy, w = cw, h = ch }
+        re.search_icon = IconWidget:new{ file = "resources/icons/library/search.svg",
+            width = px(h.search_icon), height = px(h.search_icon), alpha = true }
+        re.light_icon = IconWidget:new{ file = "resources/icons/readingbars/sun.svg",
+            width = px(h.light_icon), height = px(h.light_icon), alpha = true }
+    end
     re:placeMark()
     return re
+end
+
+--- The cell of the right end's first control: search on Home's bar, else the dots.
+function BarRightEnd:firstCell()
+    return self.cells.search or self.cells.dots
 end
 
 --- Whether developer mode's mark shows on this right end now.
@@ -119,7 +143,7 @@ function BarRightEnd:placeMark()
     if want then
         self.dev_widget = self.dev_widget or LibraryPieces.text(DeveloperMode.MARK, face(font.bold, D.dev.size), colour.ink)
         local mark_w = self.dev_widget:getWidth()
-        self.dev_x = self.cells.dots.x - px(D.dev.right_gap) - mark_w
+        self.dev_x = self:firstCell().x - px(D.dev.right_gap) - mark_w
         local cw = px(D.dev.cell_w)
         local cell_x = self.dev_x + math.floor(mark_w / 2) - math.floor(cw / 2)
         self.cells.dev = Geom:new{ x = cell_x, y = px(D.cell.y), w = cw, h = px(D.cell.h) }
@@ -129,25 +153,25 @@ end
 
 --- The screen x of the right end's first control: what a way back may not pass.
 function BarRightEnd:stop()
-    return self.cells.dev and self.cells.dev.x or self.cells.dots.x
+    return self.cells.dev and self.cells.dev.x or self:firstCell().x
 end
 
 --- The screen x where the bar's title and the small line above it are cut.
 function BarRightEnd:titleRight()
-    local right = self.cells.dots.x - px(D.title_gap)
+    local right = self:firstCell().x - px(D.title_gap)
     if self.cells.dev then right = math.min(right, self.cells.dev.x - px(D.dev.gap_before)) end
     return right
 end
 
 --- Where the clock and the battery are: what the minute's tick refreshes.
 function BarRightEnd:statusRegion()
-    local x = self.clock_right - self.clock_room
-    return Geom:new{ x = x, y = 0, w = px(D.right) - x, h = px(D.bar_h) }
+    local x = self.battery.x
+    return Geom:new{ x = x, y = 0, w = self.clock_right - x, h = px(D.bar_h) }
 end
 
 --[[--
 Paint the right end. The bar's ground is the caller's. `active` (optional) names the
-cells drawn as an open control (`dots`, `dev`).
+cells drawn as an open control (`dots`, `dev`, and on Home's bar `search`, `light`).
 ]]
 function BarRightEnd:paintTo(bb, active)
     active = active or {}
@@ -157,8 +181,17 @@ function BarRightEnd:paintTo(bb, active)
     if self.cells.dev then
         LibraryPieces.paintAtBaseline(bb, self.dev_widget, self.dev_x, px(D.dev.baseline))
     end
-    local dots, size = self.cells.dots, self.dots_icon:getSize()
-    self.dots_icon:paintTo(bb, dots.x + math.floor((dots.w - size.w) / 2), dots.y + math.floor((dots.h - size.h) / 2))
+    local function centred(icon, cell)
+        local size = icon:getSize()
+        icon:paintTo(bb, cell.x + math.floor((cell.w - size.w) / 2), cell.y + math.floor((cell.h - size.h) / 2))
+    end
+    if self.search_icon then
+        centred(self.search_icon, self.cells.search)
+        -- As the reading bars' sun: dim on a device without a light.
+        self.light_icon.dim = not Device:hasFrontlight() or nil
+        centred(self.light_icon, self.cells.light)
+    end
+    centred(self.dots_icon, self.cells.dots)
     local clock = LibraryPieces.text(DesignTokens.clockText(), self.clock_face)
     LibraryPieces.paintAtBaseline(bb, clock, self.clock_right - clock:getWidth(), px(D.clock.baseline))
     clock:free()
@@ -209,7 +242,7 @@ end
 
 function BarRightEnd:free()
     self:stopClock()
-    for _, field in ipairs({ "dots_icon", "dev_widget" }) do
+    for _, field in ipairs({ "dots_icon", "search_icon", "light_icon", "dev_widget" }) do
         if self[field] then self[field]:free() end
         self[field] = nil
     end

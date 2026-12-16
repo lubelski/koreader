@@ -86,21 +86,38 @@ describe("The bar's right end", function()
     end
 
     describe("its cells", function()
-        it("put the battery's nub at the right margin, the clock 6 before it, the dots 8 before the clock's room", function()
+        it("put the clock at the right margin, the battery 6 before the clock's room, the dots 8 before the battery", function()
             local re = BarRightEnd.new{}
             local b = BarRightEnd.D.battery
-            assert.are.same(Geom:new{ x = px(516 - b.nub_w - 20), y = px(27), w = px(20), h = px(10) }, re.battery)
-            assert.are.equal(re.battery.x - px(6), re.clock_right)
+            assert.are.equal(px(516), re.clock_right)
+            local nub_right = re.clock_right - re.clock_room - px(6)
+            assert.are.same(Geom:new{ x = nub_right - px(b.nub_w + 20), y = px(27), w = px(20), h = px(10) }, re.battery)
             local dots = re.cells.dots
-            assert.are.same(Geom:new{ x = re.clock_right - re.clock_room - px(8) - px(44), y = px(12), w = px(44), h = px(40) },
-                dots)
-            assert.are.same(Geom:new{ x = re.clock_right - re.clock_room, y = 0, w = px(516) - (re.clock_right - re.clock_room),
-                h = px(64) }, re:statusRegion())
+            assert.are.same(Geom:new{ x = re.battery.x - px(8) - px(44), y = px(12), w = px(44), h = px(40) }, dots)
+            assert.are.same(Geom:new{ x = re.battery.x, y = 0, w = px(516) - re.battery.x, h = px(64) }, re:statusRegion())
             re:free()
         end)
 
+        it("put the battery left of the clock on Home, a book list and a page, with a 12- and a 24-hour clock", function()
+            for _, twelve in ipairs({ true, false }) do
+                setClock(twelve)
+                local home = LibraryTopBar.new{ title = "Home", width = Screen:getWidth(), home_controls = true }
+                local list_bar = LibraryTopBar.new{ title = "All books", width = Screen:getWidth(), show_back = true }
+                local p = page()
+                for _, re in ipairs({ home.right_end, list_bar.right_end, p.right_end }) do
+                    assert.is_true(re.cells.dots.x + re.cells.dots.w <= re.battery.x)
+                    assert.is_true(re.battery.x + re.battery.w < re.clock_right - re.clock_room)
+                    assert.are.equal(px(516), re.clock_right)
+                end
+                home:free()
+                list_bar:free()
+                p:onCloseWidget()
+            end
+            G_reader_settings:delSetting("twelve_hour_clock")
+        end)
+
         it("are in the same place on Home, on a book list and on a page", function()
-            local home = LibraryTopBar.new{ title = "Home", width = Screen:getWidth() }
+            local home = LibraryTopBar.new{ title = "Home", width = Screen:getWidth(), home_controls = true }
             local list_bar = LibraryTopBar.new{ title = "All books", width = Screen:getWidth(), show_back = true,
                 back_home = true }
             local p = page()
@@ -125,11 +142,35 @@ describe("The bar's right end", function()
             p:onCloseWidget()
         end)
 
-        it("have no search and no sun on the bar any more", function()
-            local home = LibraryTopBar.new{ title = "Home", width = Screen:getWidth() }
-            assert.is_nil(home.cells.search)
-            assert.is_nil(home.cells.light)
+        it("put search and the sun on Home's bar alone, left of the dots at one even pitch", function()
+            local home = LibraryTopBar.new{ title = "Home", width = Screen:getWidth(), home_controls = true }
+            local dots, light, search = home.cells.dots, home.cells.light, home.cells.search
+            assert.are.same(Geom:new{ x = dots.x - px(47), y = dots.y, w = dots.w, h = dots.h }, light)
+            assert.are.same(Geom:new{ x = dots.x - 2 * px(47), y = dots.y, w = dots.w, h = dots.h }, search)
+            -- Their open controls (46 wide) do not overlap.
+            assert.is_true(DesignTokens.openControlRect(search).x + px(46) <= DesignTokens.openControlRect(light).x)
+            -- The title is cut short of search.
+            local long = LibraryTopBar.new{ title = string.rep("Holiday reading ", 8), width = Screen:getWidth(),
+                home_controls = true }
+            assert.is_true(long.title_x + long.title_widget:getWidth() <= long.cells.search.x - px(8))
+            local list_bar = LibraryTopBar.new{ title = "All books", width = Screen:getWidth(), show_back = true }
+            assert.is_nil(list_bar.cells.search)
+            assert.is_nil(list_bar.cells.light)
+            local p = page()
+            assert.is_nil(p.right_end.cells.search)
+            -- Developer mode's mark sits left of search, in its own cell.
+            G_reader_settings:makeTrue("developer_mode")
+            local dev_bar = LibraryTopBar.new{ title = "Home", width = Screen:getWidth(), home_controls = true }
+            local mark_w = width("DEV", DesignTokens.font.bold, 11)
+            local mark_x = dev_bar.cells.search.x - px(16) - mark_w
+            assert.are.equal(mark_x + math.floor(mark_w / 2) - math.floor(px(46) / 2), dev_bar.cells.dev.x)
+            assert.is_true(dev_bar.cells.dev.x + dev_bar.cells.dev.w <= dev_bar.cells.search.x)
+            assert.are.same(home.cells.search, dev_bar.cells.search)
             home:free()
+            long:free()
+            list_bar:free()
+            dev_bar:free()
+            p:onCloseWidget()
         end)
     end)
 
@@ -150,7 +191,7 @@ describe("The bar's right end", function()
             re:free()
         end)
 
-        it("is narrower with a 24-hour clock, and the dots sit further right", function()
+        it("is narrower with a 24-hour clock, and the battery and the dots sit further right", function()
             setClock(true)
             local twelve = BarRightEnd.new{}
             setClock(false)
@@ -158,25 +199,38 @@ describe("The bar's right end", function()
             assert.is_true(twentyfour.clock_room >= width("00:00", DesignTokens.font.semibold, 11))
             assert.is_true(twentyfour.clock_room < twelve.clock_room)
             assert.is_true(twentyfour.cells.dots.x > twelve.cells.dots.x)
-            -- The battery and the clock's right end stay where they are.
-            assert.are.same(twelve.battery, twentyfour.battery)
+            assert.is_true(twentyfour.battery.x > twelve.battery.x)
+            -- The clock's right end stays at the margin.
             assert.are.equal(twelve.clock_right, twentyfour.clock_right)
             twelve:free()
             twentyfour:free()
         end)
 
-        it("draws the clock right-aligned against the battery's gap, in 11 units", function()
+        it("draws the clock right-aligned at the margin, in 11 units, the battery's gap kept clear", function()
             local re = BarRightEnd.new{}
             assert.are.equal(DesignTokens.face(DesignTokens.font.semibold, 11), re.clock_face)
             local bb = Blitbuffer.new(Screen:getWidth(), px(64))
             bb:fill(Blitbuffer.COLOR_WHITE)
             re:paintTo(bb)
-            -- Nothing between the clock's right end and the battery.
-            for y = 0, px(64) - 1 do
-                for x = re.clock_right + 1, re.battery.x - 1 do
-                    assert.are.equal(0xFF, bb:getPixel(x, y):getColor8().a)
+            local nub_right = re.battery.x + re.battery.w + math.max(1, px(BarRightEnd.D.battery.nub_w))
+            local function clear(x0, x1)
+                for y = 0, px(64) - 1 do
+                    for x = x0, x1 do
+                        assert.are.equal(0xFF, bb:getPixel(x, y):getColor8().a)
+                    end
                 end
             end
+            -- Nothing between the battery's nub and the clock's room, nor right of the clock.
+            clear(nub_right, re.clock_right - re.clock_room - 1)
+            clear(re.clock_right + 1, Screen:getWidth() - 1)
+            -- The clock's ink ends at the margin.
+            local inked = false
+            for y = 0, px(64) - 1 do
+                for x = re.clock_right - px(4), re.clock_right do
+                    if bb:getPixel(x, y):getColor8().a < 0x80 then inked = true end
+                end
+            end
+            assert.is_true(inked)
             re:free()
         end)
     end)
@@ -260,29 +314,92 @@ describe("The bar's right end", function()
 
         local function head(menu) return menu.layers[1].head end
 
-        it("hangs from the dots on Home, 250 wide, with Light and Search at its head and no title", function()
+        local function openListDots()
+            fm.libraryhome:showBookList()
+            local list = fm.libraryhome.list
+            list:onTap(nil, { pos = middle(list.top_bar.cells.dots) })
+            return fm.libraryhome.layered_menu, list
+        end
+
+        it("hangs from the dots on Home, 250 wide, the main menu's rows with no head and no title", function()
             local menu, screen = openHomeDots()
             assert.is_not_nil(menu)
             assert.are.equal(menu, topWidget())
             local layer = menu.layers[1]
             assert.are.equal(px(250), layer.w)
             assert.is_nil(menu.title)
-            assert.are.equal("light", head(menu)[1].id)
-            assert.are.equal("Light", head(menu)[1].text)
-            assert.are.equal("search", head(menu)[2].id)
-            assert.are.equal("Search", head(menu)[2].text)
+            assert.is_nil(head(menu))
+            assert.is_true(layer.untitled)
+            -- The rows start under the box's top border.
+            assert.are.equal(line(1), layer.rows_top)
+            local first = layer:rowRect(1)
+            assert.are.equal(layer.y + line(1), first.y)
             -- The notch under the dots, the box 22 below the dots' cell.
             local dots = screen.top_bar.cells.dots
             assert.are.equal(dots.x + math.floor(dots.w / 2), layer.caret.x)
             assert.are.equal(dots.y + dots.h + px(22), layer.y)
+            assert.is_true(screen.top_bar.active.dots)
+        end)
+
+        it("hangs from the dots on a book list with Light and Search at its head and no title", function()
+            local menu, list = openListDots()
+            local layer = menu.layers[1]
+            assert.are.equal(px(250), layer.w)
+            assert.are.equal("light", head(menu)[1].id)
+            assert.are.equal("Light", head(menu)[1].text)
+            assert.are.equal("search", head(menu)[2].id)
+            assert.are.equal("Search", head(menu)[2].text)
             -- Two cells, each half the menu's width, the head's height.
             local a, b = layer:headCellRect(1), layer:headCellRect(2)
             assert.are.equal(layer.x + math.floor(layer.w / 2), b.x)
             assert.is_true(math.abs(a.w - b.w) <= 1)
             assert.are.equal(px(56) - line(1), a.h)
-            -- The rows start under the head and its line.
             assert.are.equal(px(56) + line(1), layer.rows_top)
-            assert.is_true(screen.top_bar.active.dots)
+            local dots = list.top_bar.cells.dots
+            assert.are.equal(dots.x + math.floor(dots.w / 2), layer.caret.x)
+            assert.is_true(list.top_bar.active.dots)
+        end)
+
+        it("opens Home's search from the bar's own search cell, lit at the tap", function()
+            local screen = fm.libraryhome.screen
+            local searched, lit = 0, nil
+            with(fm.filesearcher, "onShowFileSearch", function() searched = searched + 1 end, function()
+                with(UIManager, "forceRePaint", function() lit = lit or screen.top_bar.active.search end, function()
+                    screen:onTap(nil, { pos = middle(screen.top_bar.cells.search) })
+                end)
+            end)
+            assert.are.equal(1, searched)
+            assert.is_true(lit)
+            assert.is_true(fm.filesearcher.include_metadata)
+            assert.is_nil(screen.top_bar.active.search)
+            assert.is_nil(fm.libraryhome.layered_menu)
+        end)
+
+        it("opens the light popover from Home's sun, hung from the sun, which is lit at the tap and stays open", function()
+            local screen = fm.libraryhome.screen
+            local lit
+            with(UIManager, "forceRePaint", function() lit = lit or screen.top_bar.active.light end, function()
+                screen:onTap(nil, { pos = middle(screen.top_bar.cells.light) })
+            end)
+            assert.is_true(lit)
+            local popover = fm.libraryhome.light_popover
+            assert.is_not_nil(popover)
+            assert.are.equal("Screen appearance", popover.title)
+            local sun = screen.top_bar.cells.light
+            assert.are.equal(sun.x + math.floor(sun.w / 2), popover.layers[1].caret.x)
+            assert.is_true(screen.top_bar.active.light)
+            assert.is_nil(screen.top_bar.active.dots)
+            popover:closeAll()
+            assert.is_nil(screen.top_bar.active.light)
+        end)
+
+        it("leaves Home's sun dim and doing nothing on a device without a light", function()
+            with(Device, "hasFrontlight", function() return false end, function()
+                local screen = fm.libraryhome.screen
+                screen:onTap(nil, { pos = middle(screen.top_bar.cells.light) })
+                assert.is_nil(fm.libraryhome.light_popover)
+                assert.is_nil(screen.top_bar.active.light)
+            end)
         end)
 
         it("holds the main menu's rows on Home, whole and in order, the Search layer among them", function()
@@ -301,10 +418,7 @@ describe("The bar's right end", function()
         end)
 
         it("holds the head alone on a book list, and ends under it", function()
-            fm.libraryhome:showBookList()
-            local list = fm.libraryhome.list
-            list:onTap(nil, { pos = middle(list.top_bar.cells.dots) })
-            local menu = fm.libraryhome.layered_menu
+            local menu, list = openListDots()
             assert.is_not_nil(menu)
             local layer = menu.layers[1]
             assert.are.equal(0, #layer.item_table)
@@ -381,7 +495,8 @@ describe("The bar's right end", function()
         end)
 
         it("lights a head cell at the tap, closes, then opens the light popover from the dots", function()
-            local menu, screen = openHomeDots()
+            local menu, list = openListDots()
+            local screen = list
             local layer = menu.layers[1]
             local lit
             with(UIManager, "forceRePaint", function() lit = lit or layer.head_lit end, function()
@@ -401,7 +516,7 @@ describe("The bar's right end", function()
         end)
 
         it("falls back to the stock dialog when the light popover fails", function()
-            local menu, screen = openHomeDots()
+            local menu, screen = openListDots()
             BarDotsMenu.fail_light_for_test = true
             local stock = 0
             with(Device, "showLightDialog", function() stock = stock + 1 end, function()
@@ -414,7 +529,7 @@ describe("The bar's right end", function()
 
         it("draws Light dim and does nothing with it on a device without a light", function()
             with(Device, "hasFrontlight", function() return false end, function()
-                local menu = openHomeDots()
+                local menu = openListDots()
                 assert.is_false(menu.layers[1].head[1].enabled)
                 menu:onTap(nil, { pos = middle(menu.layers[1]:headCellRect(1)) })
                 assert.is_false(menu.closed or false)
@@ -423,16 +538,14 @@ describe("The bar's right end", function()
             end)
         end)
 
-        it("opens the library's book search from Search, on Home, a book list and a page", function()
+        it("opens the library's book search from Search, on a book list and a page", function()
             local searched = 0
             with(fm.filesearcher, "onShowFileSearch", function() searched = searched + 1 end, function()
-                local menu = openHomeDots()
+                local menu, list = openListDots()
                 menu:onTap(nil, { pos = middle(menu.layers[1]:headCellRect(2)) })
                 assert.are.equal(1, searched)
                 assert.is_true(fm.filesearcher.include_metadata)
                 assert.is_nil(fm.libraryhome.layered_menu)
-                fm.libraryhome:showBookList()
-                local list = fm.libraryhome.list
                 list:onTap(nil, { pos = middle(list.top_bar.cells.dots) })
                 menu = fm.libraryhome.layered_menu
                 menu:onTap(nil, { pos = middle(menu.layers[1]:headCellRect(2)) })

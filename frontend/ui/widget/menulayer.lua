@@ -4,7 +4,8 @@ One layer of a layered menu: a box with a title and rows.
 The first layer of a bar's dots menu has a head in place of its title (`head`): a row
 56 tall of cells side by side, each an icon with a word under it, then a 1 unit ink
 line the layer's full width, then the rows as usual. With no rows the layer ends under
-the head, its own border taking the line's place.
+the head, its own border taking the line's place. Home's dots' menu has neither title nor
+head (`untitled`): its rows start under the layer's top border.
 
 A layer never navigates in place: going deeper opens another layer over it
 (see @{ui.widget.layeredmenu}). It holds still while it is open, except that a
@@ -56,14 +57,21 @@ A layer.
 @param o table: `menu` (the LayeredMenu), `item_table`, `title`, `width` (screen px),
   `item_table_stack` (the item tables of the layers under it), `opener` (the row
   index in the parent layer that opened it, if any), `head` (optional: the head's
-  cells, `{ { icon, text, enabled }, ... }`, drawn in place of the title).
+  cells, `{ { icon, text, enabled }, ... }`, drawn in place of the title), `untitled`
+  (optional: no title and no head, the rows from the top border).
 ]]
 function MenuLayer.new(o)
     local layer = setmetatable(o, MenuLayer)
     layer.page = layer.page or 1
     layer.w = o.width
     -- Where the rows start, under the title or the head and its line.
-    layer.rows_top = layer.head and px(D.head.h) + line(D.head.rule) or px(D.rows_top)
+    if layer.head then
+        layer.rows_top = px(D.head.h) + line(D.head.rule)
+    elseif layer.untitled then
+        layer.rows_top = line(D.border)
+    else
+        layer.rows_top = px(D.rows_top)
+    end
     return layer
 end
 
@@ -162,6 +170,7 @@ function MenuLayer:buildRows()
         self:buildHead()
         return
     end
+    if self.untitled then return end
     self.title_widget = self.title_widget or TextWidget:new{
         text = (self.title or ""):upper(), face = face(font.bold, D.title_size), fgcolor = colour.ink,
         max_width = self.w - 2 * px(D.inset), padding = 0,
@@ -343,7 +352,7 @@ function MenuLayer:paintTo(bb)
 
     if self.head then
         self:paintHead(bb)
-    else
+    elseif not self.untitled then
         -- Title bar.
         local title = self.title_widget
         title:paintTo(bb, x + math.floor((w - title:getWidth()) / 2), y + px(D.title_baseline) - title:getBaseline())
@@ -419,7 +428,7 @@ function MenuLayer:paintPager(bb)
     bb:paintRect(self.x + inset, last_rect.y, self.w - 2 * inset, line(D.hairline), colour.ink)
     -- Track: a hairline, with a block for the part in view.
     local track_x = self.x + self.w - px(D.track_right)
-    local band = self.head and px(D.head.h) or px(D.title_h)
+    local band = self.head and px(D.head.h) or (self.untitled and 0 or px(D.title_h))
     local top, bottom = self.y + band + px(D.track_pad), self.y + self.h - px(D.track_pad)
     bb:paintRect(track_x, top, line(D.track_w), bottom - top, colour.ink)
     local n = #self.item_table
