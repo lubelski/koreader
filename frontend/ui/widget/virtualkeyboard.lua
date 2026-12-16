@@ -59,6 +59,13 @@ function VirtualKey:init()
     local label_font_size = G_reader_settings:readSetting("keyboard_key_font_size", DEFAULT_LABEL_SIZE)
     self.face = Font:getFace("infont", label_font_size)
     self.bold = G_reader_settings:isTrue("keyboard_key_bold")
+    self:initCallbacks()
+    self:initLabel(label_font_size)
+end
+
+-- What a tap, a hold and a swipe on the key do, from its label and key. The house
+-- keyboard (ui/widget/housekeyboard) gives its keys the same.
+function VirtualKey:initCallbacks()
     if self.keyboard.symbolmode_keys[self.label] ~= nil then
         self.callback = function () self.keyboard:setLayer("Sym") end
         self.skiptap = true
@@ -197,7 +204,9 @@ function VirtualKey:init()
             end
         end
     end
+end
 
+function VirtualKey:initLabel(label_font_size)
     local label_widget
     if self.icon then
         -- Scale icon to fit other characters height
@@ -277,6 +286,17 @@ function VirtualKey:init()
         h = self.height,
     }
     --self.dimen = self[1]:getSize()
+    self:initGestures()
+    if ((self.keyboard.shiftmode_keys[self.label] ~= nil or self.keyboard.shiftmode_keys[self.key])  and self.keyboard.shiftmode) or
+        (self.keyboard.umlautmode_keys[self.label] ~= nil and self.keyboard.umlautmode) or
+        (self.keyboard.symbolmode_keys[self.label] ~= nil and self.keyboard.symbolmode) then
+        self[1].background = Blitbuffer.COLOR_LIGHT_GRAY
+    end
+    self.flash_keyboard = G_reader_settings:nilOrTrue("flash_keyboard")
+end
+
+-- The key's gestures, over `self.dimen`.
+function VirtualKey:initGestures()
     self.ges_events = {
         TapSelect = {
             GestureRange:new{
@@ -309,12 +329,6 @@ function VirtualKey:init()
             },
         },
     }
-    if ((self.keyboard.shiftmode_keys[self.label] ~= nil or self.keyboard.shiftmode_keys[self.key])  and self.keyboard.shiftmode) or
-        (self.keyboard.umlautmode_keys[self.label] ~= nil and self.keyboard.umlautmode) or
-        (self.keyboard.symbolmode_keys[self.label] ~= nil and self.keyboard.symbolmode) then
-        self[1].background = Blitbuffer.COLOR_LIGHT_GRAY
-    end
-    self.flash_keyboard = G_reader_settings:nilOrTrue("flash_keyboard")
 end
 
 function VirtualKey:paintTo(...)
@@ -866,6 +880,8 @@ function VirtualKeyboard:init()
         self.uwrap_func()
         self.uwrap_func = nil
     end
+    -- While the new interface is on, the house keyboard is built in place of this one.
+    if require("ui/widget/housekeyboard").adopt(self) then return end
     local lang = self:getKeyboardLayout()
     local keyboard_layout = self.lang_to_keyboard_layout[lang] or self.lang_to_keyboard_layout["en"]
     local keyboard = require("ui/data/keyboardlayouts/" .. keyboard_layout)
@@ -1201,5 +1217,8 @@ end
 function VirtualKeyboard:scrollDown()
     self.inputbox:scrollDown()
 end
+
+-- The key class, for the house keyboard's keys, which act as these do.
+VirtualKeyboard.VirtualKey = VirtualKey
 
 return VirtualKeyboard
