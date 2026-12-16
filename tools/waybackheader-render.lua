@@ -6,11 +6,10 @@
 -- Home (no way back), All books, History, the Collections page, a collection, a collection
 -- with a long name (added in memory only), a generic list page (Advanced settings), a long
 -- text page, then a book with a long title (Frankenstein) and its contents; then, with
--- developer mode on, the five sizes of the small line on the contents page, stacked into
--- one picture, and the small line in capitals. Saves PNGs in 16 greys like the Clara BW's
--- screen and writes checks to checks.txt: each way back goes where it says, the title
--- stands in the same place on every page, and the developer size moves only the small
--- line's top.
+-- developer mode on, the small line in capitals, and the two bars one under the other.
+-- Saves PNGs in 16 greys like the Clara BW's screen and writes checks to checks.txt: each
+-- way back goes where it says, the title stands in the same place on every page, and
+-- capitals change nothing under the small line.
 local Blitbuffer = require("ffi/blitbuffer")
 local DesignTokens = require("ui/designtokens")
 local Device = require("device")
@@ -38,7 +37,6 @@ G_reader_settings:makeTrue("shorten_home_dir")
 G_reader_settings:saveSetting("color_rendering", false)
 G_reader_settings:delSetting("library_book_list_layout")
 G_reader_settings:delSetting("developer_mode")
-G_reader_settings:delSetting("developer_header_small_line_size")
 G_reader_settings:delSetting("developer_header_small_line_capitals")
 Device:getPowerDevice().getCapacity = function() return 77 end
 require("datetime").secondsToHour = function(_, twelve) return twelve and "9:41 PM" or "9:41" end
@@ -176,25 +174,6 @@ local LETTER = table.concat({
     "cold northern breeze play upon my cheeks, which braces my nerves and fills me with delight.",
 })
 
-local SIZES = { 12, 11, 10, 9, 8 }
-local size_steps = {}
-for _, size in ipairs(SIZES) do
-    table.insert(size_steps, function()
-        G_reader_settings:saveSetting("developer_header_small_line_size", size)
-        require("ui/contentspage").show(RD())
-    end)
-    table.insert(size_steps, function()
-        shoot("12-small-line-" .. size, false)
-        describe("the small line at " .. size)
-        -- "Frank": no descenders, so its last row with ink is the baseline.
-        local top, bottom = inkRows(grabs["12-small-line-" .. size], Geom:new{ x = px(44), y = 0, w = px(24), h = px(27) })
-        say("...its ink from row", top, "to", bottom, "(the last row stays put; the first comes down as it shrinks)")
-        say("...nothing but the small line changed from 12 (pixels changed under it, want 0):",
-            diff(grabs["12-small-line-12"], grabs["12-small-line-" .. size], Geom:new{ x = 0, y = px(27), w = W, h = H - px(27) }))
-        closeTop()
-    end)
-end
-
 local steps = {
     function()
         shoot("01-home")
@@ -288,32 +267,26 @@ local steps = {
             baselineRow("08-a-long-text-page"))
         closeTop()
         G_reader_settings:makeTrue("developer_mode")
-    end,
-}
-for _, step in ipairs(size_steps) do table.insert(steps, step) end
-for _, step in ipairs({
-    function()
-        local names = {}
-        for k, size in ipairs(SIZES) do names[k] = "12-small-line-" .. size end
-        stackBars("10-the-small-line-at-12-11-10-9-and-8", names)
-        grabs["12-small-line-12"]:writePNG(out .. "/10b-the-small-line-at-12.png")
-        grabs["12-small-line-8"]:writePNG(out .. "/10c-the-small-line-at-8.png")
-        G_reader_settings:saveSetting("developer_header_small_line_size", 12)
         G_reader_settings:makeTrue("developer_header_small_line_capitals")
         require("ui/contentspage").show(RD())
     end,
     function()
         shoot("11-the-small-line-in-capitals")
         describe("Capitals")
+        local f = Geom:new{ x = px(44), y = 0, w = px(5), h = px(27) } -- "F": no descender
+        say("capitals keep the small line's baseline (last ink rows of the F, want the same):",
+            select(2, inkRows(grabs["09-contents-of-a-book-with-a-long-title"], f)),
+            select(2, inkRows(grabs["11-the-small-line-in-capitals"], f)))
         say("capitals change nothing under the small line (pixels changed, want 0):",
-            diff(grabs["12-small-line-12"], grabs["11-the-small-line-in-capitals"],
+            diff(grabs["09-contents-of-a-book-with-a-long-title"], grabs["11-the-small-line-in-capitals"],
                 Geom:new{ x = 0, y = px(27), w = W, h = H - px(27) }))
+        stackBars("10-the-small-line-as-drawn-and-in-capitals",
+            { "09-contents-of-a-book-with-a-long-title", "11-the-small-line-in-capitals" })
         closeTop()
         G_reader_settings:delSetting("developer_header_small_line_capitals")
-        G_reader_settings:delSetting("developer_header_small_line_size")
         G_reader_settings:delSetting("developer_mode")
     end,
-}) do table.insert(steps, step) end
+}
 
 local function run(i)
     local step = steps[i]

@@ -14,11 +14,10 @@ and a page's bar (@{ui.widget.pagescreen}) both draw their left part with it, so
 two cannot drift apart. Each bar keeps its own right end, and says how far the lines
 may run.
 
-Developer mode can change the small line, for judging small type on the panel
-(@{ui.developermode}): its size (`headerSmallLineSize`, 12 down to 8; it keeps the
-baseline it has at 12, so it stays attached to the title and only its top moves) and
-capitals (`headerSmallLineCapitals`: upper-cased, in the semibold face). Read when the
-header is made, so a change applies to the next page or list opened.
+Developer mode can draw the small line in capitals, to judge them on the panel
+(@{ui.developermode}, `headerSmallLineCapitals`): upper-cased, in the semibold face, at
+the same size and on the same baseline. Read when the header is made, so a change
+applies to the next page or list opened.
 
 Sizes are the design's (drawn at 536 x 724), in the table `D`.
 
@@ -56,10 +55,9 @@ local WayBackHeader = {}
 WayBackHeader.__index = WayBackHeader
 WayBackHeader.D = D
 
---- The small line's size and whether it is in capitals: the design's, unless developer
--- mode says otherwise.
-function WayBackHeader.smallLine()
-    return DeveloperMode.headerSmallLineSize(), DeveloperMode.headerSmallLineCapitals()
+--- Whether the small line is in capitals: not as drawn, unless developer mode says so.
+function WayBackHeader.capitals()
+    return DeveloperMode.headerSmallLineCapitals()
 end
 
 --[[--
@@ -76,12 +74,12 @@ function WayBackHeader.new(o)
     local room = math.max(px(D.title.size), header.right - header.x)
     header.chevron = IconWidget:new{ file = "resources/icons/readingbars/chevron.svg",
         width = px(D.chevron.w), height = px(D.chevron.h), alpha = true }
-    local size, capitals = WayBackHeader.smallLine()
+    local capitals = WayBackHeader.capitals()
     local back_text = header.back_text or ""
     if capitals then back_text = Utf8Proc.uppercase_dumb(back_text) end
-    header.back_size, header.back_capitals = size, capitals
+    header.back_capitals = capitals
     header.back_widget = LibraryPieces.text(back_text,
-        face(capitals and font.semibold or font.regular, size), colour.ink, room)
+        face(capitals and font.semibold or font.regular, D.back.size), colour.ink, room)
     header.title_widget = LibraryPieces.text(header.title or "", face(font.bold, D.title.size), colour.ink, room)
     -- The way back: the chevron and the small name, the bar's full height.
     local stop = header.stop or header.right

@@ -13,10 +13,9 @@ A layered menu (@{ui.widget.layeredmenu}) with:
   applies to the next menu opened. Where the screen cannot take GL16, its row says so.
 * Dither menus: on unless switched off; off, a layered menu's refreshes go out without
   the hardware dithering flag (`DeveloperMode.menuDithering`). For the next menu opened.
-* Header's small line: one layer deeper, the size of the name above a page's title, 12
-  (as drawn) down to 8 units (`DeveloperMode.headerSmallLineSize`); and Small line in
-  capitals, a switch, off unless set. For the next page or list opened
-  (@{ui.widget.waybackheader}).
+* Small line in capitals: a switch, off unless set: the name above a page's title
+  upper-cased (`DeveloperMode.headerSmallLineCapitals`). For the next page or list
+  opened (@{ui.widget.waybackheader}).
 * Restart KOReader, at once.
 * Take a screenshot: once the menu is gone, the screen goes to KOReader's screenshot
   folder.
@@ -31,7 +30,6 @@ menu in black and white only (@{ui.onebit.onebitmenu}).
 local DeveloperMode = require("ui/developermode")
 local MenuDrawingTrial = require("ui/menudrawingtrial")
 local UIManager = require("ui/uimanager")
-local T = require("ffi/util").template
 local _ = require("gettext")
 
 local DeveloperMenu = {}
@@ -65,25 +63,6 @@ local function menuDrawingItems()
             radio = true,
             checked_func = function() return DeveloperMode.menuDrawing() == way end,
             callback = function() DeveloperMode.setMenuDrawing(way) end,
-        })
-    end
-    return items
-end
-
--- What a size of the header's small line is called in the menu: its design units.
-function DeveloperMenu.smallLineLabel(size)
-    return T(_("%1 units"), size)
-end
-
--- The choose-one rows under Header's small line.
-local function smallLineItems()
-    local items = {}
-    for _, size in ipairs(DeveloperMode.HEADER_SMALL_LINE_SIZES) do
-        table.insert(items, {
-            text = DeveloperMenu.smallLineLabel(size),
-            radio = true,
-            checked_func = function() return DeveloperMode.headerSmallLineSize() == size end,
-            callback = function() DeveloperMode.setHeaderSmallLineSize(size) end,
         })
     end
     return items
@@ -127,12 +106,7 @@ function DeveloperMenu.items(ui, holder)
             callback = function() DeveloperMode.setMenuDithering(not DeveloperMode.menuDithering()) end,
         },
         {
-            -- How small the name above a page's title can go (ui/widget/waybackheader).
-            text = _("Header's small line"),
-            value_func = function() return DeveloperMenu.smallLineLabel(DeveloperMode.headerSmallLineSize()) end,
-            sub_item_table_func = smallLineItems,
-        },
-        {
+            -- The name above a page's title, upper-cased (ui/widget/waybackheader).
             text = _("Small line in capitals"),
             checked_func = function() return DeveloperMode.headerSmallLineCapitals() end,
             callback = function()

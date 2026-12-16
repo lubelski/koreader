@@ -39,7 +39,6 @@ describe("The way back header", function()
 
     after_each(function()
         G_reader_settings:delSetting("developer_mode")
-        G_reader_settings:delSetting("developer_header_small_line_size")
         G_reader_settings:delSetting("developer_header_small_line_capitals")
     end)
 
@@ -330,9 +329,8 @@ describe("The way back header", function()
         end)
     end)
 
-    describe("developer mode's small line", function()
-        it("is 12 and not in capitals while developer mode is off, whatever is saved", function()
-            G_reader_settings:saveSetting("developer_header_small_line_size", 8)
+    describe("developer mode's small line in capitals", function()
+        it("is not in capitals while developer mode is off, whatever is saved", function()
             G_reader_settings:makeTrue("developer_header_small_line_capitals")
             local p = page{ back_text = "Collections" }
             assert.are.equal(DesignTokens.face(DesignTokens.font.regular, 12), p.back_widget.face)
@@ -340,66 +338,36 @@ describe("The way back header", function()
             p:onCloseWidget()
         end)
 
-        it("changes size keeping its baseline: only its top moves, and the title stays", function()
-            G_reader_settings:makeTrue("developer_mode")
-            local band = Geom:new{ x = px(44), y = 0, w = px(200), h = px(27) }
-            local below = Geom:new{ x = 0, y = px(27), w = Screen:getWidth(), h = px(64) - px(27) }
-            local base, tops, last_bottom = nil, {}, nil
-            for k, size in ipairs({ 12, 11, 10, 9, 8 }) do
-                G_reader_settings:saveSetting("developer_header_small_line_size", size)
-                local p = page{ back_text = "Home" } -- no descenders: its last ink row is on the baseline
-                assert.are.equal(DesignTokens.face(DesignTokens.font.regular, size), p.back_widget.face)
-                local bb = paint(p)
-                local top, bottom = inkRows(bb, band)
-                if last_bottom then assert.is_true(math.abs(bottom - last_bottom) <= 1) end
-                last_bottom = bottom
-                tops[k] = top
-                if base then
-                    assert.is_true(sameIn(base, bb, below))
-                else
-                    base = bb
-                end
-                p:onCloseWidget()
-            end
-            -- Smaller, its top comes down (on this small test screen two sizes may share a pixel row).
-            for k = 2, 5 do assert.is_true(tops[k] >= tops[k - 1]) end
-            assert.is_true(tops[5] > tops[1])
-        end)
-
-        it("upper-cases the name in the semibold face when capitals are on", function()
+        it("upper-cases the name in the semibold face, on the same baseline, and the title stays", function()
+            local plain = page{ back_text = "Frankenstein; or, the modern Prometheus" }
+            local a = paint(plain)
             G_reader_settings:makeTrue("developer_mode")
             G_reader_settings:makeTrue("developer_header_small_line_capitals")
             local p = page{ back_text = "Frankenstein; or, the modern Prometheus" }
             assert.are.equal("FRANKENSTEIN; OR, THE MODERN PROMETHEUS", p.back_widget.text)
             assert.are.equal(DesignTokens.face(DesignTokens.font.semibold, 12), p.back_widget.face)
             assert.are.equal("Contents", p.title_widget.text)
+            local b = paint(p)
+            -- "F" has no descender: its last ink row is the baseline, in both.
+            local f = Geom:new{ x = px(44), y = 0, w = px(5), h = px(27) }
+            assert.are.equal(select(2, inkRows(a, f)), select(2, inkRows(b, f)))
+            assert.is_true(sameIn(a, b, Geom:new{ x = 0, y = px(27), w = Screen:getWidth(), h = px(64) - px(27) }))
+            plain:onCloseWidget()
             p:onCloseWidget()
             local list = bookList{ back_text = "Collections" }
             assert.are.equal("COLLECTIONS", list.top_bar.header.back_widget.text)
             list:onCloseWidget()
         end)
 
-        it("has two rows in the developer menu, the size one layer deeper, each saved at once", function()
+        it("is a switch in the developer menu after Dither menus, saved at once", function()
             G_reader_settings:makeTrue("developer_mode")
             local DeveloperMenu = require("ui/developermenu")
             local MenuLayerRow = require("ui/widget/menulayerrow")
             local items = DeveloperMenu.items(nil)
-            local size_row, caps_row
+            local caps_row
             for k, item in ipairs(items) do
-                if item.text == "Header's small line" then size_row, caps_row = item, items[k + 1] end
+                if item.text == "Dither menus" then caps_row = items[k + 1] end
             end
-            assert.are.equal("deeper", MenuLayerRow.kindOf(size_row))
-            assert.are.equal("12 units", size_row.value_func())
-            local choices = size_row.sub_item_table_func()
-            local shape = {}
-            for _, item in ipairs(choices) do table.insert(shape, item.text .. ":" .. MenuLayerRow.kindOf(item)) end
-            assert.are.same({ "12 units:choose_one", "11 units:choose_one", "10 units:choose_one",
-                              "9 units:choose_one", "8 units:choose_one" }, shape)
-            choices[4].callback()
-            assert.are.equal(9, G_reader_settings:readSetting("developer_header_small_line_size"))
-            assert.are.equal("9 units", size_row.value_func())
-            assert.is_true(choices[4].checked_func())
-            assert.is_false(choices[1].checked_func())
             assert.are.equal("Small line in capitals", caps_row.text)
             assert.are.equal("switch", MenuLayerRow.kindOf(caps_row))
             assert.is_false(caps_row.checked_func())

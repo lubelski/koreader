@@ -232,8 +232,7 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   bar has no header. A book list's name comes from its source (`back_text`: Home's
   `LibraryHomeScreen.TITLE`, or `LibraryBookSources.COLLECTIONS_TITLE`); the
   Collections page is titled through the list style's `pageTitle`. Developer mode's
-  "Header's small line" (8 to 12) and "Small line in capitals" are read when a header is
-  made. Specs: `spec/unit/waybackheader_spec.lua`.
+  "Small line in capitals" is read when a header is made. Specs: `spec/unit/waybackheader_spec.lua`.
 - Long values and long arrange lists: `frontend/ui/widget/pagetakeovers.lua` turns a
   stock `KeyValuePage` that the modal of values does not take (long, or with rows that
   can be tapped) into a `PageScreen` of values, and a `SortWidget` too long for the
@@ -480,10 +479,10 @@ Collections are added in memory only. `30-` is the generic page beside the new o
 `tools/library-render.sh way-back-header` (scenes in `tools/waybackheader-render.lua`)
 draws Home, All books, History, the Collections page, Gothic, a collection with a long name
 (in memory only), Advanced settings, a long text page and Frankenstein's contents, then,
-with developer mode on, the contents' bar at each size of the small line stacked in one
-picture (`10-`) and in capitals. Its checks: each way back lands where it says, the
-title's baseline is the same on every page, and the size and capitals change nothing
-under the small line. `renders/` is ignored by git: to see what a change does to the
+with developer mode on, the contents' bar with the small line in capitals (`10-` puts the
+two bars one under the other). Its checks: each way back lands where it says, the
+title's baseline is the same on every page, and capitals change nothing under the small
+line. `renders/` is ignored by git: to see what a change does to the
 other sets, run them on `master` in a detached worktree too and compare the PNGs.
 
 `tools/library-render.sh reader-taps` opens the "reading now" book, finds its page of
