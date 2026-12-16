@@ -115,7 +115,10 @@ An e-ink panel has a fast way to draw and a slow way.
     left edge and each is cut on its own, so a long name never squeezes the title.
     The chevron and the name are one control, the bar's full height. Where the way
     back goes to Home the chevron stands alone, and the title sits where Home's own
-    title sits: a bare chevron means Home. Home has no way back.
+    title sits: a bare chevron means Home. Home has no way back. Every top bar ends
+    the same way: one set of dots, then a small battery and the clock, with the
+    title cut short of the dots. Home's bar alone also has search and the light on
+    it.
 
 ### Going deeper
 
@@ -172,6 +175,50 @@ An e-ink panel has a fast way to draw and a slow way.
 30. **"N of M" is for a place in pages.** A foot row's "8 – 14 of 21" says where the
     page is in the list. A count of what a filter left is the count alone ("1 book"),
     never set beside the total.
+
+### The bars' dots
+
+31. **A bar's dots open the page's own rows, under a head that is the same on every
+    page.** The head is two icons with a word under each, Light and Search. A tap on
+    one lights it, closes the menu and opens what it names, hung where the menu was.
+    A page with no rows of its own still has the dots, holding the head alone. Home
+    has search and the light on its bar, so its dots' menu has no head and holds the
+    main menu's rows.
+
+### Typing
+
+32. **The keyboard is one grid, not a field of buttons.** Keys have no frames. Light
+    lines of dots divide them, and nothing on it is a real grey, so typing stays on
+    the fast update. A tapped key takes the dotted fill and does not invert. Only the
+    layer in use shows: the letters, with numbers and symbols one key away, and no
+    number row always there. What the letter keys show, lower case, capitals or what
+    Shift will give, is the reader's choice, and never changes what they type.
+
+### Places of their own
+
+33. **Files is the one place that shows the file system, and it looks like one.**
+    Names and paths are fixed-width, a folder ends in a slash, `../` goes up, and a
+    strip under the bar holds the path and how many things are in it. A row is as
+    tall as its kind needs: a menu's row for a folder or a plain file, a book list's
+    row for a book's file, with its cover, title and author. So a page holds as many
+    whole rows as fit. The bar's way back always leaves Files for Home, and `../` is
+    the only way up. Choosing a folder anywhere is the same listing with folders
+    only and one cell at its foot, Choose.
+34. **Settings are a page, not a menu.** Home's menu holds one Settings row. It opens
+    a page of sections, each a big row with a short hint and a count of its settings
+    and, lighter, of those changed. A section is a page of full-width rows, each one
+    of stock's own settings, drawn as the menus draw its kind. A short choice of one
+    is a select: the value in force and a chevron pointing down. A tap draws them as
+    an open control in place and hangs the choices from it, and nothing else moves.
+    Anything nested opens a page named for its row. Which setting sits in which
+    section is one table, made to be changed.
+
+### The page
+
+35. **Nothing is drawn on the page but the book.** Something that says the book's
+    state shows in the bars, as a control that opens words saying what it means, and
+    only while the bars are up. The mark of a book being laid out again is the
+    first: stock drew it in the page's corner, with no words.
 
 ## The dot patterns in use
 
