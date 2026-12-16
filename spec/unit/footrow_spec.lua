@@ -417,16 +417,16 @@ describe("The foot row for turning pages", function()
         end
 
         it("opens Display: a row of two cells, Scroll bar and Foot row, Scroll bar in force", function()
-            local rows, tab = display()
-            local lists = rows[1]
+            local display_rows, tab = display()
+            local lists = display_rows[1]
             assert.are.equal("Lists", lists.text)
             assert.are.equal("cells", lists.row_kind)
             assert.are.equal("Scroll bar", lists.cells.choices[1].text)
             assert.are.equal("Foot row", lists.cells.choices[2].text)
             assert.are.equal("scroll_bar", lists.cells.get())
             -- The rest of Display follows it, and the file browser's own tab is left as it was.
-            assert.are.equal(#tab + 1, #rows)
-            assert.are.equal(tab[1], rows[2])
+            assert.are.equal(#tab + 1, #display_rows)
+            assert.are.equal(tab[1], display_rows[2])
             assert.are_not.equal("Lists", tab[1].text)
         end)
 
