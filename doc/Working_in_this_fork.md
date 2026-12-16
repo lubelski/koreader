@@ -121,7 +121,9 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   stock keyboard is a window of its own, so the layered menu's `watchDialog` may watch
   it rather than the prompt: a row that opens a text prompt calls `layer:updateItems()`
   itself after it changes something. The emulator has a hardware keyboard, so a render
-  of a prompt shows no on-screen keyboard. The list's rows sit on a `ScrollList`
+  of a prompt shows no on-screen keyboard unless the render says the device has none,
+  as a Kobo has none: `Device.hasKeyboard = function() return false end` in the
+  render's patch (`tools/keyboard-render.lua` does it). The list's rows sit on a `ScrollList`
   (below) with the screen's own row painter, 7 rows a page from the design's first row,
   so it pages and shows the scroll bar exactly as the contents page does. The filters
   across the top (All, Reading, New, On hold, Finished; `FILTERS`, named by
@@ -398,6 +400,26 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   The viewer's and the caller's buttons are the rows of the page's dots' menu
   (`PageScreen`'s `dots_items`), under its head. Sizes follow the
   stock viewer's font size setting (20 is the house's 14.5).
+- The keyboard: `frontend/ui/widget/housekeyboard.lua`, asked first from
+  `VirtualKeyboard:init`, gives the keyboard being built the house's keys and look in
+  place (the instance's `addKeys` and `houseLayer`, and `kb.house`), so `InputText`
+  and the dialogs need no change. Its keys are `VirtualKey`s (`VirtualKeyboard.VirtualKey`):
+  the stock key's `init` is split into `initCallbacks`, `initLabel` and
+  `initGestures`, and a house key takes the first and last and draws itself. English
+  gets the rows in `HouseKeyboard.EN`, by stock layer (2 letters, 1 Shift, 4 the `123`
+  layer, which a number field opens on, 3 `#+=`); other layouts keep their own rows.
+  The whole keyboard is redrawn on a change of layer, as stock; a tap repaints only
+  the key's cell inside its grid lines (`HouseKey:inside()`). "Keys show" is
+  `keyboard_keys_show`, in the Keyboard menu only while the new interface is on.
+  Specs: `spec/unit/housekeyboard_spec.lua`.
+
+`tools/library-render.sh keyboard` (scenes in `tools/keyboard-render.lua`) types into a
+stock prompt over the home: the letters, a key held, Shift under each choice of "Keys
+show", the `123` and `#+=` layers, a number field, the long-press pop-up, the language
+key with two layouts, Russian, the setting's row in the dots menu, and the stock
+keyboard beside the house one. It also builds the stock keyboard from the merge base's
+`virtualkeyboard.lua` (`git show`) and checks it pixel for pixel against this branch's
+with the new interface off.
 
 `tools/library-render.sh modals` renders each modal over a page and the home, and the
 stock screens with the new interface off. `tools/readingbars-render.sh` opens the light

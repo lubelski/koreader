@@ -256,5 +256,9 @@ if Device:isTouchDevice() then
         end,
     })
 end
+-- The house keyboard's setting, while the new interface (and so that keyboard) is on.
+if require("ui/unifiedinterface").isEnabled() then
+    table.insert(sub_item_table, require("ui/widget/housekeyboard").menuItem())
+end
 
 return sub_item_table

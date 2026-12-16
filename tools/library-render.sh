@@ -9,7 +9,8 @@
 #     tools/developermode-render.lua, tools/listpages-render.lua, tools/textviewer-render.lua,
 #     tools/booklistsources-render.lua, tools/collectionspage-render.lua,
 #     tools/waybackheader-render.lua, tools/collectionstrip-render.lua,
-#     tools/historystrip-render.lua, tools/footrow-render.lua and tools/barrightend-render.lua.
+#     tools/historystrip-render.lua, tools/footrow-render.lua and tools/barrightend-render.lua;
+#     or keyboard (tools/keyboard-render.lua), the house keyboard.
 #   library template: a folder holding `Books/` (public-domain books) and `home/` (a
 #     KOReader home with history, collections and the cover cache). It is copied, and
 #     the paths inside the copy are rewritten, so the template is never written to.
@@ -90,12 +91,21 @@ fi
 if [ "${set_name}" = "bar-right-end" ]; then
     patch="${root}/tools/barrightend-render.lua"
 fi
+master_keyboard=""
+if [ "${set_name}" = "keyboard" ]; then
+    patch="${root}/tools/keyboard-render.lua"
+    # The stock keyboard as on master, to check it pixel for pixel with the new interface off.
+    if base="$(git -C "${root}" merge-base HEAD origin/master 2>/dev/null)"; then
+        master_keyboard="${work}/master-virtualkeyboard.lua"
+        git -C "${root}" show "${base}:frontend/ui/widget/virtualkeyboard.lua" >"${master_keyboard}"
+    fi
+fi
 cp "${patch}" "${work}/home/patches/2-library-render.lua"
 
 cd "${emulator}"
 SDL_VIDEODRIVER=dummy KO_HOME="${work}/home" \
     EMULATE_READER_W=1072 EMULATE_READER_H=1448 EMULATE_READER_DPI=300 \
-    LIBRARY_RENDER_DIR="${out}" LIBRARY_RENDER_SET="${set_name}" \
+    LIBRARY_RENDER_DIR="${out}" LIBRARY_RENDER_SET="${set_name}" KEYBOARD_RENDER_MASTER="${master_keyboard}" \
     timeout 300 ./luajit reader.lua >"${out}/emulator.log" 2>&1 || true
 
 cat "${out}/checks.txt"
