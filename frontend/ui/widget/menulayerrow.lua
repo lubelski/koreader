@@ -30,6 +30,8 @@ Fields a row reads from an item, besides the usual menu ones (`text`, `text_func
 `help_text_func`, `callback`, `sub_item_table`, `sub_item_table_func`):
 
 * `row_kind`: one of the kinds above.
+* `chevron`: for an `action` row that opens a place of its own (a page), the chevron a
+  `deeper` row has, at the same place: a tap still runs its `callback`.
 * `value`, `value_func`: the current value shown at the right (any kind but action).
 * `decrease_callback`, `increase_callback`: the minus and plus of a `number` row.
 * `slider`: for a `slider` row, `{ stops = n, get = function() return position end,
@@ -199,6 +201,11 @@ local function icon(name, size_w, size_h)
     return IconWidget:new{ file = ICONS .. name .. ".svg", width = px(size_w), height = px(size_h or size_w), alpha = true }
 end
 
+-- Whether an action row asks for a deeper row's chevron (`chevron`).
+local function wantsChevron(row)
+    return row.item and row.item.chevron and true or false
+end
+
 function Row:layout()
     local w = self.w
     local right = w - px(D.right)
@@ -214,7 +221,7 @@ function Row:layout()
 
     -- The right-hand end: where it starts (x), and what is in it.
     local mark_left = right
-    if self.kind == "deeper" then
+    if self.kind == "deeper" or (wantsChevron(self) and self.kind == "action") then
         self.chevron = text("›", face(font.regular, D.chevron_size), ink)
         mark_left = right - px(D.chevron_box) - px(D.value_gap)
     elseif self.kind == "switch" then
@@ -390,7 +397,7 @@ middle of the ink of a deeper row's chevron, or of a slider door's chevron. A sh
 layer opened from the row has its bottom edge there. Nil for a row with no chevron.
 ]]
 function Row:chevronTipY()
-    if self.kind == "deeper" and self.chevron then
+    if (self.kind == "deeper" or wantsChevron(self)) and self.chevron then
         local top = px(D.label_baseline) - self.chevron:getBaseline()
         return top + inkMiddle(self.chevron)
     end
