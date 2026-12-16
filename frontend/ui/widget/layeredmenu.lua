@@ -57,6 +57,7 @@ local LayeredMenu = InputContainer:extend{
     anchor_gap = nil,     -- design units between the control and the box (the caret spans it)
     bounds = nil,         -- Geom, screen px
     close_callback = nil,
+    sub_layer_step_right = nil, -- design units: see placeSubLayer (nil: a deeper layer only steps left)
 }
 
 -- Open choice ("Grey and shadow on the device"): the refresh mode for opening and
@@ -103,14 +104,23 @@ can. Three cases follow:
 It stays inside `bounds`: a layer taller than that pages.
 Returns x, y and the most height it may take.
 
+Across, it steps `SUB_LAYER_STEP_LEFT` left of its parent, kept inside `bounds`. With
+`step_right` given, a layer with no room to step that far left steps that far right of
+its parent instead, so the parent's labels still show beside it (a menu hung at the
+screen's left edge: the funnel's on a collection's strip).
+
 @param parent Geom the parent layer's box
 @param row Geom the row that opened it
 @param height number the sub-layer's height with every row showing
 @param bounds Geom the area layers must stay inside
 @param tip_y number (optional) the screen y of the tip of the row's chevron
+@param step_right number (optional) design units; see above
 ]]
-function LayeredMenu.placeSubLayer(parent, row, height, bounds, tip_y)
+function LayeredMenu.placeSubLayer(parent, row, height, bounds, tip_y, step_right)
     local x = math.max(bounds.x, parent.x - px(LayeredMenu.SUB_LAYER_STEP_LEFT))
+    if step_right and parent.x - px(LayeredMenu.SUB_LAYER_STEP_LEFT) < bounds.x then
+        x = math.max(bounds.x, math.min(parent.x + px(step_right), bounds.x + bounds.w - parent.w))
+    end
     local bottom = bounds.y + bounds.h
     local highest = parent.y + px(LayeredMenu.SUB_LAYER_DROP)
     local row_bottom = row.y + row.h
@@ -274,7 +284,7 @@ function LayeredMenu:openSubLayer(parent, i, item)
     local row = parent:rowRect(i)
     local tip = parent.rows[i] and parent.rows[i]:chevronTipY()
     local x, y, max_h = LayeredMenu.placeSubLayer(parent:box(), row, layer:naturalHeight(), self.bounds,
-        tip and row.y + tip)
+        tip and row.y + tip, self.sub_layer_step_right)
     row = parent:rowRegion(i)
     layer.x, layer.y = x, y
     if sub_item_table.open_on_menu_item_id_func then

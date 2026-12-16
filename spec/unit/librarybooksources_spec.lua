@@ -311,14 +311,15 @@ describe("Library book list sources: History and a collection's books", function
             assert.are.equal("Favorites", fm.libraryhome.list.top_bar.title)
         end)
 
-        it("has the status words on its strip and no chevron", function()
+        it("has the funnel on its strip, no status words and no chevron", function()
             fm.collections:onShowColl(COLLECTION)
             local list = fm.libraryhome.list
             assert.are.same({}, list.collections)
             assert.is_nil(list.chevron)
             assert.is_nil(list:chevronRect())
-            assert.are.equal(#LibraryBookListScreen.FILTERS, #list.filter_words)
-            -- The status words filter inside the collection, and the choice is kept for it.
+            assert.are.equal("funnel", list.strip)
+            assert.are.equal(0, #list.filter_words)
+            -- The statuses filter inside the collection, and the choice is kept for it.
             list:chooseFilter("complete")
             assert.are.equal(0, #list.shown)
             assert.are.same({ [COLLECTION] = "complete" }, G_reader_settings:readSetting("library_collection_filters"))

@@ -4,11 +4,12 @@
 # Usage: tools/library-render.sh <scene set> <library template>
 #   scene set: a set of scenes in tools/library-render.lua (home, list, opening, modals, messages,
 #     reader-taps, contents, text-menu or dates-and-choices), or developer-mode, lists,
-#     text-viewer, book-sources, collections-page or way-back-header, whose scenes are in
-#     tools/developermode-render.lua, tools/listpages-render.lua,
+#     text-viewer, book-sources, collections-page, way-back-header or collection-strip, whose
+#     scenes are in tools/developermode-render.lua, tools/listpages-render.lua,
 #     tools/textviewer-render.lua, tools/booklistsources-render.lua,
-#     tools/collectionspage-render.lua and tools/waybackheader-render.lua; or keyboard
-#     (tools/keyboard-render.lua), the house keyboard.
+#     tools/collectionspage-render.lua, tools/waybackheader-render.lua and
+#     tools/collectionstrip-render.lua; or keyboard (tools/keyboard-render.lua), the house
+#     keyboard.
 #   library template: a folder holding `Books/` (public-domain books) and `home/` (a
 #     KOReader home with history, collections and the cover cache). It is copied, and
 #     the paths inside the copy are rewritten, so the template is never written to.
@@ -76,6 +77,9 @@ if [ "${set_name}" = "collections-page" ]; then
 fi
 if [ "${set_name}" = "way-back-header" ]; then
     patch="${root}/tools/waybackheader-render.lua"
+fi
+if [ "${set_name}" = "collection-strip" ]; then
+    patch="${root}/tools/collectionstrip-render.lua"
 fi
 master_keyboard=""
 if [ "${set_name}" = "keyboard" ]; then

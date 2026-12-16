@@ -79,10 +79,11 @@ function ReadCollection:write(updated_collections)
     end
     for coll_name, coll in pairs(self.coll) do
         if updated_collections == nil or updated_collections[1] or updated_collections[coll_name] then
-            local is_manual_collate = not self.coll_settings[coll_name].collate or nil
+            -- Each book keeps its place in the arranged order under a sort too, so the
+            -- new interface's "Arranged" brings that order back (this fork's change).
             local data = { settings = self.coll_settings[coll_name] }
             for _, item in pairs(coll) do
-                table.insert(data, { file = item.file, order = is_manual_collate and item.order })
+                table.insert(data, { file = item.file, order = item.order })
             end
             collections:saveSetting(coll_name, data)
         end

@@ -12,9 +12,10 @@ Where the book list's books come from. The book list
   history…".
 * `LibraryBookSources.collection(name)`: the books of one collection, titled with
   the collection's name, in the collection's own order (its arranged order, or the
-  sort it was given in the stock screen). Its strip has the status words alone: the
-  collections' chevron means nothing inside one collection. Its way back is the
-  list of collections.
+  sort it was given in the stock screen). Its strip has the funnel in place of the
+  status words (`strip = "funnel"`): its menu chooses the status, and the sort
+  (`SORTS`), kept where the stock screen keeps a collection's sort. The collections'
+  chevron means nothing inside one collection. Its way back is the list of collections.
 
 A source is a table:
 
@@ -26,7 +27,11 @@ A source is a table:
 * `default_filter`, `readFilter()`, `saveFilter(filter)`;
 * optional `bookItems(ui, book, items, hooks)`: the book's actions, changed for the source;
 * optional `viewItems(list, changed)`: rows after Layout behind the strip's dots;
-* optional `back(ui)`: what the way back does once the list is closed.
+* optional `back(ui)`: what the way back does once the list is closed;
+* optional `strip`: `"funnel"` for the funnel and the count in place of the status words;
+* optional `sorts` (`{ { id, text }, ... }`), `readSort()` (the id in force, or nil for
+  a sort the list does not name), `sortText()` (what the menu says is in force) and
+  `saveSort(id, ui)`: the sorts the funnel's menu offers.
 
 The file browser module (@{apps.filemanager.filemanagerlibraryhome}) describes the
 files and shows the list.
@@ -41,6 +46,7 @@ local ReadCollection = require("readcollection")
 local ReadHistory = require("readhistory")
 local lfs = require("libs/libkoreader-lfs")
 local _ = require("gettext")
+local T = require("ffi/util").template
 
 local LibraryBookSources = {}
 
@@ -166,6 +172,14 @@ function LibraryBookSources.history()
     }
 end
 
+-- The arranged order: by each book's place (`order`). A book with none (added while a
+-- sort was set: the stock collection gives it none) comes after those with one.
+local function arrangedBefore(a, b)
+    if a.order and b.order then return a.order < b.order end
+    if a.order or b.order then return a.order ~= nil end
+    return a.file < b.file
+end
+
 --[[--
 The files of collection `name`, in the collection's order: the sort chosen for it in
 the stock screen (`collate`, maybe reversed), else its arranged order. Folders the
@@ -191,12 +205,85 @@ function LibraryBookSources.collectionFiles(name, ui, no_scan)
             before = function(a, b) return forward(b, a) end
         end
     else
-        before = function(a, b) return a.order < b.order end
+        before = arrangedBefore
     end
     table.sort(items, before)
     local files = {}
     for i, item in ipairs(items) do files[i] = { file = item.file } end
     return files
+end
+
+--[[--
+The sorts a collection's funnel offers: its arranged order (no sort set), then four of
+the stock screen's sorts (`BookList.collates`) under plain names, each the way round
+the stock screen gives it unreversed: by title, by author, by last read date with the
+most recent first, and by the file's modified date with the newest first. An id other
+than "arranged" is the stock sort's own id, which is what is saved.
+]]
+LibraryBookSources.SORTS = {
+    { id = "arranged", text = _("Arranged") },
+    { id = "title", text = _("Title") },
+    { id = "authors", text = _("Author") },
+    { id = "access", text = _("Recently read") },
+    { id = "date", text = _("Date added") },
+}
+
+--- The sort collection `name` has, as one of `SORTS`' ids; nil when it has a stock sort
+-- they do not name (another sort, or one reversed).
+function LibraryBookSources.collectionSort(name)
+    local settings = ReadCollection.coll_settings[name] or {}
+    if not (settings.collate and BookList.collates[settings.collate]) then return "arranged" end
+    if settings.collate_reverse then return nil end
+    for _, sort in ipairs(LibraryBookSources.SORTS) do
+        if sort.id == settings.collate then return sort.id end
+    end
+end
+
+--- What the funnel's menu says collection `name` is sorted by: one of `SORTS`' names,
+-- else the stock screen's own name for its sort, ", reversed" after it when it is.
+function LibraryBookSources.collectionSortText(name)
+    local id = LibraryBookSources.collectionSort(name)
+    for _, sort in ipairs(LibraryBookSources.SORTS) do
+        if sort.id == id then return sort.text end
+    end
+    local settings = ReadCollection.coll_settings[name]
+    local text = BookList.collates[settings.collate].text:gsub("^%l", string.upper)
+    if settings.collate_reverse then text = T(_("%1, reversed"), text) end
+    return text
+end
+
+--[[--
+Sort collection `name` by one of `SORTS`' ids, where the stock screen keeps its sort
+(`collate`, and `collate_reverse` cleared), and write the collections. For "arranged",
+a book with no place in the arranged order is given one after the rest, in the order
+the list showed until now; `ui` is the file browser, for the sorts that read a book's
+title or author. Returns false for a collection that is gone.
+]]
+function LibraryBookSources.setCollectionSort(name, id, ui)
+    local settings, coll = ReadCollection.coll_settings[name], ReadCollection.coll[name]
+    if not (settings and coll) then return false end
+    if id == "arranged" then
+        local place, items, unplaced = {}, {}, false
+        for i, entry in ipairs(LibraryBookSources.collectionFiles(name, ui, true)) do place[entry.file] = i end
+        for _, item in pairs(coll) do
+            table.insert(items, item)
+            if item.order == nil then unplaced = true end
+        end
+        if unplaced then
+            table.sort(items, function(a, b)
+                if a.order and b.order then return a.order < b.order end
+                if a.order or b.order then return a.order ~= nil end
+                return (place[a.file] or 0) < (place[b.file] or 0)
+            end)
+            ReadCollection:updateCollectionOrder(name, items)
+        end
+        settings.collate = nil
+    else
+        settings.collate = id
+    end
+    settings.collate_reverse = nil
+    ReadCollection:write({ [name] = true })
+    return true
 end
 
 --- One collection's books.
@@ -210,6 +297,11 @@ function LibraryBookSources.collection(name)
         title = LibraryBookActions.collectionTitle(name),
         back_text = LibraryBookSources.COLLECTIONS_TITLE,
         collections = false,
+        strip = "funnel",
+        sorts = LibraryBookSources.SORTS,
+        readSort = function() return LibraryBookSources.collectionSort(name) end,
+        sortText = function() return LibraryBookSources.collectionSortText(name) end,
+        saveSort = function(id, ui) return LibraryBookSources.setCollectionSort(name, id, ui) end,
         default_filter = "all",
         files = function(ui) return LibraryBookSources.collectionFiles(name, ui) end,
         readFilter = function() return saved()[name] end,
