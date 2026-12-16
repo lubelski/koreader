@@ -44,7 +44,7 @@ local _ = require("gettext")
 local N_ = _.ngettext
 local Screen = require("device").screen
 
-local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
+local px, line, face = DesignTokens.px, DesignTokens.line, DesignTokens.face
 local colour = DesignTokens.colour
 local font = DesignTokens.font
 
@@ -66,14 +66,14 @@ local SettingsPage = {
 }
 SettingsPage.D = D
 
--- Run `fn` with the screen's window stack as it is, and return the window it opened over
--- the page, if any (not a toast).
+-- The windows on the screen now, as a set.
 local function windowsNow()
     local set = {}
     for _, window in ipairs(UIManager._window_stack) do set[window.widget] = true end
     return set
 end
 
+-- The topmost window above `page` that was not in `before`, if any (not a toast).
 local function newWindow(before, page)
     local stack = UIManager._window_stack
     for k = #stack, 1, -1 do
@@ -136,6 +136,7 @@ function RowsPage:readRows()
     for i, node in ipairs(nodes) do
         local ok, row = pcall(SettingsRow.new, node)
         if ok then
+            row.chevron = node.address and SettingsPage.HOUSE_OPENS[node.address] and true or nil
             rows[i] = row
         else
             logger.warn("Settings page: a row failed:", row)

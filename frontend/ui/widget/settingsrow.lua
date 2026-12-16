@@ -12,7 +12,8 @@ does there, drawn wider:
   little before the value to the row's right end, so nothing moves;
 * a row of cells: the box of cells at the right, the one in force filled;
 * a row that goes deeper, or a long choice that opens a page: its value, if it has one,
-  and a chevron;
+  and a chevron; and a row that opens a menu of the house's in place of a stock window
+  (`chevron`, the Light section's first row), a chevron too;
 * a row that opens a box, an action, and a row that only says something: the value, if
   it shows one.
 
@@ -64,7 +65,8 @@ end
 --[[--
 A row for `node` (`{ item, address }`): what it is and shows, read now. Fields: `node`,
 `item`, `kind`, `label`, `value`, `enabled`, `checked`, `chosen` (a cells row's value in
-force), `choices` (a select's), `separator`.
+force), `choices` (a select's), `separator`. The page sets `chevron` on a row that opens a
+house menu.
 ]]
 function SettingsRow.new(node)
     local item = node.item
@@ -116,10 +118,10 @@ local function selectChevron()
     return cx, cx - half
 end
 
--- The value's face and widget, cut to `max_w`.
-local function valueWidget(row, max_w)
+-- The value's face and widget, cut to `max_w`; in ink on an open control's dots.
+local function valueWidget(row, max_w, open)
     local ink = row.enabled and colour.value or colour.disabled
-    if row.kind == "select" and row.enabled then ink = colour.ink end
+    if open then ink = colour.ink end
     return LibraryPieces.text(row.value, face(font.italic, D.value_size), ink, math.max(px(D.value_size), max_w))
 end
 
@@ -192,7 +194,7 @@ function SettingsRow.paint(bb, row, rect, state)
 
     -- The right-hand end: where it starts, and what is in it.
     local mark_left = right
-    if row.kind == "deeper" or row.kind == "choices" then
+    if row.kind == "deeper" or row.kind == "choices" or row.chevron then
         local chevron = LibraryPieces.text("›", face(font.regular, D.chevron.size), ink)
         local box = px(D.chevron.box)
         LibraryPieces.paintAtBaseline(bb, chevron, right - box + math.floor((box - chevron:getWidth()) / 2), baseline)
@@ -227,7 +229,7 @@ function SettingsRow.paint(bb, row, rect, state)
     -- The value, right-aligned before the mark; then the label, cut where the value starts.
     local label_right = mark_left
     if row.value and row.value ~= "" and row.kind ~= "cells" and row.kind ~= "choose_one" then
-        local value = valueWidget(row, valueRoom(mark_left))
+        local value = valueWidget(row, valueRoom(mark_left), state.open)
         local vx = mark_left - value:getWidth()
         LibraryPieces.paintAtBaseline(bb, value, vx, value_baseline)
         value:free()

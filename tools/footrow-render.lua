@@ -1,11 +1,12 @@
--- Windowless renders of the foot row for turning a list's pages (a setting, "Lists" in
--- Home's Display: Scroll bar or Foot row; ui/widget/scrolllist.lua) and of the cut of the
+-- Windowless renders of the foot row for turning a list's pages (a setting, "Lists" on the
+-- Settings page's General section: Scroll bar or Foot row; ui/widget/scrolllist.lua) and of the cut of the
 -- next row under a page. Run by `tools/library-render.sh foot-row <library template>` as
 -- a user patch; do not load it on a device.
 --
 -- With Scroll bar chosen first: All books on its first, a middle and its last page, the
 -- grid, the Collections page and a made-up generic list page (`01-` to `06-`). Then the
--- Lists row in Display, opened from the book list's own dots, and Foot row chosen there
+-- Lists row on the Settings page's General section, opened from the book list's own
+-- dots, and Foot row chosen there
 -- (`10-`, `11-`). Then with Foot row: All books on its first, a middle and its last page,
 -- a button lit at the tap, the grid with the cut row above the foot row, the Collections
 -- page and the generic page (`12-` to `19-`). `30-` and `31-` put the same page with each
@@ -130,14 +131,6 @@ local function menuRow(text)
         if label:find(text, 1, true) == 1 then return layer:rowRect(i) end
     end
     error("no menu row " .. text)
-end
-local function menuTexts()
-    local menu = home().layered_menu
-    local texts = {}
-    for i, item in ipairs(menu.layers[#menu.layers].item_table) do
-        texts[i] = item.text_func and item.text_func() or item.text or "?"
-    end
-    return table.concat(texts, ", ")
 end
 
 local ScrollList = require("ui/widget/scrolllist")
@@ -281,19 +274,27 @@ local steps = {
         shoot("02b-scroll-bar-middle-page-again", false)
         tapIn(list().top_bar.cells.dots)
     end,
-    function() tapIn(menuRow("Display")) end,
+    -- Lists is on the Settings page's General section (ui/settingssort.lua), which the
+    -- dots' Settings row opens.
+    function() tapIn(menuRow("Settings")) end,
+    function() home().settings_page:openSection(1) end,
     function()
         shoot("10-display-with-lists")
-        say("Display holds:", menuTexts())
-        local layer = home().layered_menu.layers[#home().layered_menu.layers]
-        local rect, cell = layer:rowRect(1), layer.rows[1]:cellRect(2)
-        tap(rect.x + cell.x + math.floor(cell.w / 2), rect.y + cell.y + math.floor(cell.h / 2))
+        local page = home().settings_page.section_page
+        local labels, lists = {}, nil
+        for i, row in ipairs(page.rows) do
+            labels[i] = row.label
+            if row.node.address == "house > lists" then lists = i end
+        end
+        say("General holds:", table.concat(labels, ", "))
+        tapIn(require("ui/widget/settingsrow").cellRect(page.rows[lists], page.list:rowRect(lists), 2))
     end,
     function()
         shoot("11-foot-row-chosen")
         say("Foot row chosen (want foot_row):", G_reader_settings:readSetting(ScrollList.PAGING_SETTING))
         say("the book list behind follows at once (want true):", list().list.foot ~= nil)
-        home().layered_menu:closeAll()
+        home().settings_page.section_page.page:goBack()
+        home().settings_page.page:goBack()
     end,
     function()
         list().list:goToRow(1)

@@ -2,8 +2,14 @@ describe("Settings page", function()
     local FileManager, UIManager, UnifiedInterface, WaysOut
     local SettingsPage, SettingsModel, SettingsSort, SettingsRow, Geom, Device, px
     local home_dir = "spec/front/unit/data"
+    -- The plug-ins add rows to the menus, so this spec loads them; it puts back what they
+    -- change for the specs that run after it in the same process.
+    local saved_path, saved_cpath, saved_loaded
 
     setup(function()
+        saved_path, saved_cpath = package.path, package.cpath
+        saved_loaded = {}
+        for name in pairs(package.loaded) do saved_loaded[name] = true end
         require("commonrequire")
         require("document/canvascontext"):init(require("device"))
         FileManager = require("apps/filemanager/filemanager")
@@ -22,6 +28,22 @@ describe("Settings page", function()
 
     teardown(function()
         G_reader_settings:delSetting("home_dir")
+        local ok, manager = pcall(require, "bookinfomanager")
+        if ok and manager and manager.closeDbConnection then manager:closeDbConnection() end
+        -- The modules the plug-ins brought, found on the paths they added.
+        local added = {}
+        local before = {}
+        for entry in saved_path:gmatch("[^;]+") do before[entry] = true end
+        for entry in package.path:gmatch("[^;]+") do
+            if not before[entry] then table.insert(added, entry) end
+        end
+        local added_path = table.concat(added, ";")
+        for name in pairs(package.loaded) do
+            if not saved_loaded[name] and added_path ~= "" and package.searchpath(name, added_path) then
+                package.loaded[name] = nil
+            end
+        end
+        package.path, package.cpath = saved_path, saved_cpath
     end)
 
     local function topWidget()

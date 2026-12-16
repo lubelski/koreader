@@ -80,6 +80,10 @@ SettingsSort.PLACES = {
     { "autodim", "light" },
     { "autowarmth", "light" },
 
+    -- Light
+    ["autodim > Idle time for dimmer: %1"] = { "autodim_starttime_minutes", -1 },
+    ["autodim > Dimmer duration: %1"] = { "autodim_duration_seconds", 5 },
+    ["autodim > Dim to %1 % of the regular brightness"] = { "autodim_fraction", 20 },
     -- Library
     { "filebrowser_settings > Show all files from subfolders", "library" },
     { "filebrowser_settings > Show hidden files", "library" },

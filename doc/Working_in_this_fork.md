@@ -386,6 +386,43 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   `keyboard_keys_show`, in the Keyboard menu only while the new interface is on.
   Specs: `spec/unit/housekeyboard_spec.lua`.
 
+- The Settings page: `frontend/ui/settingspage.lua`, opened by the Settings row of Home's
+  dots (and a book list's), which took the place of the Display and Settings layers (and
+  Search's own Settings). Ten sections, each a page of full-width rows
+  (`frontend/ui/widget/settingsrow.lua`). The rows are stock's own menu items, the ones
+  `FileManagerMenu:setUpdateItemTable` builds, run by their own functions as the layered
+  menu runs them; a stand-in `touchmenu_instance` (`RowsPage.touchmenu`) takes their
+  `updateItems()`. `frontend/ui/settingsmodel.lua` works out which items are a section's
+  rows, the rows of a deeper page, each row's kind, and the counts, from the sort.
+  **The sort is one table, `frontend/ui/settingssort.lua`.** To move a setting, change
+  the section word on its line in `PLACES`; its order in the new section follows the
+  lines. To bring back a left-off setting, move its line from `LEFT_OFF` to `PLACES`. An
+  address is a stock menu id (`filemanager_menu_order.lua`, or a plug-in's
+  `menu_items.<id>`), or for a row with no id, the id it sits in and its label as the
+  source writes it in `_()`, joined by `" > "` (`"time > Duration format: %1"`; `%1`
+  stands for what the row fills in, and a label ending in `": "` matches by its start).
+  Stock builds some ids only on some devices, so a line that finds nothing does
+  nothing. A row in one of `GROUPS` that no line names shows at the end of that group's
+  section (a plug-in's new row, stock's "NEW:" rows in General). A short choice of one
+  (at most `SettingsModel.SELECT_MAX`, 8) is a select: its menu is a `LayeredMenu` with
+  `untitled = true` (no title bar; `MenuLayer:rowsTop()`), hung from the select's open
+  control, whose choices are proxies that close it. "N changed" knows a default only
+  where `DEFAULTS` gives the key; `COUNTS` corrects the rows the count gets wrong. A
+  layered menu's action row may ask for a deeper row's chevron with `chevron = true`
+  (Home's Settings row). If the page cannot be built (`SettingsPage.fail_for_test`),
+  Home's dots show Display and Settings as before. Specs:
+  `spec/unit/settingspage_spec.lua`, which also walks the stock trees, as the emulator
+  and as a Clara BW (Device stubbed), to prove nothing is lost.
+
+`tools/library-render.sh settings-page` (scenes in `tools/settingspage-render.lua`) draws
+Home's dots, the Settings page and its second screen, each section's page, a select at
+rest and opened (checking nothing outside its control and menu moves, and closing
+restores the page), the sleep screen's page and one two levels down, a box from a row,
+the Light row's light box, Library with the foot row, a made-up page of long labels and
+values, and the stock nested menu for the same setting (`21-`, side by side with the page
+in `30-`). It stubs the device as a Clara BW where the menus ask, and prints each section's
+rows and counts to `checks.txt`.
+
 `tools/library-render.sh keyboard` (scenes in `tools/keyboard-render.lua`) types into a
 stock prompt over the home: the letters, a key held, Shift under each choice of "Keys
 show", the `123` and `#+=` layers, a number field, the long-press pop-up, the language
@@ -538,8 +575,8 @@ has no stock sort. Specs: `spec/unit/historystrip_spec.lua`.
 the same scenes for History.
 
 `tools/library-render.sh foot-row` (scenes in `tools/footrow-render.lua`) draws All books,
-the grid, the Collections page and a made-up long list with Scroll bar, then opens Display
-from the book list's dots and chooses Foot row there, and draws them again with the foot
+the grid, the Collections page and a made-up long list with Scroll bar, then opens the
+Settings page's General section from the book list's dots and chooses Foot row there, and draws them again with the foot
 row: the first, a middle and the last page, a button lit at the tap (grabbed by wrapping
 `UIManager.forceRePaint`), the rail's end, and a tap on the cut row. It prints, for each
 list, the rows a page, the row height and the room under the last whole row. The setting
@@ -613,8 +650,10 @@ release's Lua, add a detached worktree at the tag, copy the plugin in, and run
 ## Developer mode
 
 One switch, "Developer mode" (setting `developer_mode`, off by default), sits after the
-new interface's switch at the end of the Settings tab, in the old menus and the new
-dots. It is for working on the device from a computer; leave it off for reading. The
+new interface's switch at the end of the Settings tab, in the old menus and the reader's
+dots. The Settings page that Home's dots open leaves it off (`frontend/ui/settingssort.lua`,
+`LEFT_OFF`): with the new interface on, turn it on from a book's dots, Settings. It is for
+working on the device from a computer; leave it off for reading. The
 code is `frontend/ui/developermode.lua`, registered as a module in the file browser and
 the reader. When it is on:
 

@@ -84,12 +84,18 @@ local function labelPattern(msgid)
 end
 
 --- Whether `item`'s label is the one `msgid` (a label as the source writes it) gives. A
--- label that ends in ": " in the source is the start of one built by joining.
+-- label that ends in ": " in the source is the start of one built by joining; one that
+-- ends in ": %1" also matches the name before it, alone.
 function SettingsModel.matches(item, msgid)
     local label = SettingsModel.labelOf(item)
     if msgid:sub(-2) == ": " then
         local start = trim(_(msgid))
         return label:sub(1, #start) == start
+    end
+    -- "Name: %1" also names the row while it shows its name alone ("Idle time for dimmer").
+    if msgid:match(": %%1$") then
+        local stem = trim(_(msgid)):match("^(.-)%s*:%s*%%1$")
+        if stem and label == stem then return true end
     end
     local pattern = labelPattern(msgid)
     -- A value left empty leaves the label without the space before it ("Keyboard layouts:").
@@ -383,7 +389,7 @@ function SettingsModel:count(nodes, depth, tally)
     depth = depth or 1
     tally = tally or { settings = 0, changed = 0, known = 0 }
     if depth > MAX_DEPTH then return tally end
-    local choice_address, has_choice = nil, false
+    local has_choice = false
     for _, node in ipairs(nodes) do
         local item = node.item
         local override = node.address and SettingsSort.COUNTS[node.address]
@@ -392,7 +398,6 @@ function SettingsModel:count(nodes, depth, tally)
             for _ = 1, override do tallyOne(tally, node.address) end
         elseif d.kind == "choose_one" then
             has_choice = true
-            choice_address = choice_address or node.address
         elseif d.kind == "switch" or d.kind == "select" or d.kind == "cells" or d.kind == "choices" then
             tallyOne(tally, node.address)
         elseif d.kind == "deeper" then
