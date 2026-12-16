@@ -806,7 +806,8 @@ describe("Developer mode", function()
             for _, item in ipairs(items) do table.insert(shape, item.text .. ":" .. MenuLayerRow.kindOf(item)) end
             -- ONE-BIT TRIAL: "1-bit menu:switch" is the trial's row (ui/onebit/onebitmenu).
             assert.are.same({ "Keep awake:switch", "Remote requests:switch", "SSH server:switch",
-                              "Menu drawing:deeper", "Dither menus:switch", "Restart KOReader:action", "Take a screenshot:action",
+                              "Menu drawing:deeper", "Dither menus:switch", "Header's small line:deeper",
+                              "Small line in capitals:switch", "Restart KOReader:action", "Take a screenshot:action",
                               "1-bit menu:switch", "Developer mode:switch" }, shape)
         end)
 
