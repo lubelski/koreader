@@ -508,6 +508,18 @@ has no stock sort. Specs: `spec/unit/historystrip_spec.lua`.
 `tools/library-render.sh history-strip` (scenes in `tools/historystrip-render.lua`) draws
 the same scenes for History.
 
+`tools/library-render.sh foot-row` (scenes in `tools/footrow-render.lua`) draws All books,
+the grid, the Collections page and a made-up long list with Scroll bar, then opens Display
+from the book list's dots and chooses Foot row there, and draws them again with the foot
+row: the first, a middle and the last page, a button lit at the tap (grabbed by wrapping
+`UIManager.forceRePaint`), the rail's end, and a tap on the cut row. It prints, for each
+list, the rows a page, the row height and the room under the last whole row. The setting
+is `list_paging` (`ScrollList.PAGING_SETTING`); a screen opts in with the scroll list's
+`foot_row` and `cut_row` options, and `paint_row` gets a fifth argument, true for the cut
+row. The specs' screen is 600 x 800, shorter than the design (`px(724)` is 810 there), so
+a spec that needs the design's shape stubs `Screen.getHeight` with a value worked out
+before the stub (`px()` asks the screen its size): see `spec/unit/cutrow_spec.lua`.
+
 `tools/library-render.sh reader-taps` opens the "reading now" book, finds its page of
 contents links, draws the rails over it as a diagram (`02-the-rails-...`, made for the
 pull request, not a screen), follows a link and checks the way back. Specs with links

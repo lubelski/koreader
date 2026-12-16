@@ -18,6 +18,7 @@ local LibraryBookListScreen = require("ui/widget/librarybooklistscreen")
 local LibraryBooks = require("apps/filemanager/librarybooks")
 local LibraryHomeScreen = require("ui/widget/libraryhomescreen")
 local LibraryTopBar = require("ui/widget/librarytopbar")
+local ScrollList = require("ui/widget/scrolllist")
 local BookWait = require("ui/bookwait")
 local DesignTokens = require("ui/designtokens")
 local Device = require("device")
@@ -55,6 +56,9 @@ local VIEW_MENU = { design_w = 250, anchor_gap = 10 }
 -- both hang from the strip), and how far right of it a deeper layer steps, as there is
 -- no room to step left at the screen's left edge.
 local FILTER_MENU = { design_w = 230, anchor_gap = 10, sub_layer_step_right = 84 }
+
+-- Display's Lists row: each of its two cells wide enough for "Scroll bar" (design units).
+local LISTS_CELL_W = 76
 
 -- The book list's filter when there is none saved yet, as drawn.
 local DEFAULT_FILTER = "reading"
@@ -243,13 +247,54 @@ local FILE_BROWSER_TABS = {
 }
 
 --- The menu tree behind the dots: the file browser menu's tabs, then the ways out.
+-- Display opens with Lists, how the house lists turn their pages (`listsRow`).
 function FileManagerLibraryHome:menuItems()
     local menu = self.ui.menu
     if not menu.tab_item_table then menu:setUpdateItemTable() end
     local titles = {}
     for k, v in pairs(LayeredMenu.TAB_TITLES) do titles[k] = v end
     for k, v in pairs(FILE_BROWSER_TABS) do titles[k] = v end
-    return WaysOut.appendTo(LayeredMenu.itemsFromTabs(menu.tab_item_table, titles))
+    local items = LayeredMenu.itemsFromTabs(menu.tab_item_table, titles)
+    for _, tab in ipairs(menu.tab_item_table) do
+        if tab.id == "filemanager_settings" then
+            for _, item in ipairs(items) do
+                if item.sub_item_table == tab then
+                    -- A copy: the file browser's own menu keeps its tab as it was.
+                    local display = { self:listsRow() }
+                    for _, entry in ipairs(tab) do table.insert(display, entry) end
+                    item.sub_item_table = display
+                end
+            end
+        end
+    end
+    return WaysOut.appendTo(items)
+end
+
+--[[--
+The row that chooses how the house lists of rows turn their pages: "Scroll bar" (the
+default) or "Foot row" (@{ui.widget.scrolllist}). A row of two cells, as the View menu's
+Layout. A book list open behind the menu follows at once; other lists, as they are next
+built.
+]]
+function FileManagerLibraryHome:listsRow()
+    return {
+        text = _("Lists"),
+        row_kind = "cells",
+        separator = true,
+        cells = {
+            cell_w = LISTS_CELL_W,
+            choices = { { value = "scroll_bar", text = _("Scroll bar") }, { value = "foot_row", text = _("Foot row") } },
+            get = function() return ScrollList.footRowChosen() and "foot_row" or "scroll_bar" end,
+            set = function(value)
+                if value == "foot_row" then
+                    G_reader_settings:saveSetting(ScrollList.PAGING_SETTING, value)
+                else
+                    G_reader_settings:delSetting(ScrollList.PAGING_SETTING)
+                end
+                if self.list then self.list:pagingChanged() end
+            end,
+        },
+    }
 end
 
 function FileManagerLibraryHome:showMenu(anchor, screen)
