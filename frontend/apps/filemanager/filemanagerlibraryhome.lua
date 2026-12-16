@@ -286,6 +286,13 @@ function FileManagerLibraryHome:openRow(id)
         self:openOver(function() self.ui.collections:onShowCollList() end)
     elseif id == "history" then
         self:openOver(function() self.ui.history:onShowHist() end)
+    elseif id == "tools" then
+        -- If the page cannot be built, Home's dots' menu opens from the dots with the stock
+        -- Tools layer in it (`showToolsPage`).
+        self.menu_screen = self.screen
+        self.menu_anchor = self.screen and self.screen.top_bar.cells.dots
+        self.back_to_first_page = true
+        self:showToolsPage()
     elseif id == "settings" then
         -- If the page cannot be built, Home's dots' menu opens from the dots as it was
         -- before the page, with its Display and Settings layers (`showSettingsPage`).
@@ -301,6 +308,8 @@ local FILE_BROWSER_TABS = {
     filemanager_settings = _("Display"),
 }
 
+-- The file browser menu's tab that the Tools page holds (`showToolsPage`).
+local TOOLS_TAB = "tools"
 -- The row of Search's tab that the Settings page holds (its Lookup section).
 local SEARCH_SETTINGS = "search_settings"
 
@@ -329,20 +338,22 @@ The menu tree behind Home's dots, in this order, with no thick line anywhere in 
 
 1. Search (less its Settings, which are on the Settings page).
 2. Bookmark browser: More's row, moved up as it is.
-3. Tools.
-4. Help: More's row, moved up as it is.
-5. System, a layer: Sleep, USB storage, Update (and any row a plug-in adds to More),
+3. Help: More's row, moved up as it is.
+4. System, a layer: Sleep, USB storage, Update (and any row a plug-in adds to More),
    Restart KOReader, Exit KOReader, then Power off and Reboot the device (and
    Cervantes' start_bq) as More > Exit has them, each where the device has it.
 
 Every row is stock's own item, moved (a copy where its `separator` must change), or one
 of the ways out (@{ui.waysout}). Gone: Last book (the book at the top of Home), More
-(see `MORE_ROWS`), and Display and Settings, on the Settings page (@{ui.settingspage}),
-which Home's Settings row opens.
+(see `MORE_ROWS`), Display and Settings, on the Settings page (@{ui.settingspage}),
+which Home's Settings row opens, and Tools, on the Tools page, which Home's Tools row
+opens (`showToolsPage`).
 
 Once the Settings page has failed to show (`settings_failed`), or while
 `SettingsPage.fail_for_test` is set, Display (opening with Lists, `listsRow`) and the
-stock Settings layer come first again, and Search keeps its Settings.
+stock Settings layer come first again, and Search keeps its Settings. Once the Tools page
+has failed to show (`tools_failed`), or while `SettingsPage.fail_place_for_test` is set,
+the stock Tools layer is back after Bookmark browser.
 ]]
 function FileManagerLibraryHome:menuItems()
     local menu = self.ui.menu
@@ -351,7 +362,10 @@ function FileManagerLibraryHome:menuItems()
         SettingsPage.check()
         return true
     end)
-    return self:homeMenuItems(not page_ok)
+    local tools_ok = not self.tools_failed and UnifiedInterface.try("the Tools page", function()
+        return SettingsPage.checkPlace()
+    end)
+    return self:homeMenuItems(not page_ok, not tools_ok)
 end
 
 -- A copy of `item` with `separator` set as given: the file browser's own menu keeps its item.
@@ -362,8 +376,9 @@ local function moved(item, separator)
     return row
 end
 
---- See `menuItems`. `with_settings`: Display and the stock Settings layer come first.
-function FileManagerLibraryHome:homeMenuItems(with_settings)
+--- See `menuItems`. `with_settings`: Display and the stock Settings layer come first;
+-- `with_tools`: the stock Tools layer is there, after Bookmark browser.
+function FileManagerLibraryHome:homeMenuItems(with_settings, with_tools)
     local menu = self.ui.menu
     local titles = {}
     for k, v in pairs(LayeredMenu.TAB_TITLES) do titles[k] = v end
@@ -412,7 +427,7 @@ function FileManagerLibraryHome:homeMenuItems(with_settings)
     end
     local bookmarks = moreRow("bookmark_browser")
     if bookmarks then add(moved(bookmarks)) end
-    local tools = tabRow("tools")
+    local tools = with_tools and tabRow(TOOLS_TAB)
     if tools then
         tools.separator = nil
         add(tools)
@@ -452,6 +467,45 @@ function FileManagerLibraryHome:systemRow(more)
         end
     end
     return { text = _("System"), sub_item_table = rows }
+end
+
+--[[--
+The Tools page (@{ui.settingspage}, `showPlace`), opened by Home's Tools row: the file
+browser menu's Tools tab, one page over Home, big rows on its first page and full-width
+rows under it, in stock's order. A dots' menu still up closes first. If the page cannot
+be built, Home's dots' menu opens from the dots with the stock Tools layer in it
+(`tools_failed`, which `homeMenuItems` reads).
+]]
+function FileManagerLibraryHome:showToolsPage()
+    local screen, anchor = self.menu_screen or self.screen, self.menu_anchor
+    if self.layered_menu then self.layered_menu:closeAll() end
+    if self.tools_page then return end
+    local from_list = screen ~= nil and screen == self.list
+    UnifiedInterface.try("showing the Tools page", function()
+        self.tools_page = SettingsPage.showPlace{
+            ui = self.ui,
+            title = LayeredMenu.TAB_TITLES.tools,
+            lines = require("ui/toolslines"),
+            items = function()
+                local menu = self.ui.menu
+                if not menu.tab_item_table then menu:setUpdateItemTable() end
+                for _, tab in ipairs(menu.tab_item_table) do
+                    if tab.id == TOOLS_TAB then return tab end
+                end
+                return {}
+            end,
+            back_text = from_list and self.list.title or nil,
+            on_close = function()
+                self.tools_page = nil
+                self.stale = true
+            end,
+        }
+    end, function()
+        if self.tools_page and self.tools_page.page then UIManager:close(self.tools_page.page) end
+        self.tools_page = nil
+        self.tools_failed = true
+        if screen and UIManager:isWidgetShown(screen) then self:showMenu(anchor, screen) end
+    end)
 end
 
 --[[--

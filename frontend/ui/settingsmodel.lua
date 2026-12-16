@@ -190,6 +190,16 @@ function SettingsModel.new(menu, house)
     return self
 end
 
+--[[--
+A model with no sort, for a tree shown in stock's own order (the Tools page,
+@{ui.settingspage}): its pages hold every row stock gives them, and nothing is placed
+or left off. Only `describe`, `pageRows` and the walks (`reachableFrom`,
+`stockItemsUnder`) are of use on it.
+]]
+function SettingsModel.unsorted()
+    return setmetatable({ placed = {}, left_off = {}, known = {}, sections = {}, roots = {}, ids = {} }, SettingsModel)
+end
+
 -- Every stock item with a menu id, from the trees the page replaces, and the roots.
 function SettingsModel:index()
     self.ids = {}
@@ -426,7 +436,7 @@ tables stock holds (a row whose rows stock builds when it opens is reached with 
 Returns a list of `{ item, path }`; the groups the page dissolves (`SettingsSort.GROUPS`)
 are not themselves rows.
 ]]
-function SettingsModel:stockItems()
+function SettingsModel:stockItems(roots)
     local out = {}
     local function walk(item, path, depth, address)
         if depth > MAX_DEPTH then return end
@@ -441,16 +451,30 @@ function SettingsModel:stockItems()
             end
         end
     end
-    for _, root in ipairs(self.roots) do walk(root, root.id, 1, root.id) end
+    for _, root in ipairs(roots or self.roots) do walk(root, root.id or "", 1, root.id) end
     return out
+end
+
+--- Every stock item under `item` (a deeper item, or a pseudo-item `{ sub_item_table = tab }`),
+-- walked as `stockItems` walks the Settings trees.
+function SettingsModel:stockItemsUnder(item)
+    return self:stockItems({ item })
 end
 
 --- Every item the page reaches, walked as the page opens it: a set.
 function SettingsModel:reachable()
     local set = {}
-    local function walk(nodes, depth)
+    for _, section in ipairs(self.sections) do self:reachableFrom(section.rows, set) end
+    return set
+end
+
+--- Every item reached from `nodes` (a page's rows) and the pages they open: added to
+-- `set` (a new one if not given), which is returned.
+function SettingsModel:reachableFrom(nodes, set)
+    set = set or {}
+    local function walk(rows, depth)
         if depth > MAX_DEPTH then return end
-        for _, node in ipairs(nodes) do
+        for _, node in ipairs(rows) do
             if not set[node.item] then
                 set[node.item] = true
                 if SettingsModel.isDeeper(node.item) then
@@ -460,7 +484,7 @@ function SettingsModel:reachable()
             end
         end
     end
-    for _, section in ipairs(self.sections) do walk(section.rows, 1) end
+    walk(nodes, 1)
     return set
 end
 

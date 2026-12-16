@@ -86,7 +86,9 @@ never written to. The clock is held at 9:41 and the battery at 77%, so frames co
 
 The `home` set starts with Home's pages: the first, a swipe to the second (checking the
 bar does not change), the scroll control, Settings lit at the tap, the Settings page,
-and back on the first page; History is lit at the tap too (`shootAtTheTap` grabs the
+and back on the first page; then the second page again, Tools lit at the tap (`01h-`),
+the Tools page (`01i-`) and back on the first page (it prints what each page holds);
+History is lit at the tap too (`shootAtTheTap` grabs the
 screen as the lit row is sent). If `renders/home-before-this-change/` holds a master
 run's `01-home.png` and `02-home-dots-ways-out.png`, it writes `30-` and `31-`, master at
 the left.
@@ -122,13 +124,13 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   **The rows are one table, `LibraryHomeScreen.ROWS`**, in order; a row's `id` is what
   `FileManagerLibraryHome:openRow` opens. A block's places are from its own top
   (`D`), so a page is laid out by heights: at the Clara BW's size page 1 holds the book,
-  the recent books and four rows (651 of 659 units) and Settings is alone on page 2.
+  the recent books and four rows (651 of 659 units), and page 2 holds Tools and Settings.
   `rowRect(i)`, `nowRegion()` and `targets()` give only what is on the page on screen
   (nil otherwise). `cutBlock()` is the next page's first block, drawn cut at the foot
   where the room is at least `ScrollList.D.cut.min_room`; a tap on it turns the page.
   A row lights at the tap (`litRow`). `setContent(content, first_page)`: the library
   home asks for the first page when Home comes back from a place it opened
-  (`back_to_first_page`, set by `openOver` and the Settings row), not when a late cover
+  (`back_to_first_page`, set by `openOver` and the Tools and Settings rows), not when a late cover
   repaints it. Specs: `spec/unit/homescroll_spec.lua`.
 - Books for the library: `frontend/apps/filemanager/librarybooks.lua`. `recent()`, which the
   home reads for "reading now" and its recent covers, leaves out a book marked New: it
@@ -138,7 +140,9 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   reader's dots) keep them as one group.
 - Home's dots' menu (`FileManagerLibraryHome:menuItems`), with no thick line anywhere:
   Search (less its Settings), Bookmark browser and Help (More's own rows, copies without
-  their separators), Tools, then System. System (`systemRow`) holds Sleep, USB storage,
+  their separators), then System. Tools is Home's row (the Tools page); with the Tools
+  page failed (`tools_failed`, `SettingsPage.fail_place_for_test`) the stock Tools layer
+  is back after Bookmark browser. System (`systemRow`) holds Sleep, USB storage,
   Update (More's `ota_update`, then any row of More that `MORE_ROWS` does not name, a
   plug-in's), Restart KOReader, Exit KOReader, then More > Exit's Power off and Reboot
   the device (and Cervantes' `start_bq`), each only where stock builds it.
@@ -484,13 +488,34 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   `spec/unit/settingspage_spec.lua`, which also walks the stock trees, as the emulator
   and as a Clara BW (Device stubbed), to prove nothing is lost.
 
+- The Tools page: `SettingsPage.showPlace` (`frontend/ui/settingspage.lua`), opened by
+  Home's Tools row (`LibraryHomeScreen.ROWS`, after History and before Settings;
+  `FileManagerLibraryHome:openRow("tools")`, `showToolsPage`), in place of the dots'
+  Tools layers. One page of the file
+  browser menu's Tools tab, read afresh on every refresh, in stock's order with stock's
+  separators, as the Settings page's full-width rows and run the same way (`RowsPage`);
+  deeper rows open pages named for them, as far as stock nests. It needs no sort: its
+  model is `SettingsModel.unsorted()`, which places and leaves off nothing. A place is
+  any tab: pass `title` and `items` (a function returning the tab). Its first page is big
+  rows (`lines`, `RowsPage.paintBig`): 73 tall, eight to a screen, the tool's name and a
+  line in plain words under it, a chevron on every row, the same rule under each (stock's
+  separators are not drawn there); the pages under it keep the 52-unit rows. The lines
+  are one table, `frontend/ui/toolslines.lua`, keyed by the stock item's id; a tool with
+  no line (a plug-in's) shows its name alone. If it cannot be built
+  (`SettingsPage.fail_place_for_test`, or it throws at the tap: `tools_failed`), Home's
+  dots' menu opens from the dots with the stock Tools layer in it. Specs: the "Tools page" part of `spec/unit/settingspage_spec.lua`,
+  whose walk (`stockItemsUnder`, `reachableFrom`) proves nothing under Tools is lost.
+
 `tools/library-render.sh settings-page` (scenes in `tools/settingspage-render.lua`) draws
 Home's dots, the Settings page and its second screen, each section's page, a select at
 rest and opened (checking nothing outside its control and menu moves, and closing
 restores the page), the sleep screen's page and one two levels down, a box from a row,
 the Light row's light box, Library with the foot row, a made-up page of long labels and
 values, and the stock nested menu for the same setting (`21-`, side by side with the page
-in `30-`). It stubs the device as a Clara BW where the menus ask, and prints each section's
+in `30-`); then the Tools page (`40-`) and its second screen (`46-`), a row lit at the
+tap (`47-`), Reading statistics' page and one two levels down, More tools' page, a tool
+with no line (`48-`, in memory only), and the stock nested Tools layer beside the page
+(`44-`, `45-`). It stubs the device as a Clara BW where the menus ask, and prints each section's
 rows and counts to `checks.txt`.
 
 `tools/library-render.sh keyboard` (scenes in `tools/keyboard-render.lua`) types into a

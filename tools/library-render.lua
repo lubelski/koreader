@@ -219,6 +219,37 @@ sets.home = {
         say("back from Settings, Home is on its first page (want 1):", homeScreen():pageIndex())
         say("...as it first was (pixels changed, want 0):", diff(grabs["01-home"], grabs["01g-back-from-settings"]))
         pairWithBefore("30-home-before-and-after", "01-home")
+        -- To the second page again, for Tools.
+        homeScreen().list.first = 2
+        homeScreen():refresh(homeScreen().body_rect)
+    end,
+    function()
+        local screen = homeScreen()
+        local pages = {}
+        for k, page in ipairs(screen.pages) do
+            local names = {}
+            for i = page.first, page.last do
+                local block = screen.blocks[i]
+                table.insert(names, block.kind == "row" and block.row.text or block.kind)
+            end
+            pages[k] = "page " .. k .. ": " .. table.concat(names, ", ")
+        end
+        say("Home's pages hold:", table.concat(pages, "; "))
+        shootAtTheTap("01h-home-tools-lit-at-the-tap")
+        local tools
+        for i, row in ipairs(require("ui/widget/libraryhomescreen").ROWS) do
+            if row.id == "tools" then tools = i end
+        end
+        tapIn(screen:rowRect(tools))
+    end,
+    function()
+        shoot("01i-the-tools-page")
+        say("Tools opens the Tools page (want true):", home().tools_page ~= nil)
+        home().tools_page.page:goBack()
+    end,
+    function()
+        shoot("01j-back-from-tools", false)
+        say("back from Tools, Home is on its first page (want 1):", homeScreen():pageIndex())
         local screen = homeScreen()
         tapIn(screen.top_bar.cells.dots)
     end,

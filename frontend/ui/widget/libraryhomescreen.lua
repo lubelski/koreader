@@ -97,13 +97,14 @@ LibraryHomeScreen.D = D
 -- Home's title, on its bar; a book list that goes back to Home names it so.
 LibraryHomeScreen.TITLE = _("Home")
 
--- The rows that open places, in their order on Home. One row a line: a later place
--- (Tools) is one more line here, and `FileManagerLibraryHome:openRow` says what it opens.
+-- The rows that open places, in their order on Home. One row a line: a place is one line
+-- here, and `FileManagerLibraryHome:openRow` says what it opens.
 LibraryHomeScreen.ROWS = {
     { id = "all_books", text = _("All books") },
     { id = "collections", text = _("Collections") },
     { id = "folders", text = _("Files") },
     { id = "history", text = _("History") },
+    { id = "tools", text = _("Tools") },
     { id = "settings", text = _("Settings") },
 }
 

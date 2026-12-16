@@ -33,6 +33,7 @@ describe("Home's dots' menu", function()
 
     after_each(function()
         SettingsPage.fail_for_test = nil
+        SettingsPage.fail_place_for_test = nil
         local lh = fm.libraryhome
         if lh.layered_menu then lh.layered_menu:closeAll() end
         lh:close()
@@ -67,12 +68,12 @@ describe("Home's dots' menu", function()
 
     local function system(items) return named(items, "System").sub_item_table end
 
-    it("is Search, Bookmark browser, Tools, Help, System, with no thick line", function()
+    it("is Search, Bookmark browser, Help, System, with no thick line: Tools is Home's row", function()
         local items = fm.libraryhome:menuItems()
-        assert.are.same({ "Search", "Bookmark browser", "Tools", "Help", "System" }, texts(items))
+        assert.are.same({ "Search", "Bookmark browser", "Help", "System" }, texts(items))
         for _, item in ipairs(items) do assert.is_falsy(item.separator, item.text) end
-        -- Search, Tools, Help and System go deeper; Bookmark browser acts.
-        for _, k in ipairs({ 1, 3, 4, 5 }) do assert.is_not_nil(items[k].sub_item_table, items[k].text) end
+        -- Search, Help and System go deeper; Bookmark browser acts.
+        for _, k in ipairs({ 1, 3, 4 }) do assert.is_not_nil(items[k].sub_item_table, items[k].text) end
         assert.is_nil(named(items, "Sleep"))
     end)
 
@@ -122,8 +123,8 @@ describe("Home's dots' menu", function()
                 assert.are.equal(stock.keep_menu_open, row.keep_menu_open)
             end
         end
-        -- Tools and Search are the tabs themselves.
-        assert.are.equal(tab("tools"), named(items, "Tools").sub_item_table)
+        -- Tools is not here: it is Home's row, which opens the Tools page.
+        assert.is_nil(named(items, "Tools"))
     end)
 
     it("accounts for every row the menu and More held before", function()
@@ -132,7 +133,7 @@ describe("Home's dots' menu", function()
         -- The old menu's rows: the file browser menu's tabs, then the ways out.
         local tabs_now = {
             filemanager_settings = "the Settings page", setting = "the Settings page",
-            tools = "Tools", search = "Search", reader = "dropped: the book at the top of Home",
+            tools = "Home's Tools row: the Tools page", search = "Search", reader = "dropped: the book at the top of Home",
             main = "dropped: More, its rows below", plus_menu = "not a row",
         }
         for _, t in ipairs(fm.menu.tab_item_table) do
@@ -159,7 +160,7 @@ describe("Home's dots' menu", function()
             elseif e.id == "bookmark_browser" then
                 assert.are.equal(2, select(2, named(items, e.text)))
             elseif e.id == "help" then
-                assert.are.equal(4, select(2, named(items, e.text)))
+                assert.are.equal(3, select(2, named(items, e.text)))
             end
         end
         -- More > Exit: Sleep, Restart and Exit are the ways out's, in System; Power off,
@@ -209,8 +210,16 @@ describe("Home's dots' menu", function()
     it("puts Display and the stock Settings first again when the Settings page cannot be built", function()
         SettingsPage.fail_for_test = true
         local items = fm.libraryhome:menuItems()
-        assert.are.same({ "Display", "Settings", "Search", "Bookmark browser", "Tools", "Help", "System" }, texts(items))
+        assert.are.same({ "Display", "Settings", "Search", "Bookmark browser", "Help", "System" }, texts(items))
         assert.are.equal("Lists", items[1].sub_item_table[1].text)
+    end)
+
+    it("puts the stock Tools layer back after Bookmark browser when the Tools page cannot be built", function()
+        SettingsPage.fail_place_for_test = true
+        local items = fm.libraryhome:menuItems()
+        assert.are.same({ "Search", "Bookmark browser", "Tools", "Help", "System" }, texts(items))
+        assert.are.equal(tab("tools"), named(items, "Tools").sub_item_table)
+        assert.is_falsy(named(items, "Tools").separator)
     end)
 
     it("opens from Home's dots with System as a layer", function()

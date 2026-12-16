@@ -67,11 +67,11 @@ describe("Home's body", function()
     end
 
     describe("its rows", function()
-        it("are one table of five, in order: All books, Collections, Files, History, Settings", function()
+        it("are one table of six, in order: All books, Collections, Files, History, Tools, Settings", function()
             local ids, texts = {}, {}
             for i, row in ipairs(LibraryHomeScreen.ROWS) do ids[i], texts[i] = row.id, row.text end
-            assert.are.same({ "all_books", "collections", "folders", "history", "settings" }, ids)
-            assert.are.same({ "All books", "Collections", "Files", "History", "Settings" }, texts)
+            assert.are.same({ "all_books", "collections", "folders", "history", "tools", "settings" }, ids)
+            assert.are.same({ "All books", "Collections", "Files", "History", "Tools", "Settings" }, texts)
         end)
 
         it("are all the same kind of row: Settings has nothing the others have not", function()
@@ -98,7 +98,7 @@ describe("Home's body", function()
             local bb = Blitbuffer.new(Screen:getWidth(), 4 * Screen:getHeight())
             bb:fill(Blitbuffer.COLOR_WHITE)
             screen:paintPage(bb, 1)
-            local history, settings = screen:rowRect(4), screen:rowRect(5)
+            local history, settings = screen:rowRect(4), screen:rowRect(6)
             -- The rule above each, and the chevron's column, match.
             local function inkAt(x, y) return bb:getPixel(x, y):getColor8().a < 0x80 end
             local rule_x = px(300)
@@ -121,9 +121,9 @@ describe("Home's body", function()
     end)
 
     describe("its pages", function()
-        it("hold, at the design's size (659 units under the bar), the book, the recent books and four rows, then Settings", function()
+        it("hold, at the design's size (659 units under the bar), the book, the recent books and four rows, then Tools and Settings", function()
             local pages = LibraryHomeScreen.paginate(LibraryHomeScreen.blocks(), px(659))
-            assert.are.same({ { first = 1, last = 6 }, { first = 7, last = 7 } }, pages)
+            assert.are.same({ { first = 1, last = 6 }, { first = 7, last = 8 } }, pages)
         end)
 
         it("each hold whole blocks, as many as fit under the bar, every block once and in order", function()
@@ -217,7 +217,7 @@ describe("Home's body", function()
             screen:repage(1)
             local cut = screen:cutBlock()
             assert.is_not_nil(cut)
-            assert.are.equal("settings", cut.block.row.id)
+            assert.are.equal("tools", cut.block.row.id)
             -- A tap on it turns the page.
             screen:tapBody(middle(cut.rect))
             assert.are.equal(2, screen:pageIndex())

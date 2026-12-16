@@ -125,13 +125,14 @@ describe("Library home", function()
         assert.is_nil(screen.top_bar.active.light)
     end)
 
-    it("puts the ways out in System's layer, with no Settings row", function()
+    it("puts the ways out in System's layer, with no Settings or Tools row: both are Home's", function()
         UnifiedInterface.setEnabled(true)
         local fm = startFileBrowser()
         local items = fm.libraryhome:menuItems()
         local system
         for _, item in ipairs(items) do
             assert.are_not.equal("Settings", item.text)
+            assert.are_not.equal("Tools", item.text)
             if item.text == "System" then system = item.sub_item_table end
         end
         assert.is_not_nil(system)
