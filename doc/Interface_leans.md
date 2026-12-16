@@ -191,11 +191,10 @@ A shadow is 10 screen pixels deep on the Clara BW.
 
 Trials are in the developer menu, built to be taken out again. The first three come
 from one observation: when a menu opens over a page, the part of the page it will
-cover goes dark
-first, and then the menu appears. A menu's rectangle holds grey (soft edges on its
-letters, grey values, the page under its shadow), which the panel draws the slow way.
-But the 1-bit menu below, with no grey at all, goes dark first too, so grey is not the
-whole cause.
+cover goes dark first, and then the menu appears. A menu's rectangle holds grey (soft
+edges on its letters, grey values, the page under its shadow), which the panel draws
+the slow way. But the 1-bit menu below, with no grey at all, goes dark first too, so
+grey is not the whole cause.
 
 - **Menu drawing.** Six ways to ask the screen for a menu, each changing one thing: as
   now; the fast way (DU); a 16 grey way made not to flash (GL16), on the Clara BW's
