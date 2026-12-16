@@ -165,6 +165,7 @@ SettingsSort.PLACES = {
     { "file_ext_assoc", "device" },
     { "screen_timeout", "device" },
     { "ignore_battery_optimizations", "device" },
+    { "unified_interface_developer_mode", "device" },
 }
 
 --[[--
@@ -172,7 +173,6 @@ What is left off the page, each with its reason: `{ address, reason }`. Everythi
 a left-off item is left off with it, except what `PLACES` names elsewhere.
 ]]
 SettingsSort.LEFT_OFF = {
-    { "unified_interface_developer_mode", "Developer mode keeps its own way in: the DEV mark, and the reader's own menus." },
     { "start_with", "Does nothing with the new interface on: Home always opens." },
     { "filemanager_display_mode", "The stock file browser's display modes, and History's and Collections' (the house lists do not use them)." },
     { "filebrowser_settings > Classic mode settings", "The stock file browser's own looks: it acts on the stock file browser only." },
@@ -287,6 +287,7 @@ SettingsSort.DEFAULTS = {
     ["device_status_alarm > Battery level"] = { "device_status_battery_alarm", false },
     ["device_status_alarm > High memory usage"] = { "device_status_memory_alarm", false },
     ["device_status_alarm > Automatic restart"] = { "device_status_memory_auto_restart", false },
+    ["unified_interface_developer_mode"] = { "developer_mode", false },
 }
 
 --[[--

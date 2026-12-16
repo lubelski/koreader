@@ -701,9 +701,8 @@ release's Lua, add a detached worktree at the tag, copy the plugin in, and run
 
 One switch, "Developer mode" (setting `developer_mode`, off by default), sits after the
 new interface's switch at the end of the Settings tab, in the old menus and the reader's
-dots. The Settings page that Home's dots open leaves it off (`frontend/ui/settingssort.lua`,
-`LEFT_OFF`): with the new interface on, turn it on from a book's dots, Settings. It is for
-working on the device from a computer; leave it off for reading. The
+dots, and is the last row of the Settings page's Device section with the new interface
+on. It is for working on the device from a computer; leave it off for reading. The
 code is `frontend/ui/developermode.lua`, registered as a module in the file browser and
 the reader. When it is on:
 

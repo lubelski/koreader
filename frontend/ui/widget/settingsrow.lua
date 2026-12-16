@@ -118,11 +118,17 @@ local function selectChevron()
     return cx, cx - half
 end
 
--- The value's face and widget, cut to `max_w`; in ink on an open control's dots.
+--- The colour of a row's value: the values' grey, the disabled grey, or ink on an open
+-- select's dots (so it reads there; only its colour changes, nothing moves).
+function SettingsRow.valueColour(row, open)
+    if open then return colour.ink end
+    return row.enabled and colour.value or colour.disabled
+end
+
+-- The value's widget, cut to `max_w`.
 local function valueWidget(row, max_w, open)
-    local ink = row.enabled and colour.value or colour.disabled
-    if open then ink = colour.ink end
-    return LibraryPieces.text(row.value, face(font.italic, D.value_size), ink, math.max(px(D.value_size), max_w))
+    return LibraryPieces.text(row.value, face(font.italic, D.value_size), SettingsRow.valueColour(row, open),
+        math.max(px(D.value_size), max_w))
 end
 
 -- The most a value may take: half the room between the label's start and the mark.

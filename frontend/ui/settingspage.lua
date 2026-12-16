@@ -329,6 +329,7 @@ function RowsPage:openSelect(i)
     local menu = LayeredMenu:new{
         title = row.label,
         untitled = true,
+        below_if_room = true,
         item_table = choiceItems(row.choices, menu_ref),
         design_w = s.design_w,
         anchor = control,

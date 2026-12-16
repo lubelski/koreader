@@ -217,7 +217,7 @@ describe("Settings page", function()
                 android_back_button = true, external_keyboard = true, color_rendering = true,
                 network_powersave = true, network_wifi = true, network_proxy = true, network_restore = true,
                 network_info = true, network_before_wifi_action = true, network_after_wifi_action = true,
-                network_dismiss_scan = true, unified_interface_developer_mode = true,
+                network_dismiss_scan = true,
             }
             local missing = {}
             local function check(address)
@@ -316,6 +316,17 @@ describe("Settings page", function()
             fm.menu.tab_item_table = nil
         end)
 
+        it("ends Device with Developer mode, the way to turn it on", function()
+            local fm = startHome()
+            local model = SettingsModel.new(fm.menu, fm.libraryhome:houseRows())
+            local rows = model:section("device").rows
+            assert.are.equal("unified_interface_developer_mode", rows[#rows].address)
+            assert.are.equal("switch", SettingsModel.describe(rows[#rows].item).kind)
+            for _, left in ipairs(SettingsSort.LEFT_OFF) do
+                assert.are_not.equal("unified_interface_developer_mode", left[1])
+            end
+        end)
+
         it("leaves off what the sort leaves off, each with its reason", function()
             local fm = startHome()
             local model = SettingsModel.new(fm.menu, fm.libraryhome:houseRows())
@@ -388,8 +399,15 @@ describe("Settings page", function()
             assert.are.equal(menu, topWidget())
             assert.is_true(menu.layers[1].untitled)
             assert.are.equal(3, #menu.layers[1].item_table)
-            -- Hung from the open control at the row's right end.
-            assert.are.same(SettingsRow.selectRect(row, reading.list:rowRect(i)), menu.anchor)
+            -- Hung from the open control at the row's right end, under it where it fits.
+            local control = SettingsRow.selectRect(row, reading.list:rowRect(i))
+            assert.are.same(control, menu.anchor)
+            local layer = menu.layers[1]
+            if control.y + control.h + px(SettingsPage.D.select_menu.anchor_gap) + layer.h
+                    <= menu.bounds.y + menu.bounds.h then
+                assert.are.equal("up", layer.caret.direction)
+                assert.is_true(layer.y >= control.y + control.h)
+            end
             local always
             for k, item in ipairs(menu.layers[1].item_table) do
                 if item.text == "Always" then always = k end
@@ -397,9 +415,28 @@ describe("Settings page", function()
             local rect = menu.layers[1]:rowRect(always)
             menu:onTap(nil, { pos = Geom:new{ x = rect.x + 10, y = rect.y + 10, w = 0, h = 0 } })
             assert.are.equal("always", G_reader_settings:readSetting("back_to_exit"))
+            -- Open, its value is in ink; at rest, in the values' grey.
+            local colour = require("ui/designtokens").colour
+            assert.are.equal(colour.ink, SettingsRow.valueColour(row, true))
+            assert.are.equal(colour.value, SettingsRow.valueColour(row, false))
             assert.is_nil(reading.select_menu)
             assert.are.equal(reading.page, topWidget())
             assert.are.equal("Always", reading.rows[i].value)
+        end)
+
+        it("a select's list hangs below its value where it fits, and above only where it does not", function()
+            local LayeredMenu = require("ui/widget/layeredmenu")
+            local bounds = Geom:new{ x = 0, y = px(80), w = px(536), h = px(600) }
+            local height = px(126)
+            -- Two thirds down, with room under it: below, though the old rule put it above.
+            local low = Geom:new{ x = px(400), y = px(440), w = px(100), h = px(30) }
+            local _, y, _, caret = LayeredMenu.placeFirstLayer(low, px(230), height, bounds, 10, true)
+            assert.are.equal("up", caret.direction)
+            assert.is_true(y >= low.y + low.h)
+            assert.are.equal("down", select(4, LayeredMenu.placeFirstLayer(low, px(230), height, bounds, 10)).direction)
+            -- At the foot, with no room under it: above.
+            local foot = Geom:new{ x = px(400), y = px(640), w = px(100), h = px(30) }
+            assert.are.equal("down", select(4, LayeredMenu.placeFirstLayer(foot, px(230), height, bounds, 10, true)).direction)
         end)
 
         it("a select opens with nothing moving: only its control changes on the page", function()
