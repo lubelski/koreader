@@ -4,7 +4,7 @@ is (a meter and a percentage) or "New". One screen for All books, History and a
 collection's books: which books, in what order and under what title is the source's
 (@{apps.filemanager.librarybooksources}); a book in History whose file is gone says
 "Not on device" where the meter would be. Words across the top filter
-by status: Reading, New, On hold, Finished, All. The chosen one has an ink bar under
+by status: All, Reading, New, On hold, Finished. The chosen one has an ink bar under
 it; every word keeps its face and place whatever is chosen, so a change of filter
 moves only the bar. After them, a small chevron opens the collections
 (@{ui.widget.collectionfiltermenu}): a collection is a filter too, and once chosen its
@@ -96,10 +96,10 @@ local D = {
     },
 }
 
--- The filters, in the order they read across the top, named as the rest of the
--- library names a group of books by status.
+-- The filters, in the order they read across the top, All first, named as the rest
+-- of the library names a group of books by status.
 local FILTERS = {}
-for i, id in ipairs({ "reading", "new", "abandoned", "complete", "all" }) do
+for i, id in ipairs({ "all", "reading", "new", "abandoned", "complete" }) do
     FILTERS[i] = { id = id, text = BookList.getBookStatusString(id) }
 end
 
