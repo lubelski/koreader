@@ -124,8 +124,10 @@ describe("Library book list sources: History and a collection's books", function
             assert.are.equal("History", list.top_bar.title)
             assert.are.equal("all", list.filter)
             assert.are.same({ file("juliet.epub"), file("2col.pdf"), file("leaves.epub") }, titles(list))
-            -- The same strip: the five status words, and the collections behind the chevron.
-            assert.are.equal(#LibraryBookListScreen.FILTERS, #list.filter_words)
+            -- The funnel's strip, as a collection's: no status words and no chevron.
+            assert.are.equal("funnel", list.strip)
+            assert.are.equal(0, #list.filter_words)
+            assert.is_nil(list.chevron)
         end)
 
         it("puts a book that is opened at the top", function()
