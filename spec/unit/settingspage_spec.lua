@@ -627,10 +627,68 @@ describe("Settings page", function()
             assert.are.equal(tools.page, topWidget())
             assert.are.equal("Tools", tools.page.title)
             assert.is_true(tools.page.back_home)
-            assert.are.equal(px(52), tools.rows_page.list.row_h)
             tools.page:goBack()
             assert.is_nil(fm.libraryhome.tools_page)
             assert.are.equal(fm.libraryhome.screen, topWidget())
+        end)
+
+        it("has big rows on its first page, 73 tall, eight to a screen, and a second screen", function()
+            local fm = startHome()
+            local tools = openTools(fm)
+            local list = tools.rows_page.list
+            assert.are.equal(px(73), list.row_h)
+            assert.are.equal(8, list.per_page)
+            assert.is_nil(list.options.cut_row)
+            local n = #toolsTab(fm)
+            assert.is_true(n > 8)
+            list:turn(1)
+            assert.are.equal(9, list.first)
+            assert.are.equal(n - 8, math.min(n, list.first + list.per_page - 1) - list.first + 1)
+        end)
+
+        it("gives each of the twelve tools its line, kept by the stock item's id", function()
+            local lines = require("ui/toolslines")
+            local ids = { "read_timer", "calibre", "exporter", "statistics", "cloudstorage", "move_to_archive",
+                "wallabag", "news_downloader", "text_editor", "profiles", "qrclipboard", "more_tools" }
+            for _, id in ipairs(ids) do
+                assert.is_truthy(type(lines[id]) == "string" and #lines[id] > 0, id)
+            end
+            local fm = startHome()
+            local tools = openTools(fm)
+            -- Every tool this build has is one of the twelve, and its row's item carries the id.
+            for _, row in ipairs(tools.rows_page.rows) do
+                assert.is_not_nil(lines[row.item.id], row.label)
+            end
+        end)
+
+        it("draws a tool with no line as its name alone, on the row's middle", function()
+            local Blitbuffer = require("ffi/blitbuffer")
+            local RowsPage = SettingsPage.RowsPage
+            local h, w = px(73), Device.screen:getWidth()
+            -- The rows of ink inside the text column (left of the chevron, above the rule).
+            local function inkRows(line_text)
+                local bb = Blitbuffer.new(w, h, Blitbuffer.TYPE_BB8)
+                bb:fill(Blitbuffer.COLOR_WHITE)
+                RowsPage.paintBig(bb, { label = "A plug-in's tool", enabled = true, item = {} },
+                    Geom:new{ x = 0, y = 0, w = w, h = h }, false, line_text)
+                local top, bottom
+                for y = 0, h - 3 do
+                    for x = px(20), px(400) do
+                        if bb:getPixel(x, y):getColor8().a < 0x80 then
+                            top = top or y
+                            bottom = y
+                            break
+                        end
+                    end
+                end
+                bb:free()
+                return top, bottom
+            end
+            local top, bottom = inkRows(nil)
+            assert.is_true(math.abs((top + bottom) / 2 - h / 2) <= px(4))
+            local top2, bottom2 = inkRows("A line under it")
+            assert.is_true(top2 < top)
+            assert.is_true(bottom2 > bottom)
         end)
 
         it("holds the Tools tab's entries, in stock's order, with stock's separators", function()
@@ -711,11 +769,16 @@ describe("Settings page", function()
             for i, row in ipairs(page.rows) do
                 if row.label == "More tools" then more = i end
             end
+            -- More tools is on the first page's second screen.
+            page.list:goToRow(more)
             tapRow(page, more)
             local first = page.child
             assert.are.equal(first.page, topWidget())
             assert.are.equal("More tools", first.page.title)
             assert.are.equal("Tools", first.page.back_text)
+            -- The pages under the first keep the usual full-width rows.
+            assert.are.equal(px(52), first.list.row_h)
+            assert.is_nil(first.big)
             local deeper
             for i, row in ipairs(first.rows) do
                 if row.kind == "deeper" and not deeper then deeper = i end

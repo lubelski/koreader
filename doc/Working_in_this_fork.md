@@ -454,7 +454,12 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   separators, as the Settings page's full-width rows and run the same way (`RowsPage`);
   deeper rows open pages named for them, as far as stock nests. It needs no sort: its
   model is `SettingsModel.unsorted()`, which places and leaves off nothing. A place is
-  any tab: pass `title` and `items` (a function returning the tab). If it cannot be built
+  any tab: pass `title` and `items` (a function returning the tab). Its first page is big
+  rows (`lines`, `RowsPage.paintBig`): 73 tall, eight to a screen, the tool's name and a
+  line in plain words under it, a chevron on every row, the same rule under each (stock's
+  separators are not drawn there); the pages under it keep the 52-unit rows. The lines
+  are one table, `frontend/ui/toolslines.lua`, keyed by the stock item's id; a tool with
+  no line (a plug-in's) shows its name alone. If it cannot be built
   (`SettingsPage.fail_place_for_test`, or it throws at the tap: `tools_failed`), Tools
   keeps its layers. Specs: the "Tools page" part of `spec/unit/settingspage_spec.lua`,
   whose walk (`stockItemsUnder`, `reachableFrom`) proves nothing under Tools is lost.
@@ -465,8 +470,10 @@ rest and opened (checking nothing outside its control and menu moves, and closin
 restores the page), the sleep screen's page and one two levels down, a box from a row,
 the Light row's light box, Library with the foot row, a made-up page of long labels and
 values, and the stock nested menu for the same setting (`21-`, side by side with the page
-in `30-`); then the Tools page (`40-`), Reading statistics' page and one two levels down,
-More tools' page, and the stock nested Tools layer beside the page (`44-`, `45-`). It stubs the device as a Clara BW where the menus ask, and prints each section's
+in `30-`); then the Tools page (`40-`) and its second screen (`46-`), a row lit at the
+tap (`47-`), Reading statistics' page and one two levels down, More tools' page, a tool
+with no line (`48-`, in memory only), and the stock nested Tools layer beside the page
+(`44-`, `45-`). It stubs the device as a Clara BW where the menus ask, and prints each section's
 rows and counts to `checks.txt`.
 
 `tools/library-render.sh keyboard` (scenes in `tools/keyboard-render.lua`) types into a

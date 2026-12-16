@@ -3,8 +3,9 @@
 -- pages, a select at rest and opened, a deeper page (the sleep screen) and one two levels
 -- down, a box opened from a row, a section with the foot row chosen for lists, a made-up
 -- page with a long label and a long value, and the stock nested menu beside the page for
--- the same setting; then the Tools page, Reading statistics' page and one two levels
--- down, More tools' page, and the stock nested Tools layer beside the page. Run by
+-- the same setting; then the Tools page (big rows) and its second screen, a row lit at
+-- the tap, Reading statistics' page and one two levels down, More tools' page, a tool
+-- with no line, and the stock nested Tools layer beside the page. Run by
 -- `tools/library-render.sh settings-page <library template>` as a user patch; do not load
 -- it on a device.
 --
@@ -411,7 +412,24 @@ for _, step in ipairs({
     function() toolsPage().page:goBack() end,
     function()
         local page = toolsPage()
+        local i = toolsRow(page, "More tools")
+        page.list:goToRow(i)
+        page.list:refreshAll()
+    end,
+    function()
+        shoot("46-tools-page-second-screen")
+        local page = toolsPage()
+        say("the Tools page's second screen: rows", page.list.first, "to", #page.rows, "of", #page.rows,
+            "row", page.list.row_h, "px,", page.list.per_page, "a screen")
+        -- More tools, grabbing the frame the tap lights before its page is built.
+        local force = UIManager.forceRePaint
+        UIManager.forceRePaint = function(...)
+            force(...)
+            shoot("47-tools-row-lit-at-the-tap")
+            UIManager.forceRePaint = force
+        end
         tapRow(page, toolsRow(page, "More tools"))
+        UIManager.forceRePaint = force
     end,
     function()
         shoot("43-tools-more-tools")
@@ -423,6 +441,23 @@ for _, step in ipairs({
     end,
     function()
         toolsPage().page:goBack()
+    end,
+    -- A tool with no line (a plug-in's own, made in memory only): its name alone.
+    function()
+        local tab
+        for _, t in ipairs(FM().menu.tab_item_table) do
+            if t.id == "tools" then tab = t end
+        end
+        table.insert(tab, 1, { text = "A plug-in's own tool", callback = function() end })
+        tapIn(homeScreen().top_bar.cells.dots)
+    end,
+    function() tapIn(menuRow("Tools")) end,
+    function()
+        shoot("48-tools-a-tool-with-no-line")
+        toolsPage().page:goBack()
+        for _, t in ipairs(FM().menu.tab_item_table) do
+            if t.id == "tools" then table.remove(t, 1) end
+        end
     end,
     -- The stock nested Tools layer: Home's dots as they were before the page.
     function()

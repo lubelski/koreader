@@ -378,6 +378,7 @@ function FileManagerLibraryHome:showToolsPage()
         self.tools_page = SettingsPage.showPlace{
             ui = self.ui,
             title = LayeredMenu.TAB_TITLES.tools,
+            lines = require("ui/toolslines"),
             items = function()
                 local menu = self.ui.menu
                 if not menu.tab_item_table then menu:setUpdateItemTable() end

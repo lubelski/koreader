@@ -59,6 +59,11 @@ local D = {
     -- caret spans it), and the margin it keeps from the screen's edges.
     select_menu = { design_w = 230, anchor_gap = 10, edge = 20 },
     light_gap = 6,
+    -- A place's first page (the Tools page): a big row a tool, eight to a screen, its name
+    -- and, under it, a line in plain words; y from the row's top.
+    big = { h = 73, per_page = 8, x = 20, right = 516,
+            name_size = 17, name_baseline = 33, line_size = 13, line_baseline = 53, alone_baseline = 42,
+            chevron = { size = 18, box = 12 }, gap = 12 },
 }
 
 local SettingsPage = {
@@ -97,7 +102,7 @@ on every refresh), `on_back`.
 function RowsPage.new(o)
     local self = setmetatable(o, RowsPage)
     self:readRows()
-    self.list = ScrollList.new(self.rows, function(i, pos) self:tapRow(i, pos) end, {
+    local options = {
         row_h = SettingsRow.height(),
         top_pad = 0,
         paint_row = function(bb, row, rect, i, cut)
@@ -107,7 +112,17 @@ function RowsPage.new(o)
         cut_row = 1,
         foot_row = ScrollList.footRowChosen(),
         row_keeps = function(pos) return self:endControlAt(pos) end,
-    })
+    }
+    if self.big then
+        -- Big rows (`big = { lines }`): eight to a screen, as drawn, with white under them.
+        options.row_h = px(D.big.h)
+        options.per_page = D.big.per_page
+        options.cut_row = nil
+        options.paint_row = function(bb, row, rect, i, cut)
+            RowsPage.paintBig(bb, row, rect, not cut and self.lit == i, self.big.lines[row.item.id])
+        end
+    end
+    self.list = ScrollList.new(self.rows, function(i, pos) self:tapRow(i, pos) end, options)
     -- The stand-in for the menu a stock callback is handed (`touchmenu_instance`).
     local page_self = self
     self.touchmenu = {
@@ -148,6 +163,35 @@ function RowsPage:readRows()
     self.touchmenu_items = {}
     for i, row in ipairs(rows) do self.touchmenu_items[i] = row.item end
     if self.touchmenu then self.touchmenu.item_table = self.touchmenu_items end
+end
+
+--[[--
+Paint a big row of a place's first page: the tool's name, large and bold, and `line`
+under it in grey, or the name alone on the row's middle; a chevron at the right, for
+every row (each opens something); the same light rule under every row (stock's
+separators are not drawn here).
+]]
+function RowsPage.paintBig(bb, row, rect, lit, line_text)
+    local b = D.big
+    local x, right = px(b.x), px(b.right)
+    if lit then DesignTokens.paintActiveFill(bb, rect.x, rect.y, px(SettingsRow.D.fill_right) - rect.x, rect.h) end
+    local ink = row.enabled and colour.ink or colour.disabled
+    local chevron = LibraryPieces.text("›", face(font.regular, b.chevron.size), ink)
+    local box = px(b.chevron.box)
+    chevron:paintTo(bb, right - box + math.floor((box - chevron:getWidth()) / 2),
+        rect.y + math.floor((rect.h - chevron:getSize().h) / 2))
+    chevron:free()
+    local room = math.max(px(b.name_size), right - box - px(b.gap) - x)
+    local name = LibraryPieces.text(row.label or "", face(font.bold, b.name_size), ink, room)
+    LibraryPieces.paintAtBaseline(bb, name, x, rect.y + px(line_text and b.name_baseline or b.alone_baseline))
+    name:free()
+    if line_text then
+        local words = LibraryPieces.text(line_text, face(font.regular, b.line_size),
+            row.enabled and colour.value or colour.disabled, room)
+        LibraryPieces.paintAtBaseline(bb, words, x, rect.y + px(b.line_baseline))
+        words:free()
+    end
+    DesignTokens.paintLightRule(bb, x, rect.y + rect.h - line(1), right - x, line(1))
 end
 
 -- Whether a touch at `pos` falls on a row with a control at its right end.
@@ -241,7 +285,9 @@ function RowsPage:tapRow(i, pos)
         end
         return
     end
-    if kind == "select" then return self:openSelect(i) end
+    -- A big row opens a page for whatever goes deeper, a short choice too.
+    if kind == "select" and not self.big then return self:openSelect(i) end
+    if kind == "select" then return self:openDeeper(i) end
     if kind == "deeper" or kind == "choices" then return self:openDeeper(i) end
     local house = row.node.address and SettingsPage.HOUSE_OPENS[row.node.address]
     if house then
@@ -512,7 +558,10 @@ sections, hints or counts (the Tools page). Its rows run as a section's do, and 
 that goes deeper opens a page named for it with the place's title small above; pages
 nest as far as stock's menus do. `o`: `ui`, `title`, `items` (a function returning the
 tab's item table, read again on every refresh, so a row a plug-in adds shows),
-`back_text` and `back_home` (Home by default), `on_close`. Throws if it cannot be built.
+`back_text` and `back_home` (Home by default), `on_close`, and optionally `lines` (by a
+stock item's id, the line under its name): the first page's rows are then big rows,
+eight to a screen (`RowsPage.paintBig`); the pages under it keep the usual rows. Throws
+if it cannot be built.
 Returns the page's state; its page of rows is `rows_page`.
 ]]
 function SettingsPage.showPlace(o)
@@ -526,6 +575,7 @@ function SettingsPage.showPlace(o)
         title = o.title,
         back_text = o.back_text or "",
         back_home = back_home,
+        big = o.lines and { lines = o.lines } or nil,
         nodes = function()
             local nodes = {}
             for _, item in ipairs(o.items()) do
