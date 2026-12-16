@@ -520,6 +520,23 @@ changes while the page re-renders under it), opens Size's door and steps it (che
 that outside the door's layer only the Size row changes in the menu), opens the
 other sliders' doors, and opens each of the two doors at the foot.
 
+- The layout mark: `frontend/ui/layoutmark.lua`. Stock's partial rerendering
+  (`readerrolling.lua`, `RENDERING_STATE`, `_stepRerenderingAutomation`) marks its four
+  steps with an icon in the page's corner (`readerflipping.lua`). With the new interface
+  on, `ReaderFlipping:showsRenderingState()` is false, so `cornerWidget()` gives none of
+  those four icons (the corner's other marks stay), and on a step ReaderRolling sends
+  `RenderingStateChanged` in place of its corner refresh; the bars module asks the bars to
+  refresh the mark's cell alone (`refreshLayoutMark`). The bars draw the step's stock icon
+  at the sun's size in `cells.layout` (`layoutMarkCell()`: DEV's cell, or one cell right of
+  it while DEV shows; worked out again at each paint and hit, since DEV comes and goes), and
+  a tap opens `LayoutMark.box(state)` through `openOver`. Stock steps on only while
+  `UIManager:getTopmostVisibleWidget()` is the reader, and the bars and any box are
+  windows: with the bars up the layout stays at "only this chapter", and a ready book waits
+  for them to close before it reloads. A `ModalBox` now takes `pass_outside_tap(pos)` as a
+  layered menu does (handed a tap on the shade after the box closes), so a box opened
+  from the bars goes back to the book in one tap. Specs: `spec/unit/layoutmark_spec.lua`
+  (it sets `rolling.rendering_state` by hand, and calls `_stepRerenderingAutomation` with
+  the ready step, which starts no background process).
 - Files: `frontend/apps/filemanager/filespage.lua`, a `PageScreen` (`covers_fullscreen`)
   over the stock file browser, opened by Home's Files row (`FileManagerLibraryHome:showFiles`).
   The stock `file_chooser` stays the model: the page reads its `item_table`, moves with its
@@ -542,6 +559,16 @@ a folder, a folder with a file KOReader cannot open, an empty folder, a long pat
 and a folder's dots, the page's dots, and choosing a folder; `30-` is the stock browser beside
 Files. The script shows the copy's folder as `/mnt/onboard` (`FilesListing.pathText`), so no
 local path reaches a render. Folders and the plain file are made in the copy only.
+
+`tools/library-render.sh layout-mark` (scenes in `tools/layoutmark-render.lua`) opens the
+"reading now" book and, with the step set by hand so frames hold still, draws the page with
+the bars down (no mark) beside stock's corner icon, the bars in each step with developer
+mode off and on (`strip-...` stacks their top bars at 2x), the mark lit at the tap, and the
+box in two steps; checks that each step changes only the mark's cell and DEV's pixels not
+at all. Then it changes the font size for real with the bars up and logs each second's step
+and top window until the book reloads: the layout holds while any window (the bars, a box)
+is over the reader. A box left open by a failed step holds it too, and the log then shows
+no progress.
 
 `tools/library-render.sh contents` opens the "reading now" book's contents page from
 the bars, scrolls it to the top, shows the scroll control, pages down, and taps an

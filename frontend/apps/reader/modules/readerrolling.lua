@@ -1894,8 +1894,13 @@ function ReaderRolling:setupRerenderingAutomation()
         end
         if self.rendering_state ~= prev_state then
             logger.dbg("_stepRerenderingAutomation", prev_state, ">", self.rendering_state)
-            -- Have ReaderView redraw and refresh ReaderFlipping and our state icon, avoiding flashes
-            UIManager:setDirty(self.view.dialog, "ui", self.view.flipping:getRefreshRegion())
+            if self.view.flipping:showsRenderingState() then
+                -- Have ReaderView redraw and refresh ReaderFlipping and our state icon, avoiding flashes
+                UIManager:setDirty(self.view.dialog, "ui", self.view.flipping:getRefreshRegion())
+            else
+                -- The new interface shows the state in the reading bars, not on the page (ui/layoutmark)
+                self.ui:handleEvent(Event:new("RenderingStateChanged", self.rendering_state))
+            end
         end
         if reschedule then
             UIManager:scheduleIn(1, self._stepRerenderingAutomation)
