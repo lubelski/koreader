@@ -231,9 +231,14 @@ bars' earlier switch, still counts until the new one is set. Entry points go thr
   from x 44, each cut on its own at the bar's `right` (the first control of the right
   end less 8; a page without dots runs to 516). The way back (`back_cell`) is the bar's
   full height from x 0 to 12 past the name, at least to x 40, never past `stop`. Home's
-  bar has no header. A book list's name comes from its source (`back_text`: Home's
-  `LibraryHomeScreen.TITLE`, or `LibraryBookSources.COLLECTIONS_TITLE`); the
-  Collections page is titled through the list style's `pageTitle`. Developer mode's
+  bar has no header. Where back goes to Home (`back_home`) there is no small line: the
+  title stands alone at x 44 on Home's title's baseline (`baselineOf(21, 18)`) and the
+  way back is x 0 to 40. `back_home` is set where the name is worked out, never by
+  comparing names: a source's `back_home` (All books, History), `ListPage:placeBelow`,
+  `PageTakeovers.placeBelow` and `TextTakeovers.backName` (each returns true second
+  for Home). A collection's name comes from its source (`back_text`,
+  `LibraryBookSources.COLLECTIONS_TITLE`); the Collections page is titled through the
+  list style's `pageTitle`. Developer mode's
   "Small line in capitals" is read when a header is made. Specs: `spec/unit/waybackheader_spec.lua`.
 - A menu's or a box's shadow is `DesignTokens.paintBoxShadow`: 5 units of dots, or, with
   developer mode's "Black shadows" on (it is on unless switched off), 2 units of solid
@@ -504,11 +509,13 @@ Collections are added in memory only. `30-` is the generic page beside the new o
 
 `tools/library-render.sh way-back-header` (scenes in `tools/waybackheader-render.lua`)
 draws Home, All books, History, the Collections page, Gothic, a collection with a long name
-(in memory only), Advanced settings, a long text page and Frankenstein's contents, then,
+(in memory only), Advanced settings, a long text page, a collection called Home and a page
+over it (the small line stays: back goes to the collection), a made-up list over Home and
+a level down in it, and Frankenstein's contents, then,
 with developer mode on, the contents' bar with the small line in capitals (`10-` puts the
-two bars one under the other). Its checks: each way back lands where it says, the
-title's baseline is the same on every page, and capitals change nothing under the small
-line. `renders/` is ignored by git: to see what a change does to the
+two bars one under the other). Its checks: each way back lands where it says, a bare
+chevron's title stands on Home's title's baseline and a named one on the two-line
+baseline, and capitals change nothing under the small line. `renders/` is ignored by git: to see what a change does to the
 other sets, run them on `master` in a detached worktree too and compare the PNGs.
 
 A collection's strip and History's are the funnel (`strip = "funnel"`, from the source):
@@ -529,6 +536,18 @@ Author by what each row shows, `historyOrder`), kept in `library_history_sort`, 
 has no stock sort. Specs: `spec/unit/historystrip_spec.lua`.
 `tools/library-render.sh history-strip` (scenes in `tools/historystrip-render.lua`) draws
 the same scenes for History.
+
+`tools/library-render.sh foot-row` (scenes in `tools/footrow-render.lua`) draws All books,
+the grid, the Collections page and a made-up long list with Scroll bar, then opens Display
+from the book list's dots and chooses Foot row there, and draws them again with the foot
+row: the first, a middle and the last page, a button lit at the tap (grabbed by wrapping
+`UIManager.forceRePaint`), the rail's end, and a tap on the cut row. It prints, for each
+list, the rows a page, the row height and the room under the last whole row. The setting
+is `list_paging` (`ScrollList.PAGING_SETTING`); a screen opts in with the scroll list's
+`foot_row` and `cut_row` options, and `paint_row` gets a fifth argument, true for the cut
+row. The specs' screen is 600 x 800, shorter than the design (`px(724)` is 810 there), so
+a spec that needs the design's shape stubs `Screen.getHeight` with a value worked out
+before the stub (`px()` asks the screen its size): see `spec/unit/cutrow_spec.lua`.
 
 `tools/library-render.sh reader-taps` opens the "reading now" book, finds its page of
 contents links, draws the rails over it as a diagram (`02-the-rails-...`, made for the

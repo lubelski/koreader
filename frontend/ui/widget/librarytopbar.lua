@@ -49,7 +49,8 @@ A top bar `width` screen px wide.
 
 @param o table: `title`; `width`; `show_search` (default true); `show_back` (a
   way back at the left, default false); `back_text` (with `show_back`: the name of
-  the place the way back goes to).
+  the place the way back goes to); `back_home` (with `show_back`: it goes to Home, a bare
+  chevron).
 ]]
 function LibraryTopBar.new(o)
     local bar = setmetatable(o, LibraryTopBar)
@@ -105,7 +106,8 @@ function LibraryTopBar:makeTitle(leave_room_for_mark)
     end
     self.title_leaves_room = leave_room_for_mark
     if self.show_back then
-        self.header = WayBackHeader.new{ title = self.title, back_text = self.back_text, right = right, stop = stop }
+        self.header = WayBackHeader.new{ title = self.title, back_text = self.back_text, back_home = self.back_home,
+            right = right, stop = stop }
         self.title_x = self.header.x
         self.cells.back = self.header.back_cell
         return

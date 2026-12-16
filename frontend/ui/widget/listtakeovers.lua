@@ -11,7 +11,8 @@ body is a @{ui.widget.scrolllist}. So none of its callers change.
   does what the stock close did, and goes up a level first where the menu has gone down
   one (`sub_item_table`, or a menu that keeps its own `paths` and `onReturn`), naming the
   level it goes back to; at the top it names what is under the menu: the book's title in
-  a book, "Home" over the library, the title of a list page under it, else "Back".
+  a book, the title of a list page under it, else "Back"; over the library it goes to
+  Home, a bare chevron.
 * A row is the item's text, its value (`mandatory`) at the right, and the states the stock
   menu draws, in house terms: a dimmed item in the disabled grey, a bold item in bold,
   the menu's current item (`item_table.current`) with the dotted fill. An item that goes
@@ -27,7 +28,10 @@ body is a @{ui.widget.scrolllist}. So none of its callers change.
   own dots, at the bar's right end: a layered menu of them, or, where the caller's own
   menu is the only one, that menu itself, hung from the dots.
 * Paging is the scroll list's: no page numbers, no chevrons, no wrap at the ends. A menu
-  that loads more as it pages (the OPDS browser's `onNextPage`) still does.
+  that loads more as it pages (the OPDS browser's `onNextPage`) still does. With the
+  setting "Lists" on "Foot row", the page has the scroll list's foot row in place of the
+  bar, and as many rows as fit above it. Where a page leaves room enough under its last
+  row and more follow, the next row shows there, cut off, without dots.
 * A caller may give the menu a style of its own (`list_page_style`), as the Collections
   page does (@{apps.filemanager.collectionspage}): `adopt(page)` (it may throw: the stock
   menu is built), `rowHeight()`, `paintRow(page, bb, row, rect, i)` (with
@@ -142,7 +146,7 @@ function ListPage:window()
     end
 end
 
--- What is under the menu, as the back control names it.
+-- What is under the menu, as the back control names it; true second when it is Home.
 function ListPage:placeBelow()
     local index = select(2, self:window())
     if not index then return nil end
@@ -156,7 +160,7 @@ function ListPage:placeBelow()
                 return widget.doc_props and widget.doc_props.display_title or nil
             end
             if widget.name == "libraryhome" or (FileManager and widget == FileManager.instance) then
-                return _("Home")
+                return _("Home"), true
             end
             if widget._list_page then return widget._list_page.title end
             if widget.name == "pagescreen" then return widget.title end
@@ -165,7 +169,7 @@ function ListPage:placeBelow()
     end
 end
 
---- Where back goes from here, and its name.
+--- Where back goes from here, its name, and whether that is Home.
 function ListPage:backTarget()
     local menu = self.menu
     local stack = menu.item_table_stack or {}
@@ -177,7 +181,7 @@ function ListPage:backTarget()
         local up = menu.paths[#menu.paths - 1]
         return function() menu:onReturn() end, up and up.title or self.root_title
     end
-    return function() menu:onClose() end, self.below
+    return function() menu:onClose() end, self.below, self.below_home
 end
 
 -- The lines a row is given: one, or as many as the menu asks for.
@@ -207,6 +211,7 @@ function ListPage.adopt(menu)
     o.title = menu.title or ""
     o.left_icon = menu.title_bar_left_icon
     o.below = old and old.below
+    o.below_home = old and old.below_home
     -- What Menu:init sets up, for the methods callers use.
     menu.show_parent = menu.show_parent or menu
     menu.item_table = menu.item_table or {}
@@ -237,15 +242,19 @@ function ListPage:build()
     local style = self.style
     list = ScrollList.new({}, function(i, pos) self:tapRow(i, pos) end, {
         row_h = style and style:rowHeight() or ListPage.rowHeight(self.lines),
-        paint_row = function(bb, row, rect, i)
+        paint_row = function(bb, row, rect, i, cut)
+            -- The cut of the next row has no dots: a tap there turns the page.
+            if cut then row = setmetatable({ dots = false }, { __index = row }) end
             if style then return style:paintRow(self, bb, row, rect, i) end
             self:paintRow(bb, row, rect, i)
         end,
+        cut_row = 1,
         on_scroll = function()
             if style then style:reset() end
             self:syncPage()
         end,
         row_keeps = function(pos) return self:dotsAt(pos) ~= nil end,
+        foot_row = ScrollList.footRowChosen(),
     })
     -- A menu that loads more as it pages: a page forward goes through it.
     local Menu = stockMenu()
@@ -272,10 +281,11 @@ function ListPage:build()
     end
     body.onHold = function(_, ges) return self:hold(ges) end
     self.body = body
-    local back_name = select(2, self:backTarget())
+    local back_name, back_home = select(2, self:backTarget())
     local page = PageScreen:new{
         title = self.title,
         back_text = back_name or _("Back"),
+        back_home = back_home or false,
         body = body,
     }
     -- The page is a child of the menu, not a window: it asks the menu's window to repaint,
@@ -327,7 +337,7 @@ function ListPage:refresh(rect)
 end
 
 function ListPage:onShown()
-    self.below = self:placeBelow()
+    self.below, self.below_home = self:placeBelow()
     self:updateBack()
     self:refreshAll()
 end
@@ -352,10 +362,12 @@ function ListPage:updateDots()
 end
 
 function ListPage:updateBack()
-    local name = select(2, self:backTarget())
+    local name, home = select(2, self:backTarget())
     name = name or _("Back")
-    if name ~= self.page.back_text then
+    home = home or false
+    if name ~= self.page.back_text or home ~= self.page.back_home then
         self.page.back_text = name
+        self.page.back_home = home
         self.relayout = true
     end
 end

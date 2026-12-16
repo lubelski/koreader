@@ -13,7 +13,9 @@ callbacks receive what they did before.
   run that action (a long press still does too). Separators are kept. A value too long
   even for its own line is cut, and a tap shows it whole, as the stock page does.
 * A sort list too long for the arrange box becomes a page of rows with the box's up
-  and down on each; each move applies at once, and the way back leaves the page.
+  and down on each; each move applies at once, and the way back leaves the page. With
+  the setting "Lists" on "Foot row" it pages with the scroll list's foot row; the page
+  of values, a long text in all but name, keeps the bar.
 
 A page's way back names the place it goes back to: the page a "return" goes back to
 (`callback_return`), else what is under it (a page, a menu's layer, the book, Home).
@@ -100,7 +102,7 @@ end
 local last_closed_title
 
 --- The name of what is on screen under a page about to open: a page, a menu's layer,
--- the book, or Home.
+-- the book, or Home (and then true, second: a bare chevron).
 function PageTakeovers.placeBelow()
     local UIManager = require("ui/uimanager")
     for w in UIManager:topdown_widgets_iter() do
@@ -110,16 +112,17 @@ function PageTakeovers.placeBelow()
         end
         if w.name == "librarybooklist" then return w.title or _("All books") end
         if w.name == "ReaderUI" then return w.doc_props and w.doc_props.display_title or "" end
-        if w.name == "libraryhome" or w.name == "filemanager" then return _("Home") end
+        if w.name == "libraryhome" or w.name == "filemanager" then return _("Home"), true end
     end
     return ""
 end
 
 -- Turn `widget` into a page with `body`; `back` runs after the way back closes it.
-local function becomePage(widget, title, back_text, body, back)
+local function becomePage(widget, title, back_text, body, back, back_home)
     local PageScreen = require("ui/widget/pagescreen")
     rawset(PageScreen, "__index", PageScreen) -- as PageScreen:new does, so it can be an instance's class
     widget.title, widget.back_text, widget.body, widget.on_back = title or "", back_text or "", body, back
+    widget.back_home = back_home or false
     setmetatable(widget, PageScreen)
     widget:init()
     -- A caller may close it with UIManager:close, and show it again after (a page
@@ -398,7 +401,12 @@ function PageTakeovers.adoptKeyValuePage(kvp)
         local f = {}
         for _, k in ipairs(KVP_FIELDS) do f[k] = kvp[k] end
         -- A page a "return" goes back to was closed just before this one was made.
-        local back_text = f.callback_return and last_closed_title or PageTakeovers.placeBelow()
+        local back_text, back_home
+        if f.callback_return and last_closed_title then
+            back_text = last_closed_title
+        else
+            back_text, back_home = PageTakeovers.placeBelow()
+        end
         local body = Values.new(kvp)
         becomePage(kvp, f.title, back_text, body, function()
             if f.callback_return then
@@ -406,7 +414,7 @@ function PageTakeovers.adoptKeyValuePage(kvp)
             elseif f.close_callback then
                 f.close_callback()
             end
-        end)
+        end, back_home)
         -- What callers do with the stock page.
         kvp.removeKeyValueItem = function(this, kv_item)
             if kv_item and kv_item.kv_pairs_idx then this.body:remove(kv_item.kv_pairs_idx) end
@@ -450,6 +458,7 @@ function Arrange:layout(rect)
     self.list = ScrollList.new(self.items, function(i, pos) self:tapped(i, pos) end, {
         row_h = px(D.arrange.row_h), top_pad = px(D.top_pad),
         paint_row = function(bb, item, row_rect, i) self:paintRow(bb, item, row_rect, i) end,
+        foot_row = ScrollList.footRowChosen(),
     })
     self.list.page = self.page
     self.list.first = first
@@ -525,7 +534,8 @@ function PageTakeovers.adoptSortWidget(sort)
             -- Each move applies at once: the stock screen applied with its ✓, as `self:callback()`.
             if callback then callback(sort) end
         end)
-        becomePage(sort, sort.title, PageTakeovers.placeBelow(), body)
+        local back_text, back_home = PageTakeovers.placeBelow()
+        becomePage(sort, sort.title, back_text, body, nil, back_home)
     end)
 end
 
