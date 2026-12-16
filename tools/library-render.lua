@@ -151,13 +151,82 @@ end
 
 local sets = {}
 
+-- Grab the screen as a lit control is sent, at the tap, before what it opens is built.
+local function shootAtTheTap(name)
+    local forceRePaint = UIManager.forceRePaint
+    UIManager.forceRePaint = function(this, ...)
+        forceRePaint(this, ...)
+        UIManager.forceRePaint = forceRePaint
+        shoot(name)
+    end
+end
+
+-- Before and after: Home's frames from a run of this set on master, if copied by hand
+-- to renders/home-before-this-change/.
+local function pairWithBefore(name, after)
+    local before = loadRender(out .. "/../home-before-this-change/" .. after .. ".png")
+    if not before then return end
+    local gap = px(24)
+    local bb = Blitbuffer.new(2 * W + gap, H, Blitbuffer.TYPE_BB8)
+    bb:fill(Blitbuffer.COLOR_WHITE)
+    bb:blitFrom(before, 0, 0, 0, 0, W, H)
+    bb:blitFrom(grabs[after], W + gap, 0, 0, 0, W, H)
+    bb:paintRect(W + math.floor(gap / 2) - 1, 0, 2, H, Blitbuffer.COLOR_BLACK)
+    bb:writePNG(out .. "/" .. name .. ".png")
+    bb:free()
+    say("before and after,", after, "(pixels changed, master's against this):", diff(before, grabs[after]))
+    before:free()
+end
+
 sets.home = {
-    function() shoot("01-home") end,
     function()
+        shoot("01-home")
+        say("Home's pages:", homeScreen():pageCount(), "; the first holds blocks", homeScreen().pages[1].first, "to",
+            homeScreen().pages[1].last)
+        local body = homeScreen().body_rect
+        -- A swipe up: Home's second page.
+        UIManager:sendEvent(Event:new("Gesture", { ges = "swipe", direction = "north",
+            pos = Geom:new{ x = px(200), y = body.y + px(400), w = 0, h = 0 },
+            end_pos = Geom:new{ x = px(200), y = body.y + px(200), w = 0, h = 0 }, time = time.now() }))
+    end,
+    function()
+        shoot("01b-home-second-page")
+        local body = homeScreen().body_rect
+        say("a swipe turned to the second page (want 2):", homeScreen():pageIndex())
+        say("...and the bar did not change (pixels changed above the body, want 0):",
+            diff(grabs["01-home"], grabs["01b-home-second-page"], { Geom:new{ x = 0, y = body.y, w = W, h = body.h } }))
+        local rail = homeScreen().list:restRail()
+        tap(rail.x + 1, rail.y + math.floor(rail.h / 2)) -- the bar at the right edge: the wider control
+    end,
+    function()
+        shoot("01c-home-the-scroll-control")
+        tap(px(200), homeScreen().body_rect.y + px(300)) -- on the list: the control goes
+    end,
+    function()
+        shoot("01d-control-hidden", false)
+        say("a tap on the list hides the control (pixels changed from the second page, want 0):",
+            diff(grabs["01b-home-second-page"], grabs["01d-control-hidden"]))
+        shootAtTheTap("01e-home-settings-lit-at-the-tap")
+        tapIn(homeScreen():rowRect(#require("ui/widget/libraryhomescreen").ROWS)) -- Settings
+    end,
+    function()
+        shoot("01f-the-settings-page")
+        say("Settings opens the Settings page (want true):", home().settings_page ~= nil)
+        home().settings_page.page:goBack()
+    end,
+    function()
+        shoot("01g-back-from-settings", false)
+        say("back from Settings, Home is on its first page (want 1):", homeScreen():pageIndex())
+        say("...as it first was (pixels changed, want 0):", diff(grabs["01-home"], grabs["01g-back-from-settings"]))
+        pairWithBefore("30-home-before-and-after", "01-home")
         local screen = homeScreen()
         tapIn(screen.top_bar.cells.dots)
     end,
-    function() shoot("02-home-dots-ways-out"); tap(px(20), H - px(40)) end,
+    function()
+        shoot("02-home-dots-ways-out")
+        pairWithBefore("31-home-dots-before-and-after", "02-home-dots-ways-out")
+        tap(px(20), H - px(40))
+    end,
     function()
         shoot("03-menu-closed", false)
         say("closing the dots menu restores the home (pixels changed, want 0):", diff(grabs["01-home"], grabs["03-menu-closed"]))
@@ -167,6 +236,7 @@ sets.home = {
     function()
         shoot("03c-light-menu-closed", false)
         say("closing the light menu restores the home (pixels changed, want 0):", diff(grabs["01-home"], grabs["03c-light-menu-closed"]))
+        shootAtTheTap("03d-home-history-lit-at-the-tap")
         tapIn(homeScreen():rowRect(4)) -- History
     end,
     function() shoot("04-history-over-home"); closeTop() end,

@@ -115,7 +115,10 @@ function FileManagerLibraryHome:show()
         self.screen.on_before_paint = function()
             if self.stale then
                 self.stale = nil
-                self.screen:setContent(self:gatherContent())
+                -- Back from a place Home opened: Home shows its first page again.
+                local first_page = self.back_to_first_page
+                self.back_to_first_page = nil
+                self.screen:setContent(self:gatherContent(), first_page)
             end
         end
         UIManager:show(self.screen)
@@ -236,9 +239,11 @@ function FileManagerLibraryHome:actions()
     }
 end
 
--- Open another screen over the home; the home reads itself again when it is uncovered.
+-- Open another screen over the home; the home reads itself again when it is uncovered,
+-- and shows its first page.
 function FileManagerLibraryHome:openOver(open)
     self.stale = true
+    self.back_to_first_page = true
     open()
 end
 
@@ -281,6 +286,13 @@ function FileManagerLibraryHome:openRow(id)
         self:openOver(function() self.ui.collections:onShowCollList() end)
     elseif id == "history" then
         self:openOver(function() self.ui.history:onShowHist() end)
+    elseif id == "settings" then
+        -- If the page cannot be built, Home's dots' menu opens from the dots as it was
+        -- before the page, with its Display and Settings layers (`showSettingsPage`).
+        self.menu_screen = self.screen
+        self.menu_anchor = self.screen and self.screen.top_bar.cells.dots
+        self.back_to_first_page = true
+        self:showSettingsPage()
     end
 end
 
@@ -301,9 +313,9 @@ function FileManagerLibraryHome:houseRows()
 end
 
 --[[--
-The menu tree behind the dots: Tools, Search, Last book, More, a thick line, Settings
-(which opens the Settings page, @{ui.settingspage}), then the ways out. The file browser
-menu's Display and Settings tabs, and Search's own Settings, are on the Settings page.
+The menu tree behind the dots: Tools, Search, Last book, More, a thick line, then the
+ways out. The file browser menu's Display and Settings tabs, and Search's own Settings,
+are on the Settings page (@{ui.settingspage}), which Home's Settings row opens.
 
 Once the Settings page has failed to show (`settings_failed`), or while
 `SettingsPage.fail_for_test` is set, the tree is as it was before the page: the file
@@ -337,7 +349,7 @@ function FileManagerLibraryHome:menuItems()
 end
 
 -- The dots' rows with the Settings page: `items` (the tabs' rows) less Display and
--- Settings, Search less its Settings, then a thick line, Settings, and the ways out.
+-- Settings, Search less its Settings, then a thick line and the ways out.
 function FileManagerLibraryHome:settingsMenuItems(items)
     local kept = {}
     for _, item in ipairs(items) do
@@ -360,20 +372,15 @@ function FileManagerLibraryHome:settingsMenuItems(items)
             table.insert(kept, item)
         end
     end
-    local all = WaysOut.appendTo(kept)
-    table.insert(all, #kept + 1, {
-        text = _("Settings"),
-        chevron = true,
-        callback = function() self:showSettingsPage() end,
-    })
-    return all
+    -- Settings is a row on Home itself (`LibraryHomeScreen.ROWS`), not one here.
+    return WaysOut.appendTo(kept)
 end
 
 --[[--
-The Settings page (@{ui.settingspage}), over the screen the dots were opened on: Home,
-or a book list (its way back then names the list). The dots' menu closes first. If the
-page cannot be built, the dots' menu opens again as it was before the page: with its
-Display and Settings layers.
+The Settings page (@{ui.settingspage}), opened by Home's Settings row, over Home (or over
+the screen `menu_screen` names: a book list, whose way back the page then names). A dots'
+menu still up closes first. If the page cannot be built, the dots' menu opens from that
+screen's dots as it was before the page: with its Display and Settings layers.
 ]]
 function FileManagerLibraryHome:showSettingsPage()
     local screen, anchor = self.menu_screen or self.screen, self.menu_anchor
