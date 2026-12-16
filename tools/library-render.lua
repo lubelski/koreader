@@ -225,6 +225,14 @@ sets.home = {
     function()
         shoot("02-home-dots-ways-out")
         pairWithBefore("31-home-dots-before-and-after", "02-home-dots-ways-out")
+        tapIn(menuRow(home().layered_menu, "System"))
+    end,
+    function()
+        shoot("02b-home-system-layer")
+        local layer = home().layered_menu.layers[2]
+        local texts = {}
+        for i, item in ipairs(layer and layer.item_table or {}) do texts[i] = item.text end
+        say("System holds:", table.concat(texts, ", "))
         tap(px(20), H - px(40))
     end,
     function()

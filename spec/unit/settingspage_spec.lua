@@ -130,14 +130,14 @@ describe("Settings page", function()
     end)
 
     describe("Home's menu", function()
-        it("is Tools, Search, Last book, More, a thick line, then the ways out: Settings is on Home", function()
+        it("is Search, Bookmark browser, Tools, a thick line, System, then Sleep: Settings is on Home", function()
             local fm = startHome()
             local items = fm.libraryhome:menuItems()
-            local ways = WaysOut.items()
             local names = texts(items)
-            assert.are.same({ "Tools", "Search", "Last book", "More" }, { unpack(names, 1, #names - #ways) })
-            assert.is_true(items[4].separator)
-            for k, way in ipairs(ways) do assert.are.equal(way.text, items[4 + k].text) end
+            local want = { "Search", "Bookmark browser", "Tools", "System" }
+            if WaysOut.rows().sleep then table.insert(want, "Sleep") end
+            assert.are.same(want, names)
+            assert.is_true(items[3].separator)
             assert.is_nil(itemNamed(items, "Settings"))
         end)
 
