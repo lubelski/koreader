@@ -139,6 +139,17 @@ local function topWidget()
 end
 local function closeTop() UIManager:close(topWidget()) end
 
+-- The list page in the window on top (a caller may wrap the menu in a container).
+local function listPageOnTop(widget, depth)
+    widget, depth = widget or topWidget(), depth or 0
+    if type(widget) ~= "table" or depth > 3 then return end
+    if widget._list_page then return widget._list_page end
+    for _, child in ipairs(widget) do
+        local found = listPageOnTop(child, depth + 1)
+        if found then return found end
+    end
+end
+
 -- The open dots' menu on top, and its first layer.
 local function topMenu()
     local menu = topWidget()
@@ -290,7 +301,7 @@ local steps = {
     function()
         shoot("10-a-list-page")
         say("the list page's right end is Home's (pixels changed, want 0):", sameRightEnd("01-home", "10-a-list-page"))
-        tapIn(topWidget()._list_page.page.dots_cell)
+        tapIn(listPageOnTop().page.dots_cell)
     end,
     function()
         shoot("11-a-list-page-dots-open")
