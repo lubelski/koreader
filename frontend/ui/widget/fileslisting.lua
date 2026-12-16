@@ -104,20 +104,27 @@ function FilesListing.entriesFrom(item_table, folders_only)
     for _, item in ipairs(item_table or {}) do
         local path = item.path or ""
         local is_file = item.is_file or (item.attr and item.attr.mode == "file")
+        -- PathChooser's "Long-press here to choose current folder" (its path ends "/.") is
+        -- left out: the folder chooser's cell chooses the folder shown.
+        local kind
         if path:sub(-2) == "/." then
-            -- PathChooser's "Long-press here to choose current folder"
+            kind = nil
         elseif item.is_go_up then
-            table.insert(entries, { kind = "up", name = "../", path = path, item = item })
+            kind = "up"
         elseif is_file then
-            if not folders_only then
-                local _, name = require("util").splitFilePathName(path)
-                table.insert(entries, { kind = DocumentRegistry:hasProvider(path) and "book" or "file",
-                    name = name ~= "" and name or item.text, path = path, item = item })
-            end
+            kind = not folders_only and (DocumentRegistry:hasProvider(path) and "book" or "file") or nil
         else
+            kind = "folder"
+        end
+        if kind == "up" then
+            table.insert(entries, { kind = kind, name = "../", path = path, item = item })
+        elseif kind == "folder" then
             local name = item.text or ""
             if name:sub(-1) ~= "/" then name = name .. "/" end
-            table.insert(entries, { kind = "folder", name = name, path = path, item = item })
+            table.insert(entries, { kind = kind, name = name, path = path, item = item })
+        elseif kind then
+            local _, name = require("util").splitFilePathName(path)
+            table.insert(entries, { kind = kind, name = name ~= "" and name or item.text, path = path, item = item })
         end
     end
     return entries
