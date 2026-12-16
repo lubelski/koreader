@@ -414,7 +414,7 @@ describe("The bar's right end", function()
             end
             assert.is_not_nil(search)
             assert.is_not_nil(search.sub_item_table)
-            assert.are.equal("Exit KOReader", rows[#rows].text)
+            assert.are.equal("System", rows[#rows].text)
         end)
 
         it("holds the head alone on a book list, and ends under it", function()
