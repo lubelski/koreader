@@ -597,6 +597,34 @@ and a folder's dots, the page's dots, and choosing a folder; `30-` is the stock 
 Files. The script shows the copy's folder as `/mnt/onboard` (`FilesListing.pathText`), so no
 local path reaches a render. Folders and the plain file are made in the copy only.
 
+- Search: `frontend/apps/filemanager/searchpage.lua`, asked first from stock's
+  `FileSearcher:onShowFileSearch` and `onShowSearchResults`, so the spyglass, the dots' Search
+  and the menus' rows all get it. The field is stock's `InputText` painted by the page (no
+  border of its own; the page draws the box, the spyglass and the clear mark), with the page
+  as its `parent`, so typing repaints the page; taps in the field go to its `onTapTextBox`. The
+  house keyboard is a modal window, so the page (`is_always_active`) and the menus it opens
+  take the taps the keyboard leaves, as stock's `InputDialog` does; the bars' dots put the
+  keyboard away first. Return calls `runSearch`: the options go onto the searcher's own fields
+  (`applyOptions`), then stock's `doSearch` in a `Trapper:wrap`; `doSearch` hands its results to
+  `searcher.search_page:searched()` when the page is up. The options are `SearchPage.options()`,
+  kept for the session. **The options' mark is one file, `resources/icons/library/search-options.svg`
+  (`SearchPage.OPTIONS_ICON`): to swap it, replace that file (20 by 18) or point the constant at
+  another.** It sits on the page's bar left of the dots: `PageScreen`'s `bar_control` (`{ id,
+  icon, icon_w, icon_h, on_tap }`, `barControlCell()`, `setBarControlOpen()`), drawn by
+  `BarRightEnd`'s `page_control`; `dots_search = false` dims the head's Search. A row's dots use
+  `FilesPage.actionItems` (Files' rows, Select left out); in a book there is no file browser,
+  so they open stock's sheet through a stand-in list. A book opened from Search sets
+  `SearchPage.return_to`, read by `FileSearcher:onShow` two ticks after the file browser shows,
+  so Search goes over Home. Specs: `spec/unit/searchpage_spec.lua` (it runs stock's matching
+  in-process by replacing `Trapper.dismissableRunInSubprocess`).
+
+`tools/library-render.sh search-page` (scenes in `tools/searchpage-render.lua`) draws stock's box
+and its list (the page made to fail), then the page from Home's spyglass, the options open with
+the keyboard up, words typed, the search running (grabbed as stock's message is up), results of
+the three kinds, the second page, a book's dots, nothing found, and the page opened again; `30-`
+is stock's list beside the results. It says the device has no hardware keyboard, as the keyboard
+set does, and makes a folder and a plain file in the copy.
+
 `tools/library-render.sh layout-mark` (scenes in `tools/layoutmark-render.lua`) opens the
 "reading now" book and, with the step set by hand so frames hold still, draws the page with
 the bars down (no mark) beside stock's corner icon, the bars in each step with developer

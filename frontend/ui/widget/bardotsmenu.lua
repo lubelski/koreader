@@ -99,7 +99,8 @@ Open the dots' menu. `o`:
 * `bounds` (optional): where the menu stays; default under `bar_bottom`;
 * `bar_bottom` (optional): the bar's line's bottom, in screen px;
 * `ui` (optional): the app, for the light and the search; default the one running;
-* `light(anchor)`, `search()` (optional): in place of the head's own;
+* `light(anchor)`, `search()` (optional): in place of the head's own; `search = false`
+  dims the head's Search (the Search page's own dots, where it would open itself);
 * `on_close` (optional): after the menu closes;
 * `on_menu` (optional): given the menu, before it is shown;
 * `head` (optional): false for a bar that has search and the light on it already (Home's):
@@ -130,7 +131,9 @@ function BarDotsMenu.show(o)
             id = "search",
             icon = "resources/icons/library/search.svg",
             text = _("Search"),
+            enabled = o.search ~= false,
             callback = function()
+                if o.search == false then return end
                 if o.search then return o.search() end
                 BarDotsMenu.search(o.ui)
             end,
