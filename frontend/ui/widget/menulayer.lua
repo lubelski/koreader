@@ -1,6 +1,11 @@
 --[[--
 One layer of a layered menu: a box with a title and rows.
 
+The first layer of a bar's dots menu has a head in place of its title (`head`): a row
+56 tall of cells side by side, each an icon with a word under it, then a 1 unit ink
+line the layer's full width, then the rows as usual. With no rows the layer ends under
+the head, its own border taking the line's place.
+
 A layer never navigates in place: going deeper opens another layer over it
 (see @{ui.widget.layeredmenu}). It holds still while it is open, except that a
 row redraws itself when its state changes.
@@ -15,6 +20,7 @@ are given (`touchmenu_instance`): it has `item_table`, `page`, `item_table_stack
 local DesignTokens = require("ui/designtokens")
 local Geom = require("ui/geometry")
 local IconWidget = require("ui/widget/iconwidget")
+local LibraryPieces = require("ui/widget/librarypieces")
 local MenuLayerRow = require("ui/widget/menulayerrow")
 local TextWidget = require("ui/widget/textwidget")
 
@@ -32,6 +38,9 @@ local D = {
     -- The strips that turn the page of a long menu: shorter than a row, a chevron alone.
     pager_h = 28, pager_chevron = { half = 7, t = 1.5 },
     track_right = 8, track_w = 0.5, track_block_w = 4, track_pad = 6,
+    -- A head in place of the title (`head`): cells side by side, each an icon with a
+    -- word under it, centred in the cell; then a 1 unit ink line.
+    head = { h = 56, icon = 19, icon_top = 10, word_size = 10, word_baseline = 46, rule = 1 },
 }
 
 -- Open choice ("Section headings, and where a choose-one group ends"): an old
@@ -46,18 +55,30 @@ A layer.
 
 @param o table: `menu` (the LayeredMenu), `item_table`, `title`, `width` (screen px),
   `item_table_stack` (the item tables of the layers under it), `opener` (the row
-  index in the parent layer that opened it, if any).
+  index in the parent layer that opened it, if any), `head` (optional: the head's
+  cells, `{ { icon, text, enabled }, ... }`, drawn in place of the title).
 ]]
 function MenuLayer.new(o)
     local layer = setmetatable(o, MenuLayer)
     layer.page = layer.page or 1
     layer.w = o.width
+    -- Where the rows start, under the title or the head and its line.
+    layer.rows_top = layer.head and px(D.head.h) + line(D.head.rule) or px(D.rows_top)
     return layer
 end
+
+MenuLayer.D = D
 
 --- Height in screen px for `n` rows, without paging.
 function MenuLayer.heightFor(n)
     return px(D.rows_top) + n * px(MenuLayerRow.HEIGHT) + px(D.bottom_pad)
+end
+
+-- This layer's height for `n` rows, without paging. A head with no rows under it is
+-- the whole layer.
+function MenuLayer:heightForRows(n)
+    if self.head and n == 0 then return self.rows_top end
+    return self.rows_top + n * px(MenuLayerRow.HEIGHT) + px(D.bottom_pad)
 end
 
 --- Whether some row is taller than the usual (a slider): then the layer never pages.
@@ -69,8 +90,8 @@ function MenuLayer:hasTallRows()
 end
 
 function MenuLayer:naturalHeight()
-    if not self:hasTallRows() then return MenuLayer.heightFor(#self.item_table) end
-    local h = px(D.rows_top) + px(D.bottom_pad)
+    if not self:hasTallRows() then return self:heightForRows(#self.item_table) end
+    local h = self.rows_top + px(D.bottom_pad)
     for _, item in ipairs(self.item_table) do h = h + px(MenuLayerRow.heightOf(item)) end
     return h
 end
@@ -84,7 +105,7 @@ strips keep their room on every page, so rows keep their places from page to pag
 function MenuLayer:fitTo(max_h)
     local n = #self.item_table
     local row_h = px(MenuLayerRow.HEIGHT)
-    local fits = math.floor((max_h - px(D.rows_top) - px(D.bottom_pad)) / row_h)
+    local fits = math.floor((max_h - self.rows_top - px(D.bottom_pad)) / row_h)
     self.offsets = nil
     if self:hasTallRows() then
         -- Rows of more than one height (a slider): laid out one under another, never
@@ -97,7 +118,7 @@ function MenuLayer:fitTo(max_h)
         end
         self.paged, self.slots, self.per_page = false, n, n
         self.shown_count, self.page_count, self.page = n, 1, 1
-        self.h = px(D.rows_top) + top + px(D.bottom_pad)
+        self.h = self.rows_top + top + px(D.bottom_pad)
         self:buildRows()
         return
     end
@@ -108,7 +129,7 @@ function MenuLayer:fitTo(max_h)
     else
         self.paged = true
         -- A strip at each end, and whole rows between them.
-        local room = max_h - px(D.rows_top) - px(D.bottom_pad) - 2 * px(D.pager_h)
+        local room = max_h - self.rows_top - px(D.bottom_pad) - 2 * px(D.pager_h)
         self.per_page = math.max(1, math.floor(room / row_h))
         self.slots = self.per_page + 2
     end
@@ -116,9 +137,9 @@ function MenuLayer:fitTo(max_h)
     self.page_count = math.max(1, math.ceil(n / math.max(1, self.per_page)))
     self.page = math.max(1, math.min(self.page, self.page_count))
     if self.paged then
-        self.h = px(D.rows_top) + 2 * px(D.pager_h) + self.per_page * row_h + px(D.bottom_pad)
+        self.h = self.rows_top + 2 * px(D.pager_h) + self.per_page * row_h + px(D.bottom_pad)
     else
-        self.h = MenuLayer.heightFor(self.slots)
+        self.h = self:heightForRows(self.slots)
     end
     self:buildRows()
 end
@@ -137,10 +158,60 @@ function MenuLayer:buildRows()
         item.idx = i -- as TouchMenu does: some callbacks use it
         self.rows[i] = MenuLayerRow.new(item, self.w, self)
     end
+    if self.head then
+        self:buildHead()
+        return
+    end
     self.title_widget = self.title_widget or TextWidget:new{
         text = (self.title or ""):upper(), face = face(font.bold, D.title_size), fgcolor = colour.ink,
         max_width = self.w - 2 * px(D.inset), padding = 0,
     }
+end
+
+-- The head's icons and words, made once.
+function MenuLayer:buildHead()
+    if self.head_widgets then return end
+    self.head_widgets = {}
+    local n = #self.head
+    for k, cell in ipairs(self.head) do
+        local room = math.floor(self.w / n) - 2 * px(D.inset)
+        self.head_widgets[k] = {
+            icon = IconWidget:new{ file = cell.icon, width = px(D.head.icon), height = px(D.head.icon), alpha = true },
+            word = LibraryPieces.text(cell.text or "", face(font.regular, D.head.word_size), colour.ink, room),
+        }
+    end
+end
+
+--- The screen rect of the head's cell `k`: an equal share of the layer's width, the
+-- head's height, inside the border.
+function MenuLayer:headCellRect(k)
+    local n = #self.head
+    local bw = line(D.border)
+    local left = self.x + math.floor((k - 1) * self.w / n)
+    local right = self.x + math.floor(k * self.w / n)
+    local x = k == 1 and left + bw or left
+    local x2 = k == n and right - bw or right
+    return Geom:new{ x = x, y = self.y + bw, w = x2 - x, h = px(D.head.h) - bw }
+end
+
+function MenuLayer:paintHead(bb)
+    local bw = line(D.border)
+    for k, cell in ipairs(self.head) do
+        local rect = self:headCellRect(k)
+        if self.head_lit == k then DesignTokens.paintActiveFill(bb, rect.x, rect.y, rect.w, rect.h) end
+        local widgets = self.head_widgets[k]
+        local icon, word = widgets.icon, widgets.word
+        icon.dim = cell.enabled == false or nil
+        local size = icon:getSize()
+        icon:paintTo(bb, rect.x + math.floor((rect.w - size.w) / 2), self.y + px(D.head.icon_top))
+        word.fgcolor = cell.enabled == false and colour.disabled or colour.ink
+        LibraryPieces.paintAtBaseline(bb, word, rect.x + math.floor((rect.w - word:getWidth()) / 2),
+            self.y + px(D.head.word_baseline))
+    end
+    -- The line under the head, the layer's full width; with no rows the border is the line.
+    if #self.item_table > 0 then
+        bb:paintRect(self.x + bw, self.y + px(D.head.h), self.w - 2 * bw, line(D.head.rule), colour.ink)
+    end
 end
 
 --- The slot (1 = first row place) where item `i` is drawn, if on this page.
@@ -152,9 +223,9 @@ end
 
 function MenuLayer:slotRect(slot)
     if self.offsets then
-        return Geom:new{ x = self.x, y = self.y + px(D.rows_top) + self.offsets[slot], w = self.w, h = self.heights[slot] }
+        return Geom:new{ x = self.x, y = self.y + self.rows_top + self.offsets[slot], w = self.w, h = self.heights[slot] }
     end
-    local top, row_h = self.y + px(D.rows_top), px(MenuLayerRow.HEIGHT)
+    local top, row_h = self.y + self.rows_top, px(MenuLayerRow.HEIGHT)
     if self.paged then
         -- The first and last places are the strips that turn the page.
         local pager_h = px(D.pager_h)
@@ -206,10 +277,17 @@ function MenuLayer:contains(pos)
     return self:box():contains(pos) or (self.caret ~= nil and self:caretRect():contains(pos))
 end
 
---- What is at `pos`: "title", "earlier" or "later" (a paged layer's strips), or "row"
--- with the item index.
+--- What is at `pos`: "title", "earlier" or "later" (a paged layer's strips), "row"
+-- with the item index, or "head" with the head's cell.
 function MenuLayer:hit(pos)
-    local rows_top = self.y + px(D.rows_top)
+    local rows_top = self.y + self.rows_top
+    if self.head and pos.y < self.y + px(D.head.h) then
+        for k = 1, #self.head do
+            local rect = self:headCellRect(k)
+            if pos.x >= rect.x and pos.x < rect.x + rect.w then return "head", k end
+        end
+        return "title"
+    end
     if pos.y < rows_top then return "title" end
     if self.offsets then
         for i = #self.offsets, 1, -1 do
@@ -263,10 +341,14 @@ function MenuLayer:paintTo(bb)
     bb:paintBorder(x, y, w, h, bw, colour.ink, r)
     if self.caret then self:paintCaret(bb, bw) end
 
-    -- Title bar.
-    local title = self.title_widget
-    title:paintTo(bb, x + math.floor((w - title:getWidth()) / 2), y + px(D.title_baseline) - title:getBaseline())
-    bb:paintRect(x + bw, y + px(D.title_h), w - 2 * bw, line(1), colour.ink)
+    if self.head then
+        self:paintHead(bb)
+    else
+        -- Title bar.
+        local title = self.title_widget
+        title:paintTo(bb, x + math.floor((w - title:getWidth()) / 2), y + px(D.title_baseline) - title:getBaseline())
+        bb:paintRect(x + bw, y + px(D.title_h), w - 2 * bw, line(1), colour.ink)
+    end
 
     -- Rows: fill for an active row, then the rules between rows, then the rows.
     local first = self:firstIndex()
@@ -337,7 +419,8 @@ function MenuLayer:paintPager(bb)
     bb:paintRect(self.x + inset, last_rect.y, self.w - 2 * inset, line(D.hairline), colour.ink)
     -- Track: a hairline, with a block for the part in view.
     local track_x = self.x + self.w - px(D.track_right)
-    local top, bottom = self.y + px(D.title_h) + px(D.track_pad), self.y + self.h - px(D.track_pad)
+    local band = self.head and px(D.head.h) or px(D.title_h)
+    local top, bottom = self.y + band + px(D.track_pad), self.y + self.h - px(D.track_pad)
     bb:paintRect(track_x, top, line(D.track_w), bottom - top, colour.ink)
     local n = #self.item_table
     local block_top = top + math.floor((bottom - top) * before / n)
@@ -375,6 +458,11 @@ function MenuLayer:free()
     self:freeRows()
     if self.title_widget then self.title_widget:free() end
     self.title_widget = nil
+    for _, widgets in ipairs(self.head_widgets or {}) do
+        widgets.icon:free()
+        widgets.word:free()
+    end
+    self.head_widgets = nil
     if self.caret_icon then self.caret_icon:free() end
     self.caret_icon = nil
 end

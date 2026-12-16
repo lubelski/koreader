@@ -13,6 +13,13 @@ layer as their `touchmenu_instance`.
 Only what changes is redrawn and refreshed: opening a layer refreshes that layer
 and the row that opened it; closing one refreshes where it was.
 
+A menu may have a head in place of its first layer's title (`head`): a row of cells,
+each an icon with a word under it (@{ui.widget.menulayer}). A tap on a cell lights it,
+closes the whole menu, and then runs the cell's `callback(anchor)`. The menu keeps the
+cell it ran in `head_choice`, so its `close_callback` can tell (a bar's dots menu keeps
+its control drawn open for what the cell opens). A cell with `enabled = false` is drawn
+dim and does nothing. The house's bars build it through @{ui.widget.bardotsmenu}.
+
 Several behaviours here are open design questions, each kept in one named place
 so it can be changed in one line: see `REFRESH_MODE`, `SUB_LAYER_STEP_LEFT`,
 `placeSubLayer`, `onTapOnLowerLayer`, `onTapOutside`, `afterCallback`,
@@ -58,6 +65,7 @@ local LayeredMenu = InputContainer:extend{
     bounds = nil,         -- Geom, screen px
     close_callback = nil,
     sub_layer_step_right = nil, -- design units: see placeSubLayer (nil: a deeper layer only steps left)
+    head = nil,           -- the first layer's head, in place of its title: { { icon, text, enabled, callback }, ... }
 }
 
 -- Open choice ("Grey and shadow on the device"): the refresh mode for opening and
@@ -198,7 +206,7 @@ end
 function LayeredMenu:openFirstLayer()
     local layer = MenuLayer.new{
         menu = self, item_table = self.item_table, title = self.title,
-        width = px(self.design_w), item_table_stack = {},
+        width = px(self.design_w), item_table_stack = {}, head = self.head,
     }
     local anchor = self.anchor or Geom:new{ x = self.dimen.w / 2, y = 0, w = 0, h = 0 }
     local x, y, max_h, caret = LayeredMenu.placeFirstLayer(anchor, layer.w, layer:naturalHeight(), self.bounds, self.anchor_gap)
@@ -450,6 +458,7 @@ end
 
 function LayeredMenu:onTapInLayer(layer, pos)
     local what, i = layer:hit(pos)
+    if what == "head" then return self:activateHead(layer, i) end
     if what == "earlier" or what == "later" then
         return self:turnPage(layer, what == "earlier" and -1 or 1)
     end
@@ -562,6 +571,21 @@ function LayeredMenu:showTooltip(text, icon_box)
     if not text then return end
     self.tooltip = MenuTooltip.new(text, icon_box, self.dimen)
     self:refresh(self.tooltip:region(), "change")
+end
+
+--[[--
+A tap on the head's cell `k`: the cell lights at the tap (lean 7), the menu closes,
+then the cell does its thing, given the control the menu hangs from.
+]]
+function LayeredMenu:activateHead(layer, k)
+    local cell = layer.head and layer.head[k]
+    if not cell or cell.enabled == false then return end
+    layer.head_lit = k
+    self:refresh(layer:headCellRect(k), "change")
+    UIManager:forceRePaint()
+    self.head_choice = cell
+    self:closeAll()
+    if cell.callback then cell.callback(self.anchor) end
 end
 
 -- Do what row `i` of `layer` is for. `cell` is the cell tapped in a `cells` row.
