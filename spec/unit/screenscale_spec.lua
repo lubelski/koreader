@@ -128,6 +128,11 @@ describe("The house screens at another scale", function()
             l:onCloseWidget()
         end)
 
+        it("on a 758 x 1024 screen, a fraction of a pixel short of the design's width, Home keeps four recent books", function()
+            screen(758, 1024)
+            assert.are.equal(4, (home():recentShape()))
+        end)
+
         it("at Screen DPI 240, the four recent books and the grid's four columns spread to the right margin", function()
             screen(1072, 1448, 240)
             local count, step = home():recentShape()

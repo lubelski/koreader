@@ -85,5 +85,14 @@ describe("Design tokens on screens of other sizes and scales", function()
             assert.are.equal(4, DesignTokens.fit(900, 104, 126, 1, 4))
             assert.are.equal(1, DesignTokens.fit(50, 104, 126, 1, 4))
         end)
+
+        it("lets the last one end up to half a screen pixel past the room", function()
+            -- A 758 x 1024 screen is 535.8 units wide: a quarter pixel short of four books.
+            screen(758, 1024)
+            local room = DesignTokens.screenW() - 34 - 20
+            assert.is_true(room < 482)
+            assert.are.equal(4, DesignTokens.fit(room, 104, 126, 1, 4))
+            assert.are.equal(3, DesignTokens.fit(481, 104, 126, 1, 4))
+        end)
     end)
 end)

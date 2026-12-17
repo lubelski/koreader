@@ -89,10 +89,13 @@ end
 How many things of `size`, `step` apart, fit in `room` design units, from `min` to `max`.
 
 For things that repeat across or down at the design's spacing, where the count gives:
-the first is at the start, each next `step` on, and the last must end inside the room.
+the first is at the start, each next `step` on, and the last must end inside the room,
+give or take half a screen pixel (a screen a fraction of a pixel short of the design's
+width still takes the design's count).
 ]]
 function DesignTokens.fit(room, size, step, min, max)
-    local n = math.floor((room - size) / step) + 1
+    local slack = 0.5 / DesignTokens.unit()
+    local n = math.floor((room + slack - size) / step) + 1
     n = math.max(min or 1, n)
     if max then n = math.min(max, n) end
     return n
