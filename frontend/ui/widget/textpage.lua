@@ -26,13 +26,14 @@ local TextBoxWidget = require("ui/widget/textboxwidget")
 local util = require("util")
 
 local px = DesignTokens.px
+local fromRight = DesignTokens.fromRight
 local colour = DesignTokens.colour
 local font = DesignTokens.font
 
 local D = {
     -- The text column: the list rows' left and right, so a page of text lines up with
-    -- the contents page.
-    x = 24, right = 506,
+    -- the contents page; the column takes the room between them.
+    x = 24, right = fromRight(30),
     top = 20,     -- from the body's top (under the bar's line) to the first line
     bottom = 16,  -- room under the last line, above the bar at rest's foot
     -- The house's running text: a book's description in its Information box.

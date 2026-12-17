@@ -45,12 +45,14 @@ local UnifiedInterface = require("ui/unifiedinterface")
 local _ = require("gettext")
 
 local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
+local fromRight = DesignTokens.fromRight
 local colour = DesignTokens.colour
 local font = DesignTokens.font
 
--- As drawn at 536 x 724 (design units), x from the screen's left, y from an entry's top.
+-- As drawn at 536 x 724 (design units), x from the screen's left (`fromRight`: from its
+-- right edge), y from an entry's top.
 local D = {
-    x = 24, right = 506,
+    x = 24, right = fromRight(30),
     line_h = 46,                      -- an entry of one line
     second_line = 22,                 -- added for an entry of two
     key = { size = 16, baseline = baselineOf(13, 16) },
@@ -59,7 +61,7 @@ local D = {
     chevron = { size = 14, w = 12, gap = 6 },
     dots = { w = 44, icon_w = 18, icon_h = 4, gap = 4 },
     top_pad = 1, bottom_pad = 4,
-    arrange = { row_h = 56, label_size = 16, arrow_size = 20, up_x = 418, down_x = 466, arrow_w = 20, cell_w = 48 },
+    arrange = { row_h = 56, label_size = 16, arrow_size = 20, up_x = fromRight(118), down_x = fromRight(70), arrow_w = 20, cell_w = 48 },
 }
 
 local PageTakeovers = { D = D, fail_for_test = nil }

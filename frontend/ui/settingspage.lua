@@ -45,23 +45,25 @@ local N_ = _.ngettext
 local Screen = require("device").screen
 
 local px, line, face = DesignTokens.px, DesignTokens.line, DesignTokens.face
+local fromRight = DesignTokens.fromRight
 local colour = DesignTokens.colour
 local font = DesignTokens.font
 
--- As drawn at 536 x 724 (design units). A section's row, y from the row's top.
+-- As drawn at 536 x 724 (design units). A section's row, y from the row's top; x from the
+-- screen's left edge, or `fromRight` from its right edge.
 local D = {
-    section = { h = 109, x = 20, right = 516,
+    section = { h = 109, x = 20, right = fromRight(20),
                 name_size = 20, name_baseline = 50, hint_size = 14, hint_baseline = 74,
-                count_size = 13, count_right = 490, count_baseline = 49, changed_baseline = 69,
+                count_size = 13, count_right = fromRight(46), count_baseline = 49, changed_baseline = 69,
                 alone_baseline = 59, count_gap = 16,
                 chevron = { size = 18, box = 12 } },
     -- The house's menu a select opens: its width, the gap from the open control (the
     -- caret spans it), and the margin it keeps from the screen's edges.
     select_menu = { design_w = 230, anchor_gap = 10, edge = 20 },
     light_gap = 6,
-    -- A place's first page (the Tools page): a big row a tool, eight to a screen, its name
-    -- and, under it, a line in plain words; y from the row's top.
-    big = { h = 73, per_page = 8, x = 20, right = 516,
+    -- A place's first page (the Tools page): a big row a tool, eight to a screen (fewer
+    -- where fewer fit), its name and, under it, a line in plain words; y from the row's top.
+    big = { h = 73, per_page = 8, x = 20, right = fromRight(20),
             name_size = 17, name_baseline = 33, line_size = 13, line_baseline = 53, alone_baseline = 42,
             chevron = { size = 18, box = 12 }, gap = 12 },
 }
@@ -116,7 +118,7 @@ function RowsPage.new(o)
     if self.big then
         -- Big rows (`big = { lines }`): eight to a screen, as drawn, with white under them.
         options.row_h = px(D.big.h)
-        options.per_page = D.big.per_page
+        options.max_per_page = D.big.per_page
         options.cut_row = nil
         options.paint_row = function(bb, row, rect, i, cut)
             RowsPage.paintBig(bb, row, rect, not cut and self.lit == i, self.big.lines[row.item.id])

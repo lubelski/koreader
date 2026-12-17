@@ -35,14 +35,16 @@ local SettingsModel = require("ui/settingsmodel")
 local _ = require("gettext")
 
 local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
+local fromRight = DesignTokens.fromRight
 local colour = DesignTokens.colour
 local font = DesignTokens.font
 
 local ICONS = "resources/icons/layeredmenu/"
 
--- As drawn at 536 x 724 (design units), x from the screen's left edge, y from the row's top.
+-- As drawn at 536 x 724 (design units), x from the screen's left edge (`fromRight`: from
+-- its right edge), y from the row's top. The label takes the room the controls leave.
 local D = {
-    h = 52, x = 20, right = 516,
+    h = 52, x = 20, right = fromRight(20),
     label_size = 16, label_baseline = baselineOf(15, 16),
     value_size = 14, value_baseline = baselineOf(16.5, 14), value_gap = 6, label_gap = 12,
     chevron = { size = 18, box = 12 },          -- a deeper row's "›"
@@ -51,7 +53,7 @@ local D = {
     ring = 16,
     cells = { box_h = 30, cell_w = 55, line = 1, word_size = 13 },
     rule = 1, separator = 1,
-    fill_right = 526,
+    fill_right = fromRight(10),
 }
 
 local SettingsRow = {}
