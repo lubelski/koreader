@@ -28,15 +28,18 @@ local ModalBox = require("ui/widget/modalbox")
 local _ = require("gettext")
 
 local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
+local fromRight = DesignTokens.fromRight
 local colour = DesignTokens.colour
 local font = DesignTokens.font
 
+-- x from the box's left edge, or `fromRight` from its right edge (the box is the screen's
+-- width less its sides).
 local D = {
     inset = 22,                     -- rows' text and rules sit this far inside the box
     row_h = 40,
     top_pad = 7, bottom_pad = 23,   -- around the rows, as drawn for values
     arrange = { row_h = 56, top_pad = 8, label_size = 15, arrow_size = 20,
-                up_x = 376, down_x = 424, arrow_w = 20, cell_w = 48 },
+                up_x = fromRight(104), down_x = fromRight(56), arrow_w = 20, cell_w = 48 },
     pick = { field_top = 12, field_h = 38, field_corner = 6, field_pad = 14, rows_top = 60,
              hint_size = 15, more_size = 13,
              -- The strips that turn the page: shorter than a row, a chevron alone.
@@ -138,13 +141,13 @@ function Arrange:paintTo(bb, x, y, w)
         if self.moved == i then DesignTokens.paintActiveFill(bb, rect.x, rect.y, rect.w, rect.h) end
         if i > 1 and self.moved ~= i and self.moved ~= i - 1 then hairline(bb, x, rect.y, w) end
         local label = LibraryPieces.text(item.text or "", face(font.regular, a.label_size), colour.ink,
-            px(a.up_x) - px(D.inset) - px(16))
+            px(a.up_x, w) - px(D.inset) - px(16))
         local baseline = rect.y + math.floor(rect.h / 2) + math.floor(label:getBaseline() / 2) - px(2)
         LibraryPieces.paintAtBaseline(bb, label, x + px(D.inset), baseline)
         label:free()
         for _, arrow in ipairs({ { "↑", a.up_x, i > 1 }, { "↓", a.down_x, i < #self.items } }) do
             local glyph = LibraryPieces.text(arrow[1], face(font.regular, a.arrow_size), arrow[3] and colour.ink or colour.disabled)
-            LibraryPieces.paintAtBaseline(bb, glyph, x + px(arrow[2]) + math.floor((px(a.arrow_w) - glyph:getWidth()) / 2), baseline)
+            LibraryPieces.paintAtBaseline(bb, glyph, x + px(arrow[2], w) + math.floor((px(a.arrow_w) - glyph:getWidth()) / 2), baseline)
             glyph:free()
         end
     end
@@ -155,7 +158,7 @@ function Arrange:onTap(pos, area)
     for i in ipairs(self.items) do
         local rect = self:rowRect(i, area)
         if pos.y >= rect.y and pos.y < rect.y + rect.h then
-            local function inCell(cx) return math.abs(pos.x - (area.x + px(cx) + px(a.arrow_w) / 2)) <= px(a.cell_w) / 2 end
+            local function inCell(cx) return math.abs(pos.x - (area.x + px(cx, area.w) + px(a.arrow_w) / 2)) <= px(a.cell_w) / 2 end
             local to
             if inCell(a.up_x) and i > 1 then to = i - 1
             elseif inCell(a.down_x) and i < #self.items then to = i + 1 end

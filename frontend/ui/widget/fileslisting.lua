@@ -44,15 +44,17 @@ local N_ = _.ngettext
 local T = require("ffi/util").template
 
 local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
+local fromRight = DesignTokens.fromRight
 local colour = DesignTokens.colour
 local font = DesignTokens.font
 
 -- The fixed-width face KOReader ships (Droid Sans Mono), for names, paths and sizes.
 local MONO = "smallinfont"
 
--- As drawn at 536 x 724 (design units); y from the top of a row or of the strip.
+-- As drawn at 536 x 724 (design units); y from the top of a row or of the strip, x from
+-- the screen's left edge or, `fromRight`, from its right edge.
 local D = {
-    left = 20, right = 516, fill_right = 526,
+    left = 20, right = fromRight(20), fill_right = fromRight(10),
     strip = { h = 38, size = 14, count_size = 12, baseline = baselineOf(12, 14), gap = 16 },
     -- `../`, a folder and a plain file: the menu's row.
     row = { h = 40, size = 14, baseline = baselineOf(12, 14), value_size = 12 },
@@ -67,7 +69,7 @@ local D = {
     },
     -- A row's dots: the book list's cell, centred on the row's height, so they make one
     -- column down the page whatever the rows' kinds.
-    dots = { cell_x = 468, w = 44, h = 40, icon_w = 18, icon_h = 4, gap = 8 },
+    dots = { cell_x = fromRight(68), w = 44, h = 40, icon_w = 18, icon_h = 4, gap = 8 },
     -- The folder chooser's one cell: as a box's footer cell.
     foot = { h = 48, size = 14, baseline = baselineOf(15, 14), pad_x = 24 },
 }

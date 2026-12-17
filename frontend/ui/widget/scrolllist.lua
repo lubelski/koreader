@@ -57,31 +57,35 @@ local T = require("ffi/util").template
 local _ = require("gettext")
 
 local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
+local fromRight = DesignTokens.fromRight
 local colour = DesignTokens.colour
 local font = DesignTokens.font
 
--- As drawn at 536 x 724 (design units); y from the top of the list.
+-- As drawn at 536 x 724 (design units); y from the top of the list. A row runs from the
+-- screen's left to its right edge (`fromRight`), and the bar and the control stand at the
+-- right edge.
 local D = {
     top_pad = 1,
-    row = { h = 46, x = 24, right = 506, size = 16, baseline = baselineOf(13, 16),
+    row = { h = 46, x = 24, right = fromRight(30), size = 16, baseline = baselineOf(13, 16),
             value_size = 13, value_baseline = baselineOf(15, 13), indent = 16, value_gap = 12,
-            fill_right = 526 },
+            fill_right = fromRight(10) },
     -- At rest: a rail 3 wide and a thumb 4 wide, both square, at the right edge.
-    rest = { rail_x = 529, rail_w = 3, thumb_x = 528.5, thumb_w = 4, bottom_pad = 4, touch_w = 28, min_thumb = 12 },
+    rest = { rail_x = fromRight(7), rail_w = 3, thumb_w = 4, bottom_pad = 4, touch_w = 28, min_thumb = 12 },
     -- In use: the control over the list.
-    control = { x = 472, shadow = { { w = 1, every = 4 }, { w = 2, every = 8 } },
+    control = { x = fromRight(64), shadow = { { w = 1, every = 4 }, { w = 2, every = 8 } },
                 arrow_w = 13, arrow_h = 11, arrow_top = 13, arrow_bottom = 17, arrow_tap = 36,
-                rail_x = 502, rail_w = 4, rail_top = 37, rail_bottom = 44,
-                handle_x = 484, handle_w = 40, handle_min_h = 40, handle_corner = 2,
+                rail_x = fromRight(34), rail_w = 4, rail_top = 37, rail_bottom = 44,
+                handle_x = fromRight(52), handle_w = 40, handle_min_h = 40, handle_corner = 2,
                 grip_w = 20, grip_h = 1.5, grip_gap = 8 },
-    -- The foot row (`foot_row`): x from the list's left edge, y from the row's top. The
-    -- place in words; the rail and thumb of the bar at rest, on their side; a thin
-    -- upright rule; then four button cells, each the row's full height.
+    -- The foot row (`foot_row`): x from the list's left edge or, `fromRight`, its right
+    -- edge; y from the row's top. The place in words; the rail and thumb of the bar at
+    -- rest, on their side, taking the room between the words and the rule; a thin upright
+    -- rule; then four button cells, each the row's full height, at the right.
     foot = { h = 40, line = 1,
              words = { x = 20, size = 14, baseline = baselineOf(11, 14), gap = 10 },
-             rail = { x = 130, right = 316, mid = 20, h = 3, thumb_h = 4, reach = 8 },
-             rule = { x = 332, top = 10, bottom = 30, w = 0.5 },
-             buttons = { x = 340, w = 44 },
+             rail = { x = 130, right = fromRight(220), mid = 20, h = 3, thumb_h = 4, reach = 8 },
+             rule = { x = fromRight(204), top = 10, bottom = 30, w = 0.5 },
+             buttons = { x = fromRight(196), w = 44 },
              chevron = { w = 6, h = 12, t = 1.5, mid = 20 }, bar = { w = 1.5, gap = 2.5 } },
     -- The cut of the next row (`cut_row`): drawn only where at least this much of it shows.
     cut = { min_room = 24 },
@@ -108,12 +112,13 @@ A list of `rows`; `on_select(i, pos)` runs on a tap on row `i`.
 
 @param o table, optional, for rows other than text rows (screen px):
   `row_h`; `top_pad` (from the top of the rect to the first row); `per_page` (rows a
-  page, else as many as fit); `paint_row(bb, row, rect, i)`; `on_scroll()`, after the
-  list moves to another page; `row_keeps(pos)`, true where a touch in the bar's strip
-  at the right edge belongs to the row under it (a control on the row) while the bar
-  is at rest; `rail_x`, where the bar at rest stands (its left edge) when the list is
-  not the screen's width (a box's body); `control = false`, no wider control: the
-  bar only shows where the list is, and a touch at the edge is a touch on the list;
+  page, else as many as fit; `max_per_page`, as many as fit up to this many);
+  `paint_row(bb, row, rect, i)`; `on_scroll()`, after the list moves to another page;
+  `row_keeps(pos)`, true where a touch in the bar's strip at the right edge belongs to
+  the row under it (a control on the row) while the bar is at rest; `rail_x`, where
+  the bar at rest stands (its left edge) when the list is not the screen's width (a
+  box's body); `control = false`, no wider control: the bar only shows where the list
+  is, and a touch at the edge is a touch on the list;
   `slot_rect(slot)`, the screen rect of the item in place `slot` (1 for the first on
   the page), for items not stacked as rows (a grid), in place of `row_h`; `foot_row`,
   the foot row at the foot of the rect in place of the bar and the control (rows fit in
@@ -139,6 +144,7 @@ function ScrollList:layout(rect)
         bottom = self.foot.y
     end
     self.per_page = o.per_page or math.max(1, math.floor((bottom - self.list_top) / self.row_h))
+    if o.max_per_page then self.per_page = math.min(self.per_page, o.max_per_page) end
     self:goToRow(self.first)
 end
 
@@ -483,7 +489,8 @@ end
 function ScrollList:footRail()
     local r, foot = D.foot.rail, self.foot
     local h = px(r.h)
-    return Geom:new{ x = foot.x + px(r.x), y = foot.y + px(r.mid) - math.floor(h / 2), w = px(r.right) - px(r.x), h = h }
+    return Geom:new{ x = foot.x + px(r.x), y = foot.y + px(r.mid) - math.floor(h / 2),
+        w = px(r.right, foot.w) - px(r.x), h = h }
 end
 
 --- The foot row's thumb: the part of the list on screen, a little thicker than the rail.
@@ -499,15 +506,16 @@ function ScrollList:footRailTarget()
     local r, foot = D.foot.rail, self.foot
     local top = foot.y + line(D.foot.line)
     local x = foot.x + px(r.x - r.reach)
-    return Geom:new{ x = x, y = top, w = foot.x + px(r.right + r.reach) - x, h = foot.y + foot.h - top }
+    return Geom:new{ x = x, y = top, w = foot.x + px(r.right, foot.w) + px(r.reach) - x, h = foot.y + foot.h - top }
 end
 
 --- Button `k`'s cell (1 first, 2 back, 3 forward, 4 last): its tap target, the row's height.
 function ScrollList:footButtonRect(k)
     local b, foot = D.foot.buttons, self.foot
     local top = foot.y + line(D.foot.line)
-    local x = foot.x + px(b.x + (k - 1) * b.w)
-    return Geom:new{ x = x, y = top, w = foot.x + px(b.x + k * b.w) - x, h = foot.y + foot.h - top }
+    local first = foot.x + px(b.x, foot.w)
+    local x = first + px((k - 1) * b.w)
+    return Geom:new{ x = x, y = top, w = first + px(k * b.w) - x, h = foot.y + foot.h - top }
 end
 
 --- Whether button `k` has somewhere to go: back and first not on the first page, forward
@@ -563,7 +571,7 @@ function ScrollList:paintFoot(bb)
     DesignTokens.paintLightRule(bb, rail.x, rail.y, rail.w, rail.h)
     local thumb = self:footThumb()
     bb:paintRect(thumb.x, thumb.y, thumb.w, thumb.h, colour.ink)
-    DesignTokens.paintLightRule(bb, foot.x + px(f.rule.x), foot.y + px(f.rule.top), line(f.rule.w),
+    DesignTokens.paintLightRule(bb, foot.x + px(f.rule.x, foot.w), foot.y + px(f.rule.top), line(f.rule.w),
         px(f.rule.bottom) - px(f.rule.top))
     for k = 1, #ScrollList.FOOT_BUTTONS do
         if self:footButtonGoes(k) then self:paintFootButton(bb, k) end

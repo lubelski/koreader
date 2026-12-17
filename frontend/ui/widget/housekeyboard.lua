@@ -66,7 +66,8 @@ local HouseKeyboard = {
 -- The dots are anchored to the screen, so lines that cross share their dots.
 HouseKeyboard.GRID_DOT_EVERY = 2
 
--- The keyboard, in design units (a screen is 536 wide; a key is a tenth of that).
+-- The keyboard, in design units. Keys share the screen's width (a letter key is a tenth of it,
+-- whatever the scale), so the keys stretch and none is dropped.
 local D = {
     rule_h = 2,       -- the ink rule along the top
     row_h = 58,

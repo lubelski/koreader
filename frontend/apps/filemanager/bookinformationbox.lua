@@ -41,19 +41,21 @@ local _ = require("gettext")
 local N_ = _.ngettext
 
 local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
+local fromRight, fromBottom = DesignTokens.fromRight, DesignTokens.fromBottom
 local colour = DesignTokens.colour
 local font = DesignTokens.font
 
--- As drawn at 536 x 724 (design units); x and y from the body's top left.
+-- As drawn at 536 x 724 (design units); x and y from the body's top left, or `fromRight`
+-- from the body's right edge (the box's foot: `fromBottom`, from the screen's foot).
 local D = {
-    box = { top = 40, bottom = 652 },
+    box = { top = 40, bottom = fromBottom(72) },         -- the box's foot is held to the screen's foot
     left = 20, text_x = 112, right_inset = 30,       -- text runs from `left` to the body's width less `right_inset`
     cover = { x = 20, y = 16, w = 76, h = 112 },
     title = { size = 20, pitch = 25, baseline = baselineOf(14, 20) },
     author = { size = 14, pitch = 18, after_title = 26 },
     -- The meter's centre line, level with the cover's foot, or under a long title.
-    meter = { y = 118, w = 160, after_text = 34, under = 10 },
-    progress = { x = 286, size = 12, below_meter = 3.6 },
+    meter = { y = 118, right = fromRight(208), after_text = 34, under = 10 }, -- from `text_x`
+    progress = { x = fromRight(194), size = 12, below_meter = 3.6 },   -- from the body's right edge
     description = { size = 14.5, pitch = 22, first = 31.5, after = 20.5 },
     head_after = 16,                                 -- from the cover's foot to the first group's rule
     group = { label_size = 10, label_baseline = 22, letter_gap = 1.2, first_row = 53.5, after = 18.5 },
@@ -307,11 +309,11 @@ function Content:build(w)
         self.cover_box:paintTo(bb, x + px(c.x), y + px(c.y))
         title:paintTo(bb, x + tx, y + first_base - title_base)
         if author then author:paintTo(bb, x + tx, y + author.place_y) end
-        local words_x = x + px(D.progress.x)
+        local words_x = x + px(D.progress.x, w)
         if facts.status == "new" then
             words_x = x + tx -- "New" stands where the meter would, as in the list
         else
-            LibraryPieces.paintMeter(bb, x + tx, y + meter_y, px(D.meter.w),
+            LibraryPieces.paintMeter(bb, x + tx, y + meter_y, px(D.meter.right, w) - tx,
                 facts.status == "complete" and 1 or (facts.percent or 0))
         end
         if facts.progress_text ~= "" then

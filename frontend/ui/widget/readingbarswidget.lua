@@ -35,6 +35,7 @@ local VALUE_GREY = DesignTokens.colour.value
 local DISABLED_GREY = DesignTokens.colour.disabled
 
 local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
+local fromRight = DesignTokens.fromRight
 
 local FONT_REGULAR = DesignTokens.font.regular
 local FONT_BOLD = DesignTokens.font.bold
@@ -47,7 +48,10 @@ local function widthOf(text, text_face)
     return w
 end
 
-local D = { -- the design, as drawn at 536 x 724
+-- The design, as drawn at 536 x 724. An x is from the screen's left edge, or `fromRight`
+-- from its right edge; the rule and the meter run between the two. The top bar's y is from
+-- the screen's top; the bottom bar's (below) is held to the screen's bottom edge.
+local D = {
     top_h = 112, top_shadow = 0,
     bottom_h = 96, bottom_shadow = 0,
     chevron = { x = 17, y = 48, w = 9, h = 16 },
@@ -56,10 +60,10 @@ local D = { -- the design, as drawn at 536 x 724
     text_x = 124,
     title = { size = 18, baseline = baselineOf(12, 18) },
     author = { size = 12, baseline = baselineOf(37, 12) },
-    clock = { size = 14, baseline = baselineOf(15, 14), right = 520 },
-    battery = { right = 457, y = 16, w = 30, h = 15, border = 2, corner = 3,
+    clock = { size = 14, baseline = baselineOf(15, 14), right = fromRight(16) },
+    battery = { right = fromRight(79), y = 16, w = 30, h = 15, border = 2, corner = 3,
                 nub_w = 3, nub_h = 7, fill_inset = 4, fill_h = 7, gap_to_clock = 8 },
-    rule = { y = 58, right = 520, h = 0.5 },
+    rule = { y = 58, right = fromRight(16), h = 0.5 },
     controls = { cell_w = 56, top = 59 }, -- an open control in a cell: DesignTokens.paintOpenControl
     aa = { size = 21, baseline = baselineOf(71, 21) },
     -- Developer mode's mark: row 2, at the text column, on Aa's baseline. A control: its
@@ -70,16 +74,17 @@ local D = { -- the design, as drawn at 536 x 724
     layout_mark = { w = 24, h = 24 },
     sun = { w = 24, h = 24 },
     dots = { w = 18, h = 4 },
-    -- Bottom bar, with y measured from the top of the 724 tall design.
+    -- Bottom bar: y as drawn on the 724 tall canvas, held to the screen's bottom edge
+    -- (`bottom_y`), so it ends where the screen ends.
     -- The contents mark's left edge lines up with the meter's left end (both 24).
     contents = { x = 24, y = 649, w = 20, h = 14, cell_w = 56 },
     -- After a jump: "‹ Back to page N" in the chapter line's place, as an active control.
     way_back = { x = 56, y = 640, h = 40, min_w = 250, pad = 14, size = 15, corner = 8 },
     chapter = { x = 66, size = 15, baseline = baselineOf(647, 15) },
-    pages = { right = 512, size = 13, baseline = baselineOf(649, 13), gap = 16 },
-    meter = { left = 24, right = 512, track_y = 698, track_h = 0.5, fill_y = 697, fill_h = 2,
+    pages = { right = fromRight(24), size = 13, baseline = baselineOf(649, 13), gap = 16 },
+    meter = { left = 24, right = fromRight(24), track_y = 698, track_h = 0.5, fill_y = 697, fill_h = 2,
               mark_y = 695, mark_h = 6, chapter_w = 1, here_w = 4 },
-    design_h = 724,
+    design_h = DesignTokens.canvas.h,
 }
 
 local ReadingBars = InputContainer:extend{
@@ -127,11 +132,11 @@ function ReadingBars:layout()
     -- Clock: right-aligned, with room for its widest value.
     self.clock_face = face(FONT_BOLD, D.clock.size)
     self.clock_room = widthOf(DesignTokens.twelveHourClock() and "00:00pm" or "00:00", self.clock_face)
-    self.clock_right = sw - px(536 - D.clock.right)
+    self.clock_right = px(D.clock.right)
 
     -- Battery sits left of the clock's room, never moving.
     local b = D.battery
-    local battery_right = math.min(sw - px(536 - b.right), self.clock_right - self.clock_room - px(b.gap_to_clock))
+    local battery_right = math.min(px(b.right), self.clock_right - self.clock_room - px(b.gap_to_clock))
     self.battery = Geom:new{ x = battery_right - px(b.w + b.nub_w), y = px(b.y), w = px(b.w), h = px(b.h) }
 
     -- Second row: three cells, right-aligned to the screen edge.

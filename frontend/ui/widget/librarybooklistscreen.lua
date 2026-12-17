@@ -60,12 +60,16 @@ local T = require("ffi/util").template
 local Screen = Device.screen
 
 local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
+local fromRight = DesignTokens.fromRight
 local colour = DesignTokens.colour
 local font = DesignTokens.font
 
--- The list, as drawn at 536 x 724 (design units).
+-- The list, as drawn at 536 x 724 (design units). An x is from the screen's left edge, or
+-- `fromRight` from its right edge; the meter takes the room between the text and the
+-- progress words. Rows a page, and the grid's columns and rows, are as many as the screen
+-- holds (`buildList`, `gridShape`).
 local D = {
-    left = 20, right = 516,
+    left = 20, right = fromRight(20),
     filters = {
         top = 70, bottom = 116,                  -- the tap band
         first_x = 20, gap = 30,                  -- the first word's start; from one word's end to the next's start
@@ -79,33 +83,36 @@ local D = {
     },
     rule_y = 116,
     rows = {
-        top = 122, h = 82, per_page = 7,
+        top = 122, h = 82,                       -- as many a page as fit: seven on the Clara BW
         foot_row_h = 80,                         -- with the foot row (a setting): seven still fit above it
         cover = { x = 20, dy = 6, w = 46, h = 68 },
         text_x = 82,
         title = { size = 16, dy = baselineOf(12, 16) },
         author = { size = 12, dy = baselineOf(35, 12) },
-        meter = { dy = 62, w = 180 },
-        progress = { x = 274, size = 12, dy = baselineOf(54, 12) },
+        meter = { dy = 62, right = fromRight(274) }, -- from `text_x`
+        progress = { x = fromRight(262), size = 12, dy = baselineOf(54, 12) },
         -- The tap target; open, the open control is centred on it (DesignTokens.paintOpenControl).
-        dots = { cell_x = 468, cell_dy = 16, cell_w = 44, cell_h = 40, icon_w = 18, icon_h = 4 },
+        dots = { cell_x = fromRight(68), cell_dy = 16, cell_w = 44, cell_h = 40, icon_w = 18, icon_h = 4 },
         rule_x = 82,
     },
     -- The right end of the filter strip: a thin line, then the View menu's dots. Their
     -- tap target runs from the line to the screen's right edge, the strip's full height.
-    strip = { line_x = 484, line_top = 78, line_bottom = 106, dots_cx = 508, dots_cy = 92.5 },
+    strip = { line_x = fromRight(52), line_top = 78, line_bottom = 106, dots_cx = fromRight(28), dots_cy = 92.5 },
     -- A collection's strip: the funnel's cell (its mark centred in it, the open control
     -- centred on it) at `cell_x`, level with the strip's dots; then what the list holds,
     -- from `count_x`, in the words' type, or, with a status on, the status in the
     -- semibold face and `count_gap` after it the count in the secondary type.
     funnel = { cell_x = 10, cell_w = 44, cell_h = 40, icon_w = 18, icon_h = 16,
                count_x = 62, count_gap = 10, secondary_size = 12 },
-    -- The grid: four covers across, two rows a page. A place on the page (its tap
-    -- target) runs from `cell_left` left of its cover and `cell_top` above it, one step
+    -- The grid: as drawn, four covers across, two rows a page. A place on the page (its
+    -- tap target) runs from `cell_left` left of its cover and `cell_top` above it, one step
     -- wide and one step high, so a book's dots never reach into the next book's place.
+    -- Across, as many covers as fit `step_x` apart from `cover.x` to `right` (the last
+    -- cover's right edge), then spread to reach it; down, as many rows as fit
+    -- (`gridShape`).
     grid = {
-        columns = 4, per_page = 8,
         cover = { x = 20, y = 134, w = 107, h = 158, spine = 3 },
+        right = fromRight(22),
         step_x = 129, step_y = 254, cell_left = 9, cell_top = 12,
         title = { dy = 9, size = 12, line_h = 16, lines = 2 },
         foot_dy = 54,                            -- the foot line's middle, under the cover's foot
@@ -216,24 +223,22 @@ function LibraryBookListScreen:buildList(first)
             if self.layout == "grid" then self:paintCell(bb, slot, book, cut) else self:paintRow(bb, slot, book, cut) end
         end,
         -- The next row, cut off under the page's last whole row: a book in the list, a row of covers in the grid.
-        cut_row = self.layout == "grid" and D.grid.columns or 1,
+        cut_row = self.layout == "grid" and self:gridShape().columns or 1,
         on_scroll = function() self:loadCovers() end,
         -- A book's dots win over the bar's strip where the two overlap.
         row_keeps = function(pos) return self:dotsSlotAt(pos) ~= nil end,
         foot_row = ScrollList.footRowChosen(),
     }
     if self.layout == "grid" then
-        options.per_page = D.grid.per_page
+        local shape = self:gridShape()
+        options.per_page = shape.columns * shape.rows
         options.slot_rect = function(slot) return self:cellRect(slot) end
     else
         options.row_h = px(options.foot_row and D.rows.foot_row_h or D.rows.h)
         options.top_pad = px(D.rows.top) - rect.y
-        options.per_page = D.rows.per_page
-        if options.foot_row then
-            -- Seven as drawn; fewer on a screen shorter than the design, so none reaches under the foot row.
-            local room = rect.y + rect.h - px(ScrollList.D.foot.h) - px(D.rows.top)
-            options.per_page = math.max(1, math.min(D.rows.per_page, math.floor(room / options.row_h)))
-        end
+        -- As many as fit above the foot of the screen (or the foot row): seven as drawn.
+        local room = rect.y + rect.h - px(D.rows.top) - (options.foot_row and px(ScrollList.D.foot.h) or 0)
+        options.per_page = math.max(1, math.floor(room / options.row_h))
     end
     self.list = ScrollList.new(self.shown or {}, function(i, pos) self:tapRow(i, pos) end, options)
     self.list.first = first or 1
@@ -353,14 +358,39 @@ function LibraryBookListScreen:rowRect(slot)
     return Geom:new{ x = 0, y = self.list.list_top + (slot - 1) * self.list.row_h, w = self.dimen.w, h = self.list.row_h }
 end
 
+--[[--
+The grid's shape on this screen: `columns` and `rows` a page, and `step_x`, the design
+units from one cover to the next across. The count gives first: as many covers as fit
+`D.grid.step_x` apart before the grid's right edge; then the spacing, so the last column
+ends at that edge. Down, as many rows as end above the foot of the screen (or the foot
+row). On the Clara BW at its default scale: four across, 129 apart, two rows.
+]]
+function LibraryBookListScreen:gridShape()
+    local g = D.grid
+    local room = DesignTokens.screenW() - g.right.from_right - g.cover.x
+    local columns = DesignTokens.fit(room, g.cover.w, g.step_x, 1)
+    local step_x = columns > 1 and (room - g.cover.w) / (columns - 1) or g.step_x
+    local foot = ScrollList.footRowChosen() and ScrollList.D.foot.h or 0
+    local book_h = g.cover.h + g.foot_dy + g.opening.below_foot
+    local rows = DesignTokens.fit(DesignTokens.screenH() - foot - g.cover.y, book_h, g.step_y, 1)
+    return { columns = columns, rows = rows, step_x = step_x }
+end
+
+-- The grid: the design place (x, y of the cover) of the book in `slot`, and the shape.
+local function gridCover(screen, slot)
+    local g, shape = D.grid, screen:gridShape()
+    local col, row = (slot - 1) % shape.columns, math.floor((slot - 1) / shape.columns)
+    return g.cover.x + col * shape.step_x, g.cover.y + row * g.step_y, shape
+end
+
 --- A book's dots: their tap target, on which the open control is centred.
 function LibraryBookListScreen:dotsRect(slot)
     if self.layout == "grid" then
         local g = D.grid
-        local col, row = (slot - 1) % g.columns, math.floor((slot - 1) / g.columns)
+        local x, y = gridCover(self, slot)
         -- The dots end at the cover's right edge, on the foot line.
-        local cx = g.cover.x + col * g.step_x + g.cover.w - D.rows.dots.icon_w / 2
-        local cy = g.cover.y + row * g.step_y + g.cover.h + g.foot_dy
+        local cx = x + g.cover.w - D.rows.dots.icon_w / 2
+        local cy = y + g.cover.h + g.foot_dy
         return LibraryBookListScreen.span(cx - g.dots.w / 2, cy - g.dots.h / 2, g.dots.w, g.dots.h)
     end
     local d = D.rows.dots
@@ -375,18 +405,14 @@ function LibraryBookListScreen.span(x, y, w, h)
     return Geom:new{ x = left, y = top, w = px(x + w) - left, h = px(y + h) - top }
 end
 
--- The grid: the design place (x, y of the cover) of the book in `slot`.
-local function gridCover(slot)
-    local g = D.grid
-    local col, row = (slot - 1) % g.columns, math.floor((slot - 1) / g.columns)
-    return g.cover.x + col * g.step_x, g.cover.y + row * g.step_y
-end
-
---- The grid's place `slot` on the page: its tap target, one step wide and high.
+--- The grid's place `slot` on the page: its tap target, one step wide and high, and
+-- never past the screen's right edge.
 function LibraryBookListScreen:cellRect(slot)
     local g = D.grid
-    local x, y = gridCover(slot)
-    return LibraryBookListScreen.span(x - g.cell_left, y - g.cell_top, g.step_x, g.step_y)
+    local x, y, shape = gridCover(self, slot)
+    local rect = LibraryBookListScreen.span(x - g.cell_left, y - g.cell_top, shape.step_x, g.step_y)
+    rect.w = math.min(rect.w, self.dimen.w - rect.x)
+    return rect
 end
 
 --- The grid's book in `slot`: its cover, title and foot line, with a margin round them.
@@ -395,7 +421,7 @@ function LibraryBookListScreen:bookRect(slot)
     if self.layout ~= "grid" then return self:rowRect(slot) end
     local g = D.grid
     local o = g.opening
-    local x, y = gridCover(slot)
+    local x, y = gridCover(self, slot)
     return LibraryBookListScreen.span(x - o.dx, y - o.top, g.cover.w + 2 * o.dx, g.cover.h + g.foot_dy + o.below_foot + o.top)
 end
 
@@ -461,7 +487,7 @@ end
 --- Where the strip's dots are drawn: the cell the open control is centred on.
 function LibraryBookListScreen:viewDotsCell()
     local s, c = D.strip, DesignTokens.open_control
-    return Geom:new{ x = px(s.dots_cx - c.w / 2), y = px(s.dots_cy - c.h / 2), w = px(c.w), h = px(c.h) }
+    return Geom:new{ x = px(s.dots_cx) - px(c.w / 2), y = px(s.dots_cy - c.h / 2), w = px(c.w), h = px(c.h) }
 end
 
 --- The strip's dots' tap target: from the thin line to the screen's right edge, the
@@ -718,7 +744,7 @@ function LibraryBookListScreen:paintRow(bb, slot, book, cut)
     if (book.status == "new" or book.missing) and not book.opening then
         progress_x = tx -- "New" (or "Not on device") stands where the meter would
     else
-        LibraryPieces.paintMeter(bb, tx, row.y + px(r.meter.dy), px(r.meter.w),
+        LibraryPieces.paintMeter(bb, tx, row.y + px(r.meter.dy), px(r.meter.right) - tx,
             book.status == "complete" and 1 or (book.percent or 0))
     end
     if progress ~= "" then
@@ -742,7 +768,7 @@ ending at the cover's right edge. Opening, it is grey all round, as on the home.
 ]]
 function LibraryBookListScreen:paintCell(bb, slot, book, cut)
     local g = D.grid
-    local x, y = gridCover(slot)
+    local x, y = gridCover(self, slot)
     if book.opening then
         local mark = self:bookRect(slot)
         bb:paintRect(mark.x, mark.y, mark.w, mark.h, colour.active)

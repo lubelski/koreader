@@ -5,6 +5,15 @@ Every size in the design is drawn at 536 x 724, half a Kobo Clara BW. `px()` tur
 a design size into screen pixels: exactly double on the Clara BW (1072 x 1448), and
 scaled the way the rest of KOReader scales (Screen:scaleBySize) elsewhere.
 
+The screen is not always 536 x 724 design units: another screen size, or a Screen DPI
+setting, changes how many units fit across and down (`screenW()`, `screenH()`). So a
+place is held to an edge. A number in a widget's `D` table is from the left (an x) or
+from the top (a y), as drawn. A place written `fromRight(n)` is `n` units in from the
+screen's right edge, and `fromBottom(n)` is `n` up from its bottom edge; `px()` turns
+either into the screen pixel. A width between two places is the room between them,
+`px(right) - px(left)`, so it takes what the screen has. On the Clara BW at its default
+scale, `px(fromRight(536 - x))` is `px(x)`: that screen is drawn exactly as designed.
+
 @module ui.designtokens
 ]]
 
@@ -18,9 +27,78 @@ local DesignTokens = {}
 -- Screen:scaleBySize(1000) on the Clara BW (1072 x 1448, no DPI override).
 local CLARA_BW_SCALE_PER_1000 = 1787
 
---- Screen pixels for a design size.
-function DesignTokens.px(v)
+-- The design's canvas, in design units: a Clara BW at its default scale.
+DesignTokens.canvas = { w = 536, h = 724 }
+
+--- Screen pixels a design unit: 2 on the Clara BW at its default scale.
+function DesignTokens.unit()
+    return 2 * Screen:scaleBySize(1000) / CLARA_BW_SCALE_PER_1000
+end
+
+-- A place held to the screen's right or bottom edge: see fromRight and fromBottom.
+local Edge = {}
+Edge.__index = Edge
+Edge.__tostring = function(e)
+    return e.from_right and ("fromRight(" .. e.from_right .. ")") or ("fromBottom(" .. e.from_bottom .. ")")
+end
+
+--- A place `inset` design units in from the right edge (the screen's, or a box's), for a `D` table.
+function DesignTokens.fromRight(inset)
+    return setmetatable({ from_right = inset }, Edge)
+end
+
+--- A place `inset` design units up from the bottom edge (the screen's, or a box's), for a `D` table.
+function DesignTokens.fromBottom(inset)
+    return setmetatable({ from_bottom = inset }, Edge)
+end
+
+--- Whether `v` is a place held to the right or bottom edge.
+function DesignTokens.isFromEdge(v)
+    return getmetatable(v) == Edge
+end
+
+--[[--
+Screen pixels for a design size, or for a place in a `D` table.
+
+A number is a size, or a place from the left or the top. A place made by @{fromRight}
+or @{fromBottom} comes back as the x or y it is at on this screen: from the screen's
+right or bottom edge, or, given `within` (screen px), from the right or bottom of a
+thing that wide or tall, such as a box or a row, as an x or y inside it.
+]]
+function DesignTokens.px(v, within)
+    if getmetatable(v) == Edge then
+        if v.from_right then
+            return (within or Screen:getWidth()) - DesignTokens.px(v.from_right)
+        end
+        return (within or Screen:getHeight()) - DesignTokens.px(v.from_bottom)
+    end
     return math.floor(v * 2 * Screen:scaleBySize(1000) / CLARA_BW_SCALE_PER_1000 + 0.5)
+end
+
+--- The screen's width in design units: 536 on the Clara BW at its default scale.
+function DesignTokens.screenW()
+    return Screen:getWidth() / DesignTokens.unit()
+end
+
+--- The screen's height in design units: 724 on the Clara BW at its default scale.
+function DesignTokens.screenH()
+    return Screen:getHeight() / DesignTokens.unit()
+end
+
+--[[--
+How many things of `size`, `step` apart, fit in `room` design units, from `min` to `max`.
+
+For things that repeat across or down at the design's spacing, where the count gives:
+the first is at the start, each next `step` on, and the last must end inside the room,
+give or take half a screen pixel (a screen a fraction of a pixel short of the design's
+width still takes the design's count).
+]]
+function DesignTokens.fit(room, size, step, min, max)
+    local slack = 0.5 / DesignTokens.unit()
+    local n = math.floor((room + slack - size) / step) + 1
+    n = math.max(min or 1, n)
+    if max then n = math.min(max, n) end
+    return n
 end
 
 --- Screen pixels for a line width: never less than one pixel.

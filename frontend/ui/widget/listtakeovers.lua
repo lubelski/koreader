@@ -74,6 +74,7 @@ local _ = require("gettext")
 local Screen = require("device").screen
 
 local px, line, face = DesignTokens.px, DesignTokens.line, DesignTokens.face
+local fromRight = DesignTokens.fromRight
 local colour = DesignTokens.colour
 local font = DesignTokens.font
 
@@ -82,8 +83,9 @@ local D = {
     line_h = 22,                         -- a line of a row that runs to several lines
     max_lines = 4,                       -- the most lines a row is given
     chevron = { size = 16, box = 12 },   -- a deeper row's chevron, as the layered menu's
-    -- A row's dots: the book list's (centred on its last 44 by 40), at the row's right end.
-    dots = { cx = 494, w = 44, h = 40, icon_w = 18, icon_h = 4, gap = 8 },
+    -- A row's dots: the book list's (centred on its last 44 by 40), at the row's right end,
+    -- held to the screen's right edge.
+    dots = { cx = fromRight(42), w = 44, h = 40, icon_w = 18, icon_h = 4, gap = 8 },
 }
 
 local ListTakeovers = {
@@ -466,7 +468,7 @@ end
 -- A row's dots: the tap target, at the row's right end.
 function ListPage:dotsRect(rect)
     local d = D.dots
-    return Geom:new{ x = px(d.cx - d.w / 2), y = rect.y + math.floor((rect.h - px(d.h)) / 2), w = px(d.w), h = px(d.h) }
+    return Geom:new{ x = px(d.cx) - px(d.w / 2), y = rect.y + math.floor((rect.h - px(d.h)) / 2), w = px(d.w), h = px(d.h) }
 end
 
 --- The index of the row whose dots hold `pos`, if any.

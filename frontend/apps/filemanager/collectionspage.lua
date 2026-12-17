@@ -47,6 +47,7 @@ local N_ = _.ngettext
 local T = require("ffi/util").template
 
 local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
+local fromRight = DesignTokens.fromRight
 local colour = DesignTokens.colour
 local font = DesignTokens.font
 
@@ -55,12 +56,13 @@ local font = DesignTokens.font
 -- dots (the generic page's, 44 wide centred on 494).
 local D = {
     row_h = 82,
-    left = 20, right = 516,
+    left = 20, right = fromRight(20),
     name = { size = 16, top = 20 },
     count = { size = 12, top = 46 },
     -- The pile: the front cover at `x`, `w` by `h`, a 3 unit spine; each cover behind
-    -- steps `step` right and down. Three covers end at 464, eight before the dots.
-    pile = { x = 412, w = 40, h = 59.5, step = 6, spine = 3, covers = 3 },
+    -- steps `step` right and down. Three covers end at 464 as drawn, eight before the dots;
+    -- the pile is held to the right edge.
+    pile = { x = fromRight(124), w = 40, h = 59.5, step = 6, spine = 3, covers = 3 },
     text_gap = 12, -- from the name's end to the pile
 }
 

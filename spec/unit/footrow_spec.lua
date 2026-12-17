@@ -111,12 +111,13 @@ describe("The foot row for turning pages", function()
             assert.is_true(list.control_shown)
         end)
 
-        it("has four buttons in cells 44 wide at x 340, 384, 428 and 472, the row's full height", function()
+        it("has four buttons in cells 44 wide, from 196 in from the right edge (x 340 as drawn), the row's full height", function()
             showList(21)
             local line = DesignTokens.line(1)
-            for k, x in ipairs({ 340, 384, 428, 472 }) do
+            local first = list.foot.x + DesignTokens.px(DesignTokens.fromRight(196), list.foot.w)
+            for k = 1, 4 do
                 local cell = list:footButtonRect(k)
-                assert.are.equal(px(x), cell.x)
+                assert.are.equal(first + px((k - 1) * 44), cell.x)
                 assert.is_true(math.abs(px(44) - cell.w) <= 1) -- edges rounded where the design puts them
                 assert.are.equal(list.foot.y + line, cell.y)
                 assert.are.equal(list.foot.y + list.foot.h, cell.y + cell.h)
