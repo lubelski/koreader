@@ -104,7 +104,7 @@ describe("The house screens at another scale", function()
             local count, step = s:recentShape()
             assert.are.equal(4, count)
             assert.are.equal(126, step)
-            local bar = LibraryTopBar.new{ title = "Home", width = 1072 }
+            local bar = LibraryTopBar.new{ title = "Home", width = Screen:getWidth() }
             assert.are.equal(DesignTokens.px(516), bar.right_end.clock_right)
             bar:free()
             local l = list("list")
@@ -142,12 +142,13 @@ describe("The house screens at another scale", function()
 
         it("a list capped by max_per_page shows as many rows as fit, up to the cap", function()
             local Geom = require("ui/geometry")
+            local function area(h) return Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = h } end
             local rows = {}
             for i = 1, 30 do rows[i] = { text = "Row " .. i } end
             local l = ScrollList.new(rows, function() end, { row_h = 100, top_pad = 0, max_per_page = 8 })
-            l:layout(Geom:new{ x = 0, y = 0, w = 600, h = 1000 })
+            l:layout(area(1000))
             assert.are.equal(8, l.per_page)
-            l:layout(Geom:new{ x = 0, y = 0, w = 600, h = 650 })
+            l:layout(area(650))
             assert.are.equal(6, l.per_page)
         end)
     end)

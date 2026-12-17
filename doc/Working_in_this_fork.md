@@ -93,6 +93,37 @@ screen as the lit row is sent). If `renders/home-before-this-change/` holds a ma
 run's `01-home.png` and `02-home-dots-ways-out.png`, it writes `30-` and `31-`, master at
 the left.
 
+## Other screen sizes and Screen DPI
+
+The screen is 536 x 724 design units only on the Clara BW at its default scale. Screen DPI
+(Settings > Screen) changes `Screen:scaleBySize`, so `px()` and the units a screen holds
+(`DesignTokens.screenW()`, `screenH()`); another screen size changes them too. So a place
+in a `D` table is a number from the left or the top, or `fromRight(n)` / `fromBottom(n)`,
+`n` units in from that edge; `px()` turns either into the screen pixel, and `px(v, w)`
+places it inside a box or row `w` px wide. A width between two places is
+`px(right) - px(left)`. Things that repeat across fit the room: the count gives first
+(`DesignTokens.fit`), then the spacing grows to the edge (Home's recent books,
+`recentShape`; the grid, `gridShape`). Rows a page follow the height (`ScrollList`'s
+`max_per_page` caps them where a design says "eight to a screen"). Specs:
+`spec/unit/designtokens_screen_spec.lua`, `spec/unit/screenscale_spec.lua`.
+
+The render scripts take `RENDER_W`, `RENDER_H`, `RENDER_DPI` (the emulated panel),
+`RENDER_SCREEN_DPI` (written into the copied home's `settings.reader.lua` as
+`screen_dpi`: `EMULATE_READER_DPI` alone does not change `scaleBySize`), `RENDER_OUT` (a
+folder under `renders/`; each has its own work folder, so sets can run side by side) and
+`KOREADER_EMULATOR` (an emulator folder to run instead, such as one whose Lua parts link
+to a `git archive` of master, for a before run).
+
+```
+tools/dpi-render.sh <library template> [folder] [earlier folder]
+```
+
+renders the main screens (`tools/dpi-render.lua`) on the Clara BW at its default scale,
+at Screen DPI 240 and 360, and on 758 x 1024 and 1264 x 1680 screens, to
+`renders/<folder>/` (default `dpi`). `checks.txt` says "OFF THE SCREEN" for any place a
+screen reports past the edge. `sizes/` puts the three screens side by side; given an
+earlier run's folder, `before-and-after/` puts each scene at 240 and 360 beside it.
+
 ## The new interface in the code
 
 One switch, `unified_interface` (`frontend/ui/unifiedinterface.lua`), turns on the
