@@ -5,9 +5,9 @@ page's bar (@{ui.widget.pagescreen}) both draw their right end with it, so the t
 cannot drift apart, as their left parts share @{ui.widget.waybackheader}.
 
 From the right: the clock, 11 units in the face the clock has always used, right-aligned
-at the house's right margin (x 516), as the reading bars have it; the battery, 20 by 10
-with its nub, 6 units before the clock's room; then the dots' cell, 44 by 40, 8 units
-before the battery. The clock's room is its widest text for the clock setting (12 or 24
+at the house's right margin (20 units in from the screen's right edge: x 516 as drawn), as
+the reading bars have it; the battery, 20 by 10 with its nub, 6 units before the clock's
+room; then the dots' cell, 44 by 40, 8 units before the battery. The clock's room is its widest text for the clock setting (12 or 24
 hours), so the battery and the dots do not move when the hour gains a digit.
 
 Home's bar alone (`home_controls`) has two more controls left of the dots: search, then
@@ -42,13 +42,15 @@ local LibraryPieces = require("ui/widget/librarypieces")
 local UIManager = require("ui/uimanager")
 
 local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
+local fromRight = DesignTokens.fromRight
 local colour = DesignTokens.colour
 local font = DesignTokens.font
 
--- The right end, as drawn at 536 x 724 (design units).
+-- The right end, as drawn at 536 x 724 (design units). It is held to the screen's right
+-- edge: every place in it follows from `right`.
 local D = {
     bar_h = 64,
-    right = 516,                                   -- the house's right margin: the clock ends here
+    right = fromRight(20),                         -- the house's right margin: the clock ends here
     cell = { y = 12, w = 44, h = 40 },             -- the dots' cell, and Home's search and light cells
     dots = { icon_w = 18, icon_h = 4, gap = 8 },   -- `gap`: from the dots' cell to the battery
     clock = { size = 11, baseline = 36, gap = 6 }, -- `gap`: from the battery's nub to the clock's room
