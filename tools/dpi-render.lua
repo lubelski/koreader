@@ -94,6 +94,16 @@ local function rowOf(id)
     end
 end
 
+-- Turn Home to the page that holds row `id`, so its rect is on the screen.
+local function homeToRow(id)
+    local s = homeScreen()
+    for k = 1, s:pageCount() do
+        s.list.first = k
+        if s:rowRect(rowOf(id)) then break end
+    end
+    s:refresh(s.body_rect)
+end
+
 local steps = {
     function()
         shoot("01-home")
@@ -146,15 +156,13 @@ local steps = {
     function()
         list().actions.back()
     end,
-    function()
-        homeScreen().list.first = homeScreen():pageCount()
-        homeScreen():refresh(homeScreen().body_rect)
-    end,
+    function() homeToRow("settings") end,
     function() tapIn(homeScreen():rowRect(rowOf("settings"))) end,
     function()
         shoot("07-settings-page")
         home().settings_page.page:goBack()
     end,
+    function() homeToRow("folders") end,
     function() tapIn(homeScreen():rowRect(rowOf("folders"))) end,
     function()
         shoot("08-files-page")
@@ -219,6 +227,69 @@ local function run(i)
     local ok, err = pcall(step)
     if not ok then say("step", i, "FAILED", err) end
     UIManager:scheduleIn(1.5, function() run(i + 1) end)
+end
+
+--[[
+Sheets: with DPI_RENDER_SHEETS set to a list of folders (`name=path;name=path;...`), no
+scenes run. For each scene, the frames of those folders are put side by side at half size,
+each under its name, into `<scene>.png` in LIBRARY_RENDER_DIR.
+]]
+local function makeSheets(spec)
+    local RenderImage = require("ui/renderimage")
+    local DesignTokens = require("ui/designtokens")
+    local LibraryPieces = require("ui/widget/librarypieces")
+    local columns = {}
+    for name, path in spec:gmatch("([^=;]+)=([^;]+)") do table.insert(columns, { name = name, path = path }) end
+    local scenes = {}
+    local f = io.popen('ls "' .. columns[1].path .. '"')
+    for file in f:lines() do
+        if file:match("%.png$") then table.insert(scenes, file) end
+    end
+    f:close()
+    local label_face = DesignTokens.face(DesignTokens.font.bold, 10)
+    for _, scene in ipairs(scenes) do
+        local frames, w, h = {}, 0, 0
+        for i, col in ipairs(columns) do
+            local full = RenderImage:renderImageFile(col.path .. "/" .. scene, false)
+            if full then
+                local half = full:scale(math.floor(full:getWidth() / 2), math.floor(full:getHeight() / 2))
+                full:free()
+                frames[i] = half
+                h = math.max(h, half:getHeight())
+            end
+        end
+        local gap, head = 24, 44
+        for i in ipairs(columns) do w = w + (frames[i] and frames[i]:getWidth() or 0) + gap end
+        local sheet = Blitbuffer.new(w, h + head, Blitbuffer.TYPE_BB8)
+        sheet:fill(Blitbuffer.COLOR_WHITE)
+        local x = 0
+        for i, col in ipairs(columns) do
+            local frame = frames[i]
+            if frame then
+                local label = LibraryPieces.text(col.name, label_face)
+                LibraryPieces.paintAtBaseline(sheet, label, x, 30)
+                label:free()
+                sheet:blitFrom(frame, x, head, 0, 0, frame:getWidth(), frame:getHeight())
+                sheet:paintBorder(x, head, frame:getWidth(), frame:getHeight(), 1, Blitbuffer.COLOR_BLACK)
+                x = x + frame:getWidth() + gap
+                frame:free()
+            end
+        end
+        sheet:writePNG(out .. "/" .. scene)
+        sheet:free()
+    end
+    say("sheets:", #scenes)
+end
+
+local sheets = os.getenv("DPI_RENDER_SHEETS")
+if sheets and sheets ~= "" then
+    UIManager:scheduleIn(1, function()
+        local ok, err = pcall(makeSheets, sheets)
+        if not ok then say("sheets FAILED", err) end
+        log:close()
+        UIManager:quit()
+    end)
+    return
 end
 
 local tries = 0
