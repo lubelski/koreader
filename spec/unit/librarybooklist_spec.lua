@@ -252,6 +252,31 @@ describe("Library book list", function()
             assert.are.equal(8, screen.list.first)
         end)
 
+        it("asks once for covers not in the cache, then draws them", function()
+            local nextTick = UIManager.nextTick
+            local ticks = {}
+            UIManager.nextTick = function(_, fn) table.insert(ticks, fn) end
+            local cached, asked = {}, {}
+            screen = LibraryBookListScreen:new{ books = books(3), filter = "all",
+                actions = { actions = function() end, open = function() end,
+                    cover = function(file) return cached[file] end,
+                    not_in_cache = function(file) return not cached[file] end,
+                    fill_cache = function(files, done) table.insert(asked, { files = files, done = done }) end } }
+            UIManager:show(screen)
+            for _, fn in ipairs(ticks) do fn() end
+            assert.are.equal(1, #asked)
+            assert.are.same({ "book1", "book2", "book3" }, asked[1].files)
+            -- Loading the page again does not ask for the same books again.
+            ticks = {}
+            screen:loadCovers()
+            assert.are.equal(0, #ticks)
+            -- When the cache is filled, the page's covers are loaded again.
+            cached.book2 = Blitbuffer.new(10, 10, Blitbuffer.TYPE_BB8)
+            asked[1].done()
+            UIManager.nextTick = nextTick
+            assert.are.equal(cached.book2, screen.covers[2].bb)
+        end)
+
         it("does not wrap round at either end", function()
             show(20)
             swipe("south")
