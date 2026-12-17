@@ -40,13 +40,16 @@ local _ = require("gettext")
 local Screen = Device.screen
 
 local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
+local fromRight = DesignTokens.fromRight
 local colour = DesignTokens.colour
 local font = DesignTokens.font
 
 -- The home, as drawn at 536 x 724 (design units). Each block's y values are from the
--- block's top; as drawn, the first page's blocks start under the bar's line (y 65).
+-- block's top; as drawn, the first page's blocks start under the bar's line (y 65). An x
+-- is from the screen's left edge, or `fromRight` from its right edge; a width between
+-- two of them (the rules, a title, the meter) takes the room between them.
 local D = {
-    left = 20, right = 516, fill_right = 526,
+    left = 20, right = fromRight(20), fill_right = fromRight(10),
     label_size = 11,
     -- The book being read: from under the bar to the rule under it, which it draws.
     now = {
@@ -58,12 +61,13 @@ local D = {
         title = { size = 22, baseline = baselineOf(47, 22) },
         author = { size = 14, baseline = baselineOf(79, 14) },
         detail = { size = 13, baseline = baselineOf(131, 13) }, -- a line about the place in the book
-        meter = { y = 163, w = 300 },
+        meter = { y = 163, right = fromRight(76) }, -- from `text_x`
         pages = { size = 12, baseline = baselineOf(175, 12) },
         empty = { size = 14, baseline = baselineOf(85, 14) },
         rule = 233,
     },
-    -- The recent books, to the first row's rule.
+    -- The recent books, to the first row's rule: up to four, `step` apart from `x`, as
+    -- many as end inside the right margin (`LibraryHomeScreen:recentCount`).
     recent = {
         h = 241,
         label_baseline = baselineOf(15, 11),
@@ -78,8 +82,8 @@ local D = {
     rows = {
         h = 44, inset = 1,
         label = { size = 16, top = 12 },
-        value = { size = 12, right = 490, top = 14 },
-        chevron = { size = 18, x = 504, top = 8 },
+        value = { size = 12, right = fromRight(46), top = 14 },
+        chevron = { size = 18, x = fromRight(32), top = 8 },
     },
 }
 
@@ -255,7 +259,7 @@ function LibraryHomeScreen:targets()
     if self.content.now then t.now = self:nowRegion() end
     local recent = self:placedBlock("recent")
     if recent then
-        for i in ipairs(self.content.recent or {}) do
+        for i = 1, self:recentCount() do
             local x = px(D.recent.x + (i - 1) * D.recent.step)
             t["recent" .. i] = Geom:new{ x = x - px(4), y = recent.rect.y + px(D.recent.top), w = px(D.recent.w) + px(8),
                 h = px(D.recent.bottom) - px(D.recent.top) }
@@ -361,7 +365,7 @@ function LibraryHomeScreen:paintNow(bb, top)
             widget:free()
         end
     end
-    LibraryPieces.paintMeter(bb, tx, top + px(n.meter.y), px(n.meter.w), now.percent or 0)
+    LibraryPieces.paintMeter(bb, tx, top + px(n.meter.y), px(n.meter.right) - tx, now.percent or 0)
     local pages
     if self.opening == "now" then
         pages = _("Opening")
@@ -375,11 +379,26 @@ function LibraryHomeScreen:paintNow(bb, top)
     end
 end
 
+--[[--
+How many of the recent books show: all there are, up to as many as fit between the
+left and right margins at the design's spacing. The count gives, not the spacing: on a
+screen with fewer units across, the last book goes, and with more, the four keep their
+places from the left.
+]]
+function LibraryHomeScreen:recentCount()
+    local r = D.recent
+    local n = #(self.content.recent or {})
+    local right = px(D.right)
+    while n > 1 and px(r.x + (n - 1) * r.step) + px(r.w) > right do n = n - 1 end
+    return n
+end
+
 -- The recent books, their block's top at `top` (screen px).
 function LibraryHomeScreen:paintRecent(bb, top)
     local r = D.recent
     label(bb, _("RECENT"), top + px(r.label_baseline))
-    for i, book in ipairs(self.content.recent or {}) do
+    for i = 1, self:recentCount() do
+        local book = self.content.recent[i]
         local x = px(r.x + (i - 1) * r.step)
         if self.opening == "recent" .. i then
             bb:paintRect(x - px(4), top + px(r.top), px(r.w) + px(8), px(r.bottom) - px(r.top), colour.active)
