@@ -122,10 +122,10 @@ function NumberContent:paintTo(bb, x, y, w)
         end
         local words = NumberContent.words(n)
         if words ~= "" then
-            local w = LibraryPieces.text(words, face(font.italic, D.words.size), colour.value,
+            local words_text = LibraryPieces.text(words, face(font.italic, D.words.size), colour.value,
                 value_right - px(D.words.x) - px(90))
-            LibraryPieces.paintAtBaseline(bb, w, x + px(D.words.x), top + px(words_baseline))
-            w:free()
+            LibraryPieces.paintAtBaseline(bb, words_text, x + px(D.words.x), top + px(words_baseline))
+            words_text:free()
         end
     end
 end
