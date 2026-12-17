@@ -51,6 +51,18 @@ describe("Layered menu", function()
             assert.are.equal("Set…", row.text)
             row:free()
         end)
+        it("shows the info icon for help_text_func without calling it", function()
+            -- The status bar's Custom text opens its rename dialog from help_text_func.
+            local called = 0
+            local item = { text = "Custom text", help_text_func = function() called = called + 1 end,
+                callback = function() end }
+            assert.is_true(MenuLayerRow.showsInfoIcon(item))
+            local row = MenuLayerRow.new(item, px(274))
+            row:free()
+            assert.are.equal(0, called)
+            assert.is_true(MenuLayerRow.showsInfoIcon{ text = "a", help_text = "Help", callback = function() end })
+            assert.is_false(MenuLayerRow.showsInfoIcon{ text = "a", callback = function() end })
+        end)
         it("shows a switch's state as a word", function()
             local row = MenuLayerRow.new({ text = "a", checked_func = function() return true end, callback = function() end }, px(274))
             assert.are.equal("On", row.value)

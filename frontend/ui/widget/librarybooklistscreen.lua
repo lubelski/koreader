@@ -340,9 +340,27 @@ function LibraryBookListScreen:loadCovers()
     end
     local books = self:pageBooks()
     for _, book in ipairs(self:cutBooks()) do table.insert(books, book) end
+    local actions = self.actions or {}
+    local missing = {}
+    self.asked = self.asked or {}
     for i, book in ipairs(books) do
-        local bb = self.actions and self.actions.cover and self.actions.cover(book.file)
+        local bb = actions.cover and actions.cover(book.file)
         self.covers[i] = { bb = bb, box = LibraryPieces.coverBox(bb, px(r.w), px(r.h), edges) }
+        if not bb and not self.asked[book.file] and actions.not_in_cache and actions.not_in_cache(book.file) then
+            self.asked[book.file] = true
+            table.insert(missing, book.file)
+        end
+    end
+    if #missing > 0 and actions.fill_cache then
+        -- Fill the cover cache in the background, as Collections does, then draw this
+        -- page's covers again. Each book is asked for once while the list is open.
+        UIManager:nextTick(function()
+            actions.fill_cache(missing, function()
+                if not UIManager:isWidgetShown(self) then return end
+                self:loadCovers()
+                UIManager:setDirty(self, "ui", self.list.rect)
+            end)
+        end)
     end
 end
 

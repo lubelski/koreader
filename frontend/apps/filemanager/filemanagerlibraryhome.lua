@@ -833,6 +833,8 @@ end
 function FileManagerLibraryHome:listActions()
     return {
         cover = function(file) return LibraryBooks.cover(file) end,
+        not_in_cache = function(file) return LibraryBooks.notInCache(file) end,
+        fill_cache = function(files, done) LibraryBooks.fillCacheInBackground(files, done) end,
         back = function()
             self.stale = true
             local source = self.list_source

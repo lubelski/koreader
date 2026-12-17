@@ -140,8 +140,10 @@ function MenuLayerRow.helpOf(item, touchmenu_instance)
 end
 
 -- Open choice ("How many rows get an info icon"): every row that has help text.
+-- `help_text_func` is not called here: some items (the status bar's Custom text) open a
+-- dialog from it, as a long-press did in the old menu, so it runs only on a tap on the icon.
 function MenuLayerRow.showsInfoIcon(item, touchmenu_instance)
-    return MenuLayerRow.helpOf(item, touchmenu_instance) ~= nil
+    return item.help_text ~= nil or item.help_text_func ~= nil
 end
 
 local Row = {}
