@@ -29,17 +29,20 @@ local T = require("ffi/util").template
 local _ = require("gettext")
 
 local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
+local fromRight = DesignTokens.fromRight
 local colour = DesignTokens.colour
 local font = DesignTokens.font
 
 -- One stepper block, as drawn (design units, x from the box's left, y from the block's top).
+-- x from the box's left edge, or `fromRight` from its right edge: the value, the plus and
+-- minus column and the divider stand at the box's right, the words take the room left.
 local D = {
     block_h = 166,                -- one number (round 4 of the modal drawings)
     block_h_each_of_two = 144,    -- each of two numbers (not drawn: the stepper's height plus a margin)
-    value = { size = 56, right = 374, baseline = baselineOf(38, 56) },
-    plus = { x = 394, w = 64, size = 34, baseline = baselineOf(26, 34), tap_top = 14, tap_bottom = 76 },
+    value = { size = 56, right = fromRight(106), baseline = baselineOf(38, 56) },
+    plus = { x = fromRight(86), w = 64, size = 34, baseline = baselineOf(26, 34), tap_top = 14, tap_bottom = 76 },
     minus = { size = 34, baseline = baselineOf(82, 34), tap_bottom = 138 },
-    divider = { x = 406, w = 40, y = 76 },
+    divider = { x = fromRight(74), w = 40, y = 76 },
     words = { x = 22, size = 13, baseline = baselineOf(62, 13) },
     label = { size = 15, baseline = baselineOf(36, 15) },
     labelled_words_baseline = baselineOf(62, 13),
@@ -90,27 +93,29 @@ end
 
 function NumberContent:valueRegion(i, area)
     local top = self:blockTop(i, area.y)
-    return Geom:new{ x = area.x, y = top + px(D.value_region.top), w = px(D.plus.x),
+    return Geom:new{ x = area.x, y = top + px(D.value_region.top), w = px(D.plus.x, area.w),
         h = px(D.value_region.bottom) - px(D.value_region.top) }
 end
 
-function NumberContent:paintTo(bb, x, y)
+function NumberContent:paintTo(bb, x, y, w)
+    local value_right, plus_x = px(D.value.right, w), px(D.plus.x, w)
     for i, n in ipairs(self.numbers) do
         local top = self:blockTop(i, y)
         local value = LibraryPieces.text(formatted(n, n.value), face(font.bold, D.value.size))
-        LibraryPieces.paintAtBaseline(bb, value, x + px(D.value.right) - value:getWidth(), top + px(D.value.baseline))
+        LibraryPieces.paintAtBaseline(bb, value, x + value_right - value:getWidth(), top + px(D.value.baseline))
         value:free()
-        local col_x, col_w = x + px(D.plus.x), px(D.plus.w)
+        local col_x, col_w = x + plus_x, px(D.plus.w)
         local plus = LibraryPieces.text("+", face(font.regular, D.plus.size))
         LibraryPieces.paintAtBaseline(bb, plus, col_x + math.floor((col_w - plus:getWidth()) / 2), top + px(D.plus.baseline))
         plus:free()
         local minus = LibraryPieces.text("−", face(font.regular, D.minus.size))
         LibraryPieces.paintAtBaseline(bb, minus, col_x + math.floor((col_w - minus:getWidth()) / 2), top + px(D.minus.baseline))
         minus:free()
-        bb:paintRect(x + px(D.divider.x), top + px(D.divider.y), px(D.divider.w), line(1), colour.rule)
+        bb:paintRect(x + px(D.divider.x, w), top + px(D.divider.y), px(D.divider.w), line(1), colour.rule)
         local words_baseline = D.words.baseline
         if n.label then
-            local label = LibraryPieces.text(n.label, face(font.regular, D.label.size), colour.ink, px(D.value.right) - px(D.words.x) - px(90))
+            local label = LibraryPieces.text(n.label, face(font.regular, D.label.size), colour.ink,
+                value_right - px(D.words.x) - px(90))
             LibraryPieces.paintAtBaseline(bb, label, x + px(D.words.x), top + px(D.label.baseline))
             label:free()
             words_baseline = D.labelled_words_baseline
@@ -118,7 +123,7 @@ function NumberContent:paintTo(bb, x, y)
         local words = NumberContent.words(n)
         if words ~= "" then
             local w = LibraryPieces.text(words, face(font.italic, D.words.size), colour.value,
-                px(D.value.right) - px(D.words.x) - px(90))
+                value_right - px(D.words.x) - px(90))
             LibraryPieces.paintAtBaseline(bb, w, x + px(D.words.x), top + px(words_baseline))
             w:free()
         end
@@ -148,7 +153,7 @@ end
 function NumberContent:hit(pos, area)
     for i in ipairs(self.numbers) do
         local top = self:blockTop(i, area.y)
-        local col_x = area.x + px(D.plus.x)
+        local col_x = area.x + px(D.plus.x, area.w)
         if pos.x >= col_x - px(16) and pos.x < col_x + px(D.plus.w) + px(16) then
             if pos.y >= top + px(D.plus.tap_top) and pos.y < top + px(D.plus.tap_bottom) then return i, 1 end
             if pos.y >= top + px(D.plus.tap_bottom) and pos.y < top + px(D.minus.tap_bottom) then return i, -1 end
