@@ -30,8 +30,10 @@ template="${2:-${LIBRARY_TEMPLATE:-}}"
 }
 
 root="$(git rev-parse --show-toplevel)"
-emulator=""
-for candidate in "${root}"/koreader-emulator-*/koreader; do
+# KOREADER_EMULATOR: an emulator folder to run in place of this checkout's (for a run of
+# another commit's code, made as tools/emulator-from-worktree.sh makes one).
+emulator="${KOREADER_EMULATOR:-}"
+[ -n "${emulator}" ] || for candidate in "${root}"/koreader-emulator-*/koreader; do
     if [ -d "${candidate}" ]; then
         emulator="${candidate}"
         break
@@ -42,8 +44,12 @@ if [ -z "${emulator}" ]; then
     emulator="${root}/koreader-emulator-worktree/koreader"
 fi
 
-out="${root}/renders/library-${set_name}"
-work="$(cd "${emulator}/.." && pwd)/library-render-work"
+# Another screen: RENDER_W, RENDER_H and RENDER_DPI (the emulated panel), and RENDER_SCREEN_DPI
+# (KOReader's Screen DPI setting, which scales the interface). RENDER_OUT names another
+# folder under renders/. Each set has its own work folder, so sets can run side by side.
+screen_w="${RENDER_W:-1072}" screen_h="${RENDER_H:-1448}" panel_dpi="${RENDER_DPI:-300}"
+out="${root}/renders/${RENDER_OUT:-library-${set_name}}"
+work="$(cd "${emulator}/.." && pwd)/library-render-work-${RENDER_OUT:-${set_name}}"
 rm -rf "${out}" "${work}"
 mkdir -p "${out}" "${work}"
 cp -R "${template}/Books" "${template}/home" "${work}/"
@@ -62,6 +68,10 @@ grep -rlF "${orig}" "${work}" --include='*.lua' | while read -r file; do
 done
 sqlite3 "${work}/home/settings/bookinfo_cache.sqlite3" \
     "UPDATE bookinfo SET directory = replace(directory, '${orig}', '${work}');"
+
+if [ -n "${RENDER_SCREEN_DPI:-}" ]; then
+    perl -0pi -e 's/^return \{\n/return {\n    ["screen_dpi"] = $ENV{RENDER_SCREEN_DPI},\n/m' "${work}/home/settings.reader.lua"
+fi
 
 patch="${root}/tools/library-render.lua"
 if [ "${set_name}" = "developer-mode" ]; then
@@ -103,6 +113,9 @@ fi
 if [ "${set_name}" = "settings-page" ]; then
     patch="${root}/tools/settingspage-render.lua"
 fi
+if [ "${set_name}" = "dpi" ]; then
+    patch="${root}/tools/dpi-render.lua"
+fi
 if [ "${set_name}" = "layout-mark" ]; then
     patch="${root}/tools/layoutmark-render.lua"
 fi
@@ -119,7 +132,7 @@ cp "${patch}" "${work}/home/patches/2-library-render.lua"
 
 cd "${emulator}"
 SDL_VIDEODRIVER=dummy KO_HOME="${work}/home" \
-    EMULATE_READER_W=1072 EMULATE_READER_H=1448 EMULATE_READER_DPI=300 \
+    EMULATE_READER_W="${screen_w}" EMULATE_READER_H="${screen_h}" EMULATE_READER_DPI="${panel_dpi}" \
     LIBRARY_RENDER_DIR="${out}" LIBRARY_RENDER_SET="${set_name}" KEYBOARD_RENDER_MASTER="${master_keyboard}" \
     timeout 300 ./luajit reader.lua >"${out}/emulator.log" 2>&1 || true
 
