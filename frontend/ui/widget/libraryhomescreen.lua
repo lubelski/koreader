@@ -66,13 +66,14 @@ local D = {
         empty = { size = 14, baseline = baselineOf(85, 14) },
         rule = 233,
     },
-    -- The recent books, to the first row's rule: up to four, `step` apart from `x`, as
-    -- many as end inside the right margin (`LibraryHomeScreen:recentCount`).
+    -- The recent books, to the first row's rule: up to four, as many as fit `step` apart
+    -- from `x` to `right` (the last one's right edge), then spread to reach it
+    -- (`LibraryHomeScreen:recentShape`).
     recent = {
         h = 241,
         label_baseline = baselineOf(15, 11),
         top = 31, bottom = 235,              -- the tap targets for the four books
-        x = 20, step = 126, y = 37, w = 104, h_cover = 150,
+        x = 20, right = fromRight(34), step = 126, y = 37, w = 104, h_cover = 150,
         title = { size = 12, baseline = baselineOf(193, 12) },
         meter_y = 217,
         new_size = 11,
@@ -259,8 +260,9 @@ function LibraryHomeScreen:targets()
     if self.content.now then t.now = self:nowRegion() end
     local recent = self:placedBlock("recent")
     if recent then
-        for i = 1, self:recentCount() do
-            local x = px(D.recent.x + (i - 1) * D.recent.step)
+        local count, step = self:recentShape()
+        for i = 1, count do
+            local x = px(D.recent.x + (i - 1) * step)
             t["recent" .. i] = Geom:new{ x = x - px(4), y = recent.rect.y + px(D.recent.top), w = px(D.recent.w) + px(8),
                 h = px(D.recent.bottom) - px(D.recent.top) }
         end
@@ -380,26 +382,28 @@ function LibraryHomeScreen:paintNow(bb, top)
 end
 
 --[[--
-How many of the recent books show: all there are, up to as many as fit between the
-left and right margins at the design's spacing. The count gives, not the spacing: on a
-screen with fewer units across, the last book goes, and with more, the four keep their
-places from the left.
+How many of the recent books show, and the design units from one to the next. The count
+gives first: up to four places fit at the design's spacing between `x` and `right`, and
+the books fill them from the left; then the spacing, so the places reach `right`. On a
+screen with fewer units across the last place goes; with more, the four spread out. On
+the Clara BW at its default scale: four places, 126 apart.
 ]]
-function LibraryHomeScreen:recentCount()
+function LibraryHomeScreen:recentShape()
     local r = D.recent
-    local n = #(self.content.recent or {})
-    local right = px(D.right)
-    while n > 1 and px(r.x + (n - 1) * r.step) + px(r.w) > right do n = n - 1 end
-    return n
+    local room = DesignTokens.screenW() - r.right.from_right - r.x
+    local places = DesignTokens.fit(room, r.w, r.step, 1, 4)
+    local step = places > 1 and (room - r.w) / (places - 1) or r.step
+    return math.min(places, #(self.content.recent or {})), step
 end
 
 -- The recent books, their block's top at `top` (screen px).
 function LibraryHomeScreen:paintRecent(bb, top)
     local r = D.recent
     label(bb, _("RECENT"), top + px(r.label_baseline))
-    for i = 1, self:recentCount() do
+    local count, step = self:recentShape()
+    for i = 1, count do
         local book = self.content.recent[i]
-        local x = px(r.x + (i - 1) * r.step)
+        local x = px(r.x + (i - 1) * step)
         if self.opening == "recent" .. i then
             bb:paintRect(x - px(4), top + px(r.top), px(r.w) + px(8), px(r.bottom) - px(r.top), colour.active)
         end
