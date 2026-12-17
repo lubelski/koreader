@@ -64,19 +64,22 @@ local T = require("ffi/util").template
 local Screen = require("device").screen
 
 local px, line, face, baselineOf = DesignTokens.px, DesignTokens.line, DesignTokens.face, DesignTokens.baselineOf
+local fromRight = DesignTokens.fromRight
 local colour = DesignTokens.colour
 local font = DesignTokens.font
 
 -- The options' mark: one picture file, to be swapped for another.
 local OPTIONS_ICON = "resources/icons/library/search-options.svg"
 
--- As drawn at 536 x 724 (design units); y from the top of the page's body (under the bar's line).
+-- As drawn at 536 x 724 (design units); y from the top of the page's body (under the bar's
+-- line), x from the screen's left edge or, `fromRight`, from its right edge.
 local D = {
-    left = 20, right = 516,
+    left = 20, right = fromRight(20),
     -- The field: a box with a 1 unit ink border, the margins' width; the spyglass, the
-    -- words, the clear mark.
-    field = { top = 13, h = 40, x = 20, right = 516, spyglass_cx = 40, spyglass = 16,
-              text_x = 56, text_right = 476, size = 15, clear_cx = 496, clear = 12, clear_tap = 40 },
+    -- words (the room between the spyglass and the clear mark), the clear mark.
+    field = { top = 13, h = 40, x = 20, right = fromRight(20), spyglass_cx = 40, spyglass = 16,
+              text_x = 56, text_right = fromRight(60), size = 15, clear_cx = fromRight(40), clear = 12,
+              clear_tap = 40 },
     -- The options' mark, in its control on the bar.
     options = { icon_w = 20, icon_h = 18 },
     -- The count's line, in the strip's type, and the rule under it.
@@ -86,7 +89,7 @@ local D = {
              name = { size = 15, baseline = baselineOf(13, 15) },
              detail = { size = 12, baseline = baselineOf(37, 12) },
              fold = 10, folder = { h = 36, tab_w = 14, tab_h = 5, slant = 4 } },
-    dots = { cell_x = 468, w = 44, h = 40, icon_w = 18, icon_h = 4 },
+    dots = { cell_x = fromRight(68), w = 44, h = 40, icon_w = 18, icon_h = 4 },
     empty = { size = 14, baseline = baselineOf(20, 14) },
     menu = { design_w = 260, anchor_gap = 10, edge = 12 },
 }
@@ -270,7 +273,7 @@ function SearchPage:makeField(screen)
         text = self.words,
         hint = _("Search books"),
         face = face(font.regular, f.size),
-        width = px(f.text_right - f.text_x),
+        width = px(f.text_right) - px(f.text_x),
         height = px(f.size + 6),
         bordersize = 0, padding = 0, margin = 0,
         scroll = false,
